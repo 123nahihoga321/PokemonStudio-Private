@@ -1,8 +1,12 @@
 import { z } from 'zod';
 import { EVENT_COMMAND_MEMORIZE_BACKGROUND_SOUNDS_VALIDATOR } from './audioCommands/memorizeBackgroundSounds';
+import { EVENT_COMMAND_PLAY_SOUND_VALIDATOR } from './audioCommands/playSound';
 import { EVENT_COMMAND_RESTORE_BACKGROUND_SOUNDS_VALIDATOR } from './audioCommands/restoreBackgroundSounds';
 import { EVENT_COMMAND_STOP_SOUNDS_VALIDATOR } from './audioCommands/stopSounds';
 import type { StudioEventCommandCategory } from './category';
+import { EVENT_COMMAND_STOP_EVENT_EXECUTION_VALIDATOR } from './flowControlCommands/stopEventExecution';
+import { EVENT_COMMAND_WAIT_VALIDATOR } from './flowControlCommands/wait';
+import { EVENT_COMMAND_CALL_SCENE_BESTIARY_VALIDATOR } from './gameInterfaceCommands/callSceneBestiary';
 import { EVENT_COMMAND_MANAGE_ACCESS_MAIN_MENU_VALIDATOR } from './gameInterfaceCommands/manageAccessMainMenu';
 import { EVENT_COMMAND_RETURN_TO_TITLE_SCREEN_VALIDATOR } from './gameInterfaceCommands/returnToTitleScreen';
 import { COMMAND_CONNECTION_ID_VALIDATOR, EVENT_COMMAND_CONNECTION_VALIDATOR, EVENT_COMMAND_STUDIO_DATA_VALIDATOR } from './globalCommand';
@@ -16,6 +20,7 @@ import { EVENT_COMMAND_MANAGE_ACCESS_SAVE_MENU_VALIDATOR } from './saveCommands/
 import { EVENT_COMMAND_OPEN_SAVE_MENU_VALIDATOR } from './saveCommands/openSaveMenu';
 import { EVENT_COMMAND_INSERT_SCRIPT_VALIDATOR } from './scriptCommands/insertScript';
 import { EVENT_COMMAND_START_VALIDATOR } from './startCommands/start';
+import { EVENT_COMMAND_SHOW_SCREEN_ANIMATION_VALIDATOR } from './visualEffectCommands/showScreenAnimation';
 
 export type StudioEventCommandConnection = z.infer<typeof EVENT_COMMAND_CONNECTION_VALIDATOR>;
 
@@ -38,8 +43,8 @@ export const EVENT_COMMAND_VALIDATOR = z.discriminatedUnion('type', [
   GENERIC_COMMAND('exit_loop'),
   GENERIC_COMMAND('manage_conditions'),
   GENERIC_COMMAND('go_to'),
-  GENERIC_COMMAND('wait_for_set_time'),
-  GENERIC_COMMAND('stop_event_execution'),
+  EVENT_COMMAND_STOP_EVENT_EXECUTION_VALIDATOR,
+  EVENT_COMMAND_WAIT_VALIDATOR,
   GENERIC_COMMAND('call_event'),
   GENERIC_COMMAND('trigger_event'),
   GENERIC_COMMAND('change_event_parameters'),
@@ -71,6 +76,7 @@ export const EVENT_COMMAND_VALIDATOR = z.discriminatedUnion('type', [
   GENERIC_COMMAND('open_scene'),
   GENERIC_COMMAND('open_shop'),
   GENERIC_COMMAND('open_custom_scene'),
+  EVENT_COMMAND_CALL_SCENE_BESTIARY_VALIDATOR,
   EVENT_COMMAND_MANAGE_ACCESS_MAIN_MENU_VALIDATOR,
   GENERIC_COMMAND('trigger_game_over'),
   EVENT_COMMAND_RETURN_TO_TITLE_SCREEN_VALIDATOR,
@@ -81,7 +87,7 @@ export const EVENT_COMMAND_VALIDATOR = z.discriminatedUnion('type', [
   GENERIC_COMMAND('display_quest_progress'),
   EVENT_COMMAND_COMPLETE_QUEST_VALIDATOR,
   EVENT_COMMAND_FAIL_QUEST_VALIDATOR,
-  GENERIC_COMMAND('play_sound'),
+  EVENT_COMMAND_PLAY_SOUND_VALIDATOR,
   EVENT_COMMAND_STOP_SOUNDS_VALIDATOR,
   GENERIC_COMMAND('change_default_sound'),
   EVENT_COMMAND_MEMORIZE_BACKGROUND_SOUNDS_VALIDATOR,
@@ -89,7 +95,7 @@ export const EVENT_COMMAND_VALIDATOR = z.discriminatedUnion('type', [
   GENERIC_COMMAND('play_creature_cry'),
   GENERIC_COMMAND('change_screen_tone'),
   GENERIC_COMMAND('display_animation'),
-  GENERIC_COMMAND('display_screen_animation'),
+  EVENT_COMMAND_SHOW_SCREEN_ANIMATION_VALIDATOR,
   GENERIC_COMMAND('display_emotion'),
   GENERIC_COMMAND('manage_image'),
   GENERIC_COMMAND('manage_camera'),
@@ -126,7 +132,7 @@ export const COMMANDS_FROM_CATEGORY: Record<StudioEventCommandCategory, EventCom
     { commandType: 'exit_loop' },
     { commandType: 'manage_conditions' },
     { commandType: 'go_to' },
-    { commandType: 'wait_for_set_time' },
+    { commandType: 'wait_for_set_time', enabled: true },
     { commandType: 'stop_event_execution' },
     { commandType: 'call_event' },
     { commandType: 'trigger_event' },
@@ -170,11 +176,12 @@ export const COMMANDS_FROM_CATEGORY: Record<StudioEventCommandCategory, EventCom
   game_interfaces: [
     { commandType: 'open_scene' },
     { commandType: 'open_shop' },
-    { commandType: 'open_custom_scene' },
+    { commandType: 'open_creature_shop' },
+    { commandType: 'call_scene_bestiary', enabled: true },
     { commandType: 'manage_access_main_menu' },
     { commandType: 'trigger_game_over' },
     { commandType: 'return_to_title_screen' },
-    { commandType: 'open_creature_shop' },
+    { commandType: 'open_custom_scene' },
   ],
   quests: [
     { commandType: 'start_quest' },
@@ -195,7 +202,7 @@ export const COMMANDS_FROM_CATEGORY: Record<StudioEventCommandCategory, EventCom
   visual_effects: [
     { commandType: 'change_screen_tone' },
     { commandType: 'display_animation' },
-    { commandType: 'display_screen_animation' },
+    { commandType: 'show_screen_animation', enabled: true },
     { commandType: 'display_emotion' },
     { commandType: 'manage_image' },
     { commandType: 'manage_camera' },

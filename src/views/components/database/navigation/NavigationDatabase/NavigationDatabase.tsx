@@ -23,6 +23,8 @@ export const NavigationDatabase = () => {
         <NavigationDatabaseItem path="/database/trainerClasses" label={t('trainer_classes')} />
         <NavigationDatabaseItem path="/database/trainers" label={t('trainers')} />
         <NavigationDatabaseItem path="/database/quests" label={t('quests')} />
+        <NavigationDatabaseItem path="/database/story-events" label="Story events" />
+        <NavigationDatabaseItem path="/database/quests/graph" label="Quest graph" />
       </NavigationDatabaseGroup>
     </NavigationDatabaseStyle>
   );

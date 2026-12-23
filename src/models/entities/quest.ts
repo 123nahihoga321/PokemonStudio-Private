@@ -48,6 +48,8 @@ export const QUEST_VALIDATOR = z.object({
   resolution: z.union([z.literal('default'), z.literal('progressive')]),
   objectives: z.array(QUEST_OBJECTIVE_VALIDATOR),
   earnings: z.array(QUEST_EARNING_VALIDATOR),
+  requires: z.array(DB_SYMBOL_VALIDATOR).optional(),
+  graph: z.object({ x: z.number(), y: z.number() }).optional(),
 });
 export type StudioQuest = z.infer<typeof QUEST_VALIDATOR>;
 

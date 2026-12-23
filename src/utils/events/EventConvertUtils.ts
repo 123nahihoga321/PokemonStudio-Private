@@ -1,17 +1,26 @@
 import { StudioEventCommandMemorizeBackgroundSounds } from '@modelEntities/event/audioCommands/memorizeBackgroundSounds';
+import { StudioEventCommandPlaySound } from '@modelEntities/event/audioCommands/playSound';
 import { StudioEventCommandRestoreBackgroundSounds } from '@modelEntities/event/audioCommands/restoreBackgroundSounds';
 import { StudioEventCommandStopSounds } from '@modelEntities/event/audioCommands/stopSounds';
 import { StudioEventCommand } from '@modelEntities/event/command';
 import { Appearance, EventAppearance, LinkParameter, MapEventLink, StudioEvent } from '@modelEntities/event/event';
-import { CommandId } from '@modelEntities/event/globalCommand';
+import type { StudioEventCommandStopEventExecution } from '@modelEntities/event/flowControlCommands/stopEventExecution';
+import type { StudioEventCommandWait } from '@modelEntities/event/flowControlCommands/wait';
+import { AudioChannel, CommandId } from '@modelEntities/event/globalCommand';
 import { StudioEventCommandWaitMovementCompletion } from '@modelEntities/event/movementCommands/waitMovementCompletion';
 import { StudioEventCommandInsertScript } from '@modelEntities/event/scriptCommands/insertScript';
 import { StudioEventCommandStart, StudioEventTrigger } from '@modelEntities/event/startCommands/start';
+import {
+  EVENT_COMMAND_SHOW_SCREEN_ANIMATION_VALIDATOR,
+  StudioEventCommandShowScreenAnimation,
+} from '@modelEntities/event/visualEffectCommands/showScreenAnimation';
 import { ProjectData } from '@src/GlobalStateProvider';
 import {
   createInsertScriptCommand,
   createMemorizeBackgroundSoundsCommand,
+  createPlaySoundCommand,
   createRestoreBackgroundSoundsCommand,
+  createStopEventExecutionCommand,
   createStopSoundsCommand,
   createWaitMovementCompletionCommand,
 } from '@utils/eventCommandCreation';
@@ -162,6 +171,43 @@ export const createCustomEvent = (allEvents: ProjectData['events'], rmxpEvent: R
   };
 };*/
 
+// Utility function to convert commands 241, 245, 249, and 250
+const convertPlaySoundCommand = (_: StudioEvent, channel: AudioChannel, params: unknown[]): StudioEventCommandPlaySound => {
+  const commandData = (params[0] as Array<string | number>) || [100, '', 100];
+  const filename = (commandData[1] as string) || '';
+  const volume = (commandData[0] as number) ?? 100;
+  const pitch = (commandData[2] as number) || 100;
+  return {
+    type: 'play_sound',
+    connections: {},
+    studioData: { x: 0, y: 0, comments: [] },
+    ...createPlaySoundCommand(_, channel, `${channel}/${filename}`, volume, pitch),
+  };
+};
+
+// RMXP commands use 30 frames per second.
+const rmxpFramesToSeconds = (frames: number) => Math.trunc((frames / 30) * 1000) / 1000;
+
+// RMXP command 106
+const convertWaitCommand = (_: StudioEvent, params: unknown[]): StudioEventCommandWait => {
+  const waitDurationFrames = (params[0] as number) ?? 1;
+  const waitDuration = rmxpFramesToSeconds(waitDurationFrames);
+  return {
+    type: 'wait_for_set_time',
+    connections: {},
+    studioData: { x: 0, y: 0, comments: [] },
+    waitDuration,
+  };
+};
+
+// RMXP command 115
+const convertStopEventExecutionCommand = (): StudioEventCommandStopEventExecution => ({
+  type: 'stop_event_execution',
+  connections: {},
+  studioData: { x: 0, y: 0, comments: [] },
+  ...createStopEventExecutionCommand(),
+});
+
 // RMXP command 210
 const convertWaitMovementCompletionCommand = (): StudioEventCommandWaitMovementCompletion => ({
   type: 'wait_move_completion',
@@ -169,6 +215,51 @@ const convertWaitMovementCompletionCommand = (): StudioEventCommandWaitMovementC
   studioData: { x: 0, y: 0, comments: [] },
   ...createWaitMovementCompletionCommand(),
 });
+
+const buildScreenAnimationCommand = (kind: unknown, frames: number): StudioEventCommandShowScreenAnimation | undefined => {
+  const result = EVENT_COMMAND_SHOW_SCREEN_ANIMATION_VALIDATOR.safeParse({
+    type: 'show_screen_animation',
+    kind,
+    duration: rmxpFramesToSeconds(frames),
+    waitForCompletion: false,
+    connections: {},
+    studioData: { x: 0, y: 0, comments: [] },
+  });
+  return result.success ? result.data : undefined;
+};
+
+// RMXP command 224
+const convertScreenFlashCommand = (_: StudioEvent, [color, frames]: unknown[]) => {
+  if (!Array.isArray(color) || color.length !== 1 || typeof frames !== 'number') return;
+  const [bytes] = color;
+  if (!Array.isArray(bytes) || bytes.length !== 32) return;
+  if (!bytes.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)) return;
+
+  const channels = new DataView(Uint8Array.from(bytes).buffer);
+  return buildScreenAnimationCommand(
+    {
+      mode: 'flash',
+      color: {
+        red: Math.round(channels.getFloat64(0, true)),
+        green: Math.round(channels.getFloat64(8, true)),
+        blue: Math.round(channels.getFloat64(16, true)),
+        alpha: Math.round(channels.getFloat64(24, true)),
+      },
+    },
+    frames,
+  );
+};
+
+// RMXP command 225
+const convertScreenShakeCommand = (_: StudioEvent, [power, speed, frames]: unknown[]) => {
+  if (typeof frames !== 'number') return;
+  return buildScreenAnimationCommand({ mode: 'shake', power, speed }, frames);
+};
+
+// RMXP commands 241
+const convertPlaySoundCommandBGM = (_: StudioEvent, params: unknown[]): StudioEventCommandPlaySound => {
+  return convertPlaySoundCommand(_, 'bgm', params);
+};
 
 // RMXP commands 242
 const convertStopSoundsCommandBGM = (_: StudioEvent, params: unknown[]): StudioEventCommandStopSounds => {
@@ -181,7 +272,12 @@ const convertStopSoundsCommandBGM = (_: StudioEvent, params: unknown[]): StudioE
   };
 };
 
-// RMXP commands 246
+// RMXP command 245
+const convertPlaySoundCommandBGS = (_: StudioEvent, params: unknown[]): StudioEventCommandPlaySound => {
+  return convertPlaySoundCommand(_, 'bgs', params);
+};
+
+// RMXP command 246
 const convertStopSoundsCommandBGS = (_: StudioEvent, params: unknown[]): StudioEventCommandStopSounds => {
   const fadeTime = (params[0] as number) || 1;
   return {
@@ -208,7 +304,17 @@ const convertRestoreBackgroundSoundsCommand = (): StudioEventCommandRestoreBackg
   ...createRestoreBackgroundSoundsCommand(),
 });
 
-// RMXP commands 251
+// RMXP command 249
+const convertPlaySoundCommandME = (_: StudioEvent, params: unknown[]): StudioEventCommandPlaySound => {
+  return convertPlaySoundCommand(_, 'me', params);
+};
+
+// RMXP command 250
+const convertPlaySoundCommandSE = (_: StudioEvent, params: unknown[]): StudioEventCommandPlaySound => {
+  return convertPlaySoundCommand(_, 'se', params);
+};
+
+// RMXP command 251
 const convertStopSoundsCommandSE = (_: StudioEvent): StudioEventCommandStopSounds => ({
   type: 'stop_sounds',
   connections: {},
@@ -237,12 +343,20 @@ const convertInsertScriptMultilineCommand = (_: StudioEvent, params: unknown[], 
   };
 };
 
-const RMXPCommandToStudioCommand: Record<number, (event: StudioEvent, params: unknown[]) => StudioEventCommand> = {
+const RMXPCommandToStudioCommand: Record<number, (event: StudioEvent, params: unknown[]) => StudioEventCommand | undefined> = {
+  106: convertWaitCommand,
+  115: convertStopEventExecutionCommand,
   210: convertWaitMovementCompletionCommand,
+  224: convertScreenFlashCommand,
+  225: convertScreenShakeCommand,
+  241: convertPlaySoundCommandBGM,
   242: convertStopSoundsCommandBGM,
+  245: convertPlaySoundCommandBGS,
   246: convertStopSoundsCommandBGS,
   247: convertMemorizeBackgroundSoundsCommand,
   248: convertRestoreBackgroundSoundsCommand,
+  249: convertPlaySoundCommandME,
+  250: convertPlaySoundCommandSE,
   251: convertStopSoundsCommandSE,
   355: convertInsertScriptCommand,
 };
@@ -263,7 +377,7 @@ export const convertCommand = (
   const convertCommand = RMXPCommandToStudioCommand[rmxpCommand.code];
   if (convertCommand) {
     const command = convertCommand(event, rmxpCommand.parameters);
-    return { command, isNewCommand: true };
+    return command && { command, isNewCommand: true };
   }
 
   const convertCommandMultiline = RMXPCommandMultilineToStudioCommand[rmxpCommand.code];

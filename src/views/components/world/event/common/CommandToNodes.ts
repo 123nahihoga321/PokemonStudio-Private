@@ -3,8 +3,12 @@ import { JSX } from 'react';
 import type { CommandNodeProps } from '../commands/CommandNodeProps';
 import { DefaultCommand } from '../commands/DefaultCommand';
 import { MemorizeBackgroundSoundsCommand } from '../commands/nodes/audioCommands/MemorizeBackgroundSoundsCommand';
+import { PlaySoundCommand } from '../commands/nodes/audioCommands/PlaySoundCommand';
 import { RestoreBackgroundSoundsCommand } from '../commands/nodes/audioCommands/RestoreBackgroundSoundsCommand';
 import { StopSoundsCommand } from '../commands/nodes/audioCommands/StopSoundsCommand';
+import { StopEventExecutionCommand } from '../commands/nodes/flowControlCommands/StopEventExecutionCommand';
+import { WaitCommand } from '../commands/nodes/flowControlCommands/WaitCommand';
+import { CallSceneBestiaryCommand } from '../commands/nodes/gameInterfaceCommands/CallSceneBestiaryCommand';
 import { ManageAccessMainMenuCommand } from '../commands/nodes/gameInterfaceCommands/ManageAccessMainMenuCommand';
 import { ReturnToTitleScreenCommand } from '../commands/nodes/gameInterfaceCommands/ReturnToTitleScreenCommand';
 import { ShowChoiceCommand } from '../commands/nodes/messageCommands/ShowChoiceCommand';
@@ -17,6 +21,7 @@ import { ManageAccessSaveMenuCommand } from '../commands/nodes/saveCommands/Mana
 import { OpenSaveMenuCommand } from '../commands/nodes/saveCommands/OpenSaveMenuCommand';
 import { InsertScriptCommand } from '../commands/nodes/scriptCommands/InsertScriptCommand';
 import { StartCommand } from '../commands/nodes/startCommands/StartCommand';
+import { ShowScreenAnimationCommand } from '../commands/nodes/visualEffectCommands/ShowScreenAnimationCommand';
 import { ShadowNode } from './ShadowNode';
 
 export const CommandToNodes: Record<StudioEventCommandType | 'shadow_node', (props: CommandNodeProps) => JSX.Element> = {
@@ -31,8 +36,8 @@ export const CommandToNodes: Record<StudioEventCommandType | 'shadow_node', (pro
   exit_loop: DefaultCommand,
   manage_conditions: DefaultCommand,
   go_to: DefaultCommand,
-  wait_for_set_time: DefaultCommand,
-  stop_event_execution: DefaultCommand,
+  wait_for_set_time: WaitCommand,
+  stop_event_execution: StopEventExecutionCommand,
   call_event: DefaultCommand,
   trigger_event: DefaultCommand,
   change_event_parameters: DefaultCommand,
@@ -64,6 +69,7 @@ export const CommandToNodes: Record<StudioEventCommandType | 'shadow_node', (pro
   open_scene: DefaultCommand,
   open_shop: DefaultCommand,
   open_custom_scene: DefaultCommand,
+  call_scene_bestiary: CallSceneBestiaryCommand,
   manage_access_main_menu: ManageAccessMainMenuCommand,
   trigger_game_over: DefaultCommand,
   return_to_title_screen: ReturnToTitleScreenCommand,
@@ -74,7 +80,7 @@ export const CommandToNodes: Record<StudioEventCommandType | 'shadow_node', (pro
   display_quest_progress: DefaultCommand,
   complete_quest: CompleteQuestCommand,
   fail_quest: FailQuestCommand,
-  play_sound: DefaultCommand,
+  play_sound: PlaySoundCommand,
   stop_sounds: StopSoundsCommand,
   change_default_sound: DefaultCommand,
   memorize_background_sounds: MemorizeBackgroundSoundsCommand,
@@ -82,7 +88,7 @@ export const CommandToNodes: Record<StudioEventCommandType | 'shadow_node', (pro
   play_creature_cry: DefaultCommand,
   change_screen_tone: DefaultCommand,
   display_animation: DefaultCommand,
-  display_screen_animation: DefaultCommand,
+  show_screen_animation: ShowScreenAnimationCommand,
   display_emotion: DefaultCommand,
   manage_image: DefaultCommand,
   manage_camera: DefaultCommand,

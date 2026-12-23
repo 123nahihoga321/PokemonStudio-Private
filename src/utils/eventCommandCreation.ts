@@ -1,6 +1,7 @@
 import type { StudioEventCommand, StudioEventCommandData, StudioEventCommandType } from '@modelEntities/event/command';
 import { StudioEvent } from '@modelEntities/event/event';
 import { AudioBackgroundChannel, AudioChannel } from '@modelEntities/event/globalCommand';
+import type { StudioEventCommandShowScreenAnimation } from '@modelEntities/event/visualEffectCommands/showScreenAnimation';
 import { findFirstAvailablePriorityEvent, findMultipleAvailableTextIdsEvent } from './ModelUtils';
 
 export const createShowMessageCommand = (event: StudioEvent) => {
@@ -29,6 +30,8 @@ export const createShowChoiceCommand = (event: StudioEvent) => {
   };
 };
 
+export const createStopEventExecutionCommand = () => ({});
+
 export const createWaitMovementCompletionCommand = () => {
   return {
     waitAllEvents: true,
@@ -37,9 +40,21 @@ export const createWaitMovementCompletionCommand = () => {
   };
 };
 
+export const createWaitCommand = () => ({ waitDuration: 1 });
+
+export const DEFAULT_SCREEN_FLASH = { red: 255, green: 255, blue: 255, alpha: 255 };
+export const DEFAULT_SCREEN_SHAKE = { power: 5, speed: 5 };
+
+export const createShowScreenAnimationCommand = (): Omit<StudioEventCommandData<StudioEventCommandShowScreenAnimation>, 'type'> => ({
+  kind: { mode: 'flash', color: { ...DEFAULT_SCREEN_FLASH } },
+  duration: 1,
+  waitForCompletion: false,
+});
+
 export const createOpenSaveMenuCommand = () => ({});
 export const createManageAccessSaveMenuCommand = () => ({ action: 'enable' });
 
+export const createCallSceneBestiaryCommand = () => ({ kind: { mode: 'browse_bestiary', bestiaryVariantDbSymbol: '__undef__' } });
 export const createReturnToTitleScreenCommand = () => ({});
 export const createManageAccessMainMenuCommand = () => ({ action: 'enable' });
 
@@ -52,6 +67,12 @@ export const createRestoreBackgroundSoundsCommand = () => ({ channels: ['bgm', '
 export const createStopSoundsCommand = (_: StudioEvent, channels?: AudioChannel[], fadeTime?: number) => ({
   channels: channels || (['bgm', 'bgs'] as AudioChannel[]),
   fadeTime: fadeTime ?? 1,
+});
+export const createPlaySoundCommand = (_: StudioEvent, channel?: AudioChannel, filename?: string, volume?: number, pitch?: number) => ({
+  channel: channel ?? 'bgm',
+  filename: filename ?? '',
+  volume: volume ?? 100,
+  pitch: pitch ?? 100,
 });
 
 export const createInsertScriptCommand = (_: StudioEvent, script?: string) => ({ script: script || '' });
@@ -76,8 +97,8 @@ export const EventCommandCreation: Record<StudioEventCommandType, (event: Studio
     exit_loop: dummy,
     manage_conditions: dummy,
     go_to: dummy,
-    wait_for_set_time: dummy,
-    stop_event_execution: dummy,
+    wait_for_set_time: createWaitCommand,
+    stop_event_execution: createStopEventExecutionCommand,
     call_event: dummy,
     trigger_event: dummy,
     change_event_parameters: dummy,
@@ -109,6 +130,7 @@ export const EventCommandCreation: Record<StudioEventCommandType, (event: Studio
     open_scene: dummy,
     open_shop: dummy,
     open_custom_scene: dummy,
+    call_scene_bestiary: createCallSceneBestiaryCommand,
     manage_access_main_menu: createManageAccessMainMenuCommand,
     trigger_game_over: dummy,
     return_to_title_screen: createReturnToTitleScreenCommand,
@@ -119,7 +141,7 @@ export const EventCommandCreation: Record<StudioEventCommandType, (event: Studio
     display_quest_progress: dummy,
     complete_quest: createCompleteQuestCommand,
     fail_quest: createFailQuestCommand,
-    play_sound: dummy,
+    play_sound: createPlaySoundCommand,
     stop_sounds: createStopSoundsCommand,
     change_default_sound: dummy,
     memorize_background_sounds: createMemorizeBackgroundSoundsCommand,
@@ -127,7 +149,7 @@ export const EventCommandCreation: Record<StudioEventCommandType, (event: Studio
     play_creature_cry: dummy,
     change_screen_tone: dummy,
     display_animation: dummy,
-    display_screen_animation: dummy,
+    show_screen_animation: createShowScreenAnimationCommand,
     display_emotion: dummy,
     manage_image: dummy,
     manage_camera: dummy,
