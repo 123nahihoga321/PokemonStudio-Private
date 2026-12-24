@@ -1,1 +1,3 @@
-export const useGlobalState = () => [{ projectPath: '/x', projectData: { pokemon: { pikachu: {} }, items: { potion: {} }, quests: { q1: { id: 1 } }, trainers: {}, maps: { m: { id: 19, dbSymbol: 'map_19', tiledFilename: 'm' } } } }, () => undefined];
+const objective = (objectiveMethodName: string, objectiveMethodArgs: unknown[], hiddenByDefault = false) => ({ objectiveMethodName, objectiveMethodArgs, textFormatMethodName: '', hiddenByDefault });
+const q1 = { klass: 'Quest', id: 1, dbSymbol: 'q1', isPrimary: true, objectives: [objective('objective_speak_to', [0, 'Marek']), objective('objective_obtain_item', ['potion', 2]), objective('objective_custom', [0, 4], true)], earnings: [{}] };
+export const useGlobalState = () => [{ projectPath: '/x', projectData: { pokemon: { pikachu: {} }, items: { potion: {} }, quests: { q1 }, trainers: {}, maps: { m: { id: 19, dbSymbol: 'map_19', tiledFilename: 'm' } } } }, () => undefined];

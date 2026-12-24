@@ -57,3 +57,17 @@ Studio > Story events > Quest outcomes stores `quests.<dbSymbol>.{start,finish,f
 Runtime hook: `PFM::Quests#check_up_signal` (aliased in `00200_story_events.rb`) applies them once PSDK has processed the signal.
 Effects: flag, value, relationship, faction, item, take item, money, heal. They run without dialogue, so they are state changes only.
 Verified in PSDK source: signals live in `@signal[:start|:finish|:failed]`; `check_up_signal` returns early unless the scene is `Scene_Map`.
+
+## G. Quests in events, Quests overview, cleaner events
+- Quest step: start, complete an objective (picked from the quest's real objectives), reveal a hidden objective, finish now,
+  fail, give rewards. Conditions: `quest` (available / not started / in progress / finished / reward not given / rewarded /
+  failed) and `objective` (that objective is done). Older quest_done/active/failed conditions are converted on load.
+- Runtime (`00200_story_events.rb`): `StoryEvents.quest_state?`, `objective_done?` (calls the objective's own PSDK check),
+  `complete_objective` (writes the same progress keys PSDK uses, per objective type, then `check_quest`), `finish_quest`
+  (PSDK's `@signal[:finish]`). Verified against PSDK's `PFM::Quests` code from the uploaded scripts.
+- Quests tab: per quest, its objectives and what completes each (PSDK tracks item/see/beat/catch/egg objectives itself),
+  who starts / checks / rewards / fails it, problems (never started, objective never completed, rewards never given),
+  world outcomes, and a link to Studio's quest editor.
+- Conversation step: a whole exchange in one card (blank line = next box, "Name:" sets speaker, "Narrator:" no name).
+- Any step can be moved into its own event (replaced by "Run another event"); called events open with one click and a
+  back button; fold/unfold all; event list grouped by name prefix; each event shows which NPCs/events use it.

@@ -126,7 +126,7 @@ module StoryEvents
   end
 
   def cond_label(s)
-    [s['kind'], s['name'], (s['n'] unless s['n'].to_s.empty?)].compact.join(' ')
+    [s['kind'], s['name'], s['state'], (s['n'] unless s['n'].to_s.empty?)].compact.join(' ')
   end
 
   # Data/story_debug.json (written by Studio's Playtest tab): start the game in a chosen story state
@@ -221,6 +221,16 @@ module StoryEvents
       sym = s['id'].to_s.to_sym
       add.(355, "story_log(#{trace_label(s).inspect})") if trace? && !%w[if stages once tracelog].include?(s['t'])
       case s['t']
+      when 'dialogue'
+        speaker = ''
+        s['text'].to_s.split(/\n\s*\n/).map(&:strip).reject(&:empty?).each do |box|
+          if (m = box.match(/\A([^\n:]{1,30}):\s*/))
+            speaker = m[1].strip.casecmp?('narrator') ? '' : m[1].strip
+            box = m.post_match
+          end
+          text = fill(box, values)
+          add.(101, speaker.empty? ? text : "#{speaker}: #{text}")
+        end
       when 'say'
         text = fill(s['text'], values)
         add.(101, s['speaker'].to_s.empty? ? text : "#{s['speaker']}: #{text}")
@@ -239,6 +249,8 @@ module StoryEvents
         case s['kind']
         when 'flag' then add.(111, 0, values[s['name']], 0)
         when 'value' then add.(111, 1, values[s['name']], 0, n, cmp)
+        when 'quest' then add.(111, 12, "StoryEvents.quest_state?(#{quest_id(s['name'])}, '#{s['state']}')")
+        when 'objective' then add.(111, 12, "StoryEvents.objective_done?(#{quest_id(s['name'])}, #{n})")
         when 'quest_done' then add.(111, 12, "$quests.finished?(#{quest_id(s['name'])})")
         when 'time'
           from, to = s['name'].to_s.split('-').map { |t| t.split(':')[0].to_i * 60 + t.split(':')[1].to_i }
@@ -296,7 +308,7 @@ module StoryEvents
       when 'music' then add.(241, RPG::AudioFile.new(s['name'], 100, 100))
       when 'flag' then add.(121, values[s['name']], values[s['name']], s['on'] == 'on' ? 0 : 1)
       when 'value' then add.(122, values[s['name']], values[s['name']], (s['mode'] || 1).to_i, 0, n)
-      when 'quest' then add.(355, "quest_step(#{quest_id(s['id'])}, '#{s['action']}')")
+      when 'quest' then add.(355, "quest_step(#{quest_id(s['id'])}, '#{s['action']}', #{n})")
       when 'item' then add.(355, "add_item(#{sym.inspect}, true, count: #{[n, 1].max})")
       when 'pokemon' then add.(355, "add_pokemon(#{sym.inspect}, #{[n, 1].max})")
       when 'wild' then add.(355, "call_battle_wild(#{sym.inspect}, #{[n, 1].max})")
@@ -355,6 +367,66 @@ module StoryEvents
     quest(symbol)['id']
   end
 
+  # Quest state as the editor names it (quest conditions, "Talk in stages")
+  def quest_state?(id, state)
+    case state.to_s
+    when 'available' then quest_state?(id, 'not_started') && unlocked?(id)
+    when 'not_started' then !$quests.active_quest(id) && !$quests.finished?(id) && !$quests.failed?(id)
+    when 'active' then !$quests.active_quest(id).nil? && !$quests.finished?(id) && !$quests.failed?(id)
+    when 'finished' then $quests.finished?(id)
+    when 'unrewarded' then $quests.finished?(id) && !$quests.earnings_got?(id)
+    when 'rewarded' then $quests.earnings_got?(id)
+    when 'failed' then $quests.failed?(id)
+    else false
+    end
+  end
+
+  # Uses the quest's own objective check, so it agrees with the quest journal
+  def objective_done?(id, index)
+    return true if $quests.finished?(id)
+
+    quest = $quests.active_quest(id)
+    objective = data_quest(id).objectives[index.to_i]
+    return false unless quest && objective
+
+    quest.send(objective.objective_method_name, *objective.objective_method_args) ? true : false
+  end
+
+  # Marks one objective as done whatever its type, writing the same progress data PSDK itself keeps
+  def complete_objective(id, index)
+    quest = $quests.active_quest(id)
+    objective = quest && data_quest(id).objectives[index.to_i]
+    unless objective
+      puts "[Story] objective #{index.to_i + 1} of quest #{id} not completed: quest not in progress" if trace?
+      return false
+    end
+
+    args = objective.objective_method_args
+    case objective.objective_method_name
+    when :objective_speak_to then quest.data_set(:spoken, args[0], true)
+    when :objective_beat_npc then quest.data_set(:npc_beaten, args[0], args[2].to_i)
+    when :objective_obtain_item then quest.data_set(:obtained_items, args[0], args[1].to_i)
+    when :objective_see_pokemon then quest.data_set(:pokemon_seen, args[0], true)
+    when :objective_beat_pokemon then quest.data_set(:pokemon_beaten, args[0], args[1].to_i)
+    when :objective_catch_pokemon then quest.data_set(:pokemon_caught, args[0], args[1].to_i)
+    when :objective_obtain_egg then quest.data_set(:obtained_eggs, args[0].to_i)
+    when :objective_hatch_egg then quest.data_set(:hatched_eggs, args[0], args[1].to_i)
+    when :objective_custom then quest.data_set(:custom_objectives, args[0], true)
+    else return false
+    end
+    $quests.show_goal(id, index.to_i)
+    $quests.check_quest(id)
+    true
+  end
+
+  # Finishes a quest now, through PSDK's own finish signal (banner, journal, quest outcomes)
+  def finish_quest(id)
+    return false unless $quests.active_quest(id)
+
+    $quests.signal[:finish] << id unless $quests.signal[:finish].include?(id)
+    true
+  end
+
   # Quest graph rule: every required quest must be finished first
   def unlocked?(id)
     all = Dir['Data/Studio/quests/*.json'].map { |f| JSON.parse(File.read(f, encoding: 'utf-8')) }
@@ -398,10 +470,13 @@ class Interpreter
     true
   end
 
-  def quest_step(id, action)
+  def quest_step(id, action, index = 0)
     case action
     when 'start'
       $quests.start(id) if StoryEvents.unlocked?(id)
+    when 'objective' then StoryEvents.complete_objective(id, index)
+    when 'reveal' then $quests.show_goal(id, index)
+    when 'finish' then StoryEvents.finish_quest(id)
     when 'fail' then $quests.fail_quest(id)
     else $quests.get_earnings(id)
     end
