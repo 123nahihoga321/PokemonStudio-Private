@@ -1,0 +1,53 @@
+# Custom changes in this repository (branch claude/development)
+
+Authoritative project source for the Verdia Studio/PSDK work. Keep this file current.
+
+## Base
+- Upstream: PokemonWorkshop/PokemonStudio at `a3fcbc55` (PSDK submodule 26.62), plus one commit
+  `0d24f256 Import Claude's existing Studio customizations`.
+- The PSDK Ruby source used for audits so far is the `scripts` folder the owner uploaded; its version has not yet been
+  confirmed against submodule 26.62 (the submodule URL is on GitLab, which Claude cannot reach).
+
+## A. Story events and quest graph (new Studio pages + a PSDK script)
+| File | Purpose |
+|---|---|
+| `src/views/pages/database/StoryEvents.page.tsx` | Event editor, recipes, NPC placement, preview, problems list |
+| `src/views/pages/database/QuestGraph.page.tsx` | Quest dependency graph |
+| `src/backendTasks/storyEvents.ts` | Reads/writes `Data/story_events.json`, installs the game script, map picture and sprite lookups |
+| `src/backendTasks/storyEventsScript.ts` | GENERATED from `custom/psdk-scripts/00200_story_events.rb` (`node scripts/syncStoryScript.cjs`) |
+| `custom/psdk-scripts/00200_story_events.rb` | PSDK runtime: compiles story events to interpreter commands, spawns placed NPCs |
+| `src/models/entities/quest.ts` | optional `requires` and `graph` fields |
+| `src/preload.ts`, `src/main/index.ts`, `Database.page.tsx`, `NavigationDatabase.tsx` | wiring |
+
+Runtime facts verified in PSDK source: project scripts load only from `<project>/scripts` and must be named
+`NNN[ _]name.rb`; `Game_Event.new(map_id, event)`; RPG::Event/Page/EventCommand have no constructors (set fields by hand).
+
+UI: Story events now renders inside a styled-components `Shell` using Studio's theme tokens (no hard-coded colours).
+Tabs: Events, NPC placement, World state (relationship matrix, factions, flags/values with usage and safe rename).
+
+## B. Native (Studio 3.0 style) event editor additions - from an earlier session, NOT yet audited
+New commands: Play sound, Wait, Stop event execution, Call scene (bestiary), Show screen animation
+(`src/models/entities/event/**`, `src/views/components/world/event/commands/**`), plus supporting changes in
+`EventConvertUtils.ts`, `readRMXPEvents.ts`, `eventCommandCreation.ts`, input components, `path.ts`, `migrateData.ts`,
+`selectMigrations.ts`. Status: type-checks; runtime behaviour unverified.
+
+## C. Housekeeping
+- Removed stray `src/main/index.ts.before-window-test.bak`.
+- Type check (`npx tsc --noEmit`): only the upstream `@electron-forge/plugin-vite` error remains.
+
+## Known limitations
+- Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
+- NPC routines are evaluated when a map loads.
+- Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
+
+## Next
+Visual UI editor (pause menu first), relationships/factions overview, Tiled sync checks, playtest launcher.
+
+## D. Story Debug Toolkit (branch claude/story-debug-toolkit)
+Debug mode only (`debug?`): the game prints which story steps run and which way each condition went
+(`[Story map N event M] ...`). Studio's Playtest tab writes `Data/story_debug.json` (flags, values, relationships, factions, money, items),
+applied once per debug launch by `StoryEvents.apply_debug_state`.
+
+## E. Regression test
+`custom/tests/render/run.sh` mounts the Story events page with old-format events and clicks every tab. It caught the v16 blank-screen crash
+(unknown legacy step types + stages without conditions). Older saves are migrated on load; a boundary shows errors instead of a blank app.

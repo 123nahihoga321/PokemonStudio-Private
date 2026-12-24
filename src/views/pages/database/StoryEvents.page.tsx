@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import styled from 'styled-components';
 import { useGlobalState } from '@src/GlobalStateProvider';
 
 type Step = { t: string; [key: string]: any };
+type DebugDoc = { enabled: boolean; flags: Record<string, boolean>; values: Record<string, number>; money: number; items: { id: string; n: string }[] };
+const EMPTY_DEBUG: DebugDoc = { enabled: false, flags: {}, values: {}, money: 0, items: [] };
 type Rule = { time: string; flag: string; quest: string; x: string; y: string; dir: string };
 type Npc = { id: number; name: string; x: number; y: number; graphic: string; dir: string; trigger: string; event: string; behaviour?: string; route?: string; speed?: string; schedule?: Rule[] };
 type Doc = { version: 1; values: Record<string, number>; events: Record<string, Step[]>; npcs?: Record<string, Npc[]> };
@@ -143,7 +146,7 @@ const NpcPlacer = ({ doc, onChange, maps, path, eventNames }: { doc: Doc; onChan
             {(current.schedule ?? []).map((r, k) => {
               const rule = (patch: Partial<Rule>) => edit({ schedule: (current.schedule ?? []).map((x, j) => (j === k ? { ...x, ...patch } : x)) });
               return (
-                <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 2, margin: '8px 0', borderTop: '1px solid #555', paddingTop: 4 }}>
+                <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 2, margin: '8px 0', borderTop: '1px solid var(--line)', paddingTop: 4 }}>
                   <input placeholder="time, e.g. 08:00-18:00" value={r.time} onChange={(e) => rule({ time: e.target.value })} />
                   <input placeholder="only once this flag is on" list="dl-names" value={r.flag} onChange={(e) => rule({ flag: e.target.value })} />
                   <input placeholder="only once this quest is finished" list="dl-quests" value={r.quest} onChange={(e) => rule({ quest: e.target.value })} />
@@ -179,7 +182,6 @@ const STEPS: Record<string, [string, [string, string, string?][]]> = {
   say: ['Say', [['speaker', 'Speaker'], ['text', 'What they say', 'long']]],
   choice: ['Player choice', [['speaker', 'Speaker (optional)'], ['prompt', 'Question or statement shown with the choices (optional)', 'long']]],
   stages: ['Talk in stages', []],
-  stagecontrol: ['Stage control', [['action', '', 'next:go to the next stage|stay:stay on this stage|goto:go to stage…|restart:start over'], ['n', 'stage number', 'num']]],
   stop: ['Stop here (end the event)', []],
   if: ['If', [['kind', '', 'flag:flag is on|flag_off:flag is off|chance:random chance|value:value|relation:relationship|faction:faction standing|quest_done:quest is finished|quest_active:quest is in progress|quest_failed:quest has failed|beaten:trainer already beaten|has_item:player has item|money:player has money|has_pokemon:Pokémon in party|time:time of day|script:Ruby says yes']]],
   move: ['Move / behaviour', [['who', '', 'who'], ['route', 'click arrows or type: up 3, face_left', 'route'], ['loop', '', 'once|repeat'], ['after', '', 'wait|continue']]],
@@ -216,9 +218,10 @@ const STEPS: Record<string, [string, [string, string, string?][]]> = {
   call: ['Run another event', [['id', 'event', 'events']]],
   script: ['Ruby script (advanced)', [['text', 'code', 'long']]],
 };
+const info = (t: string): [string, F[]] => STEPS[t] ?? ['Unknown step', []];
 const GROUPS: Record<string, string[]> = {
   Talk: ['say', 'choice', 'emote'],
-  Logic: ['if', 'once', 'stages', 'stagecontrol', 'stop', 'call', 'wait', 'script'],
+  Logic: ['if', 'once', 'stages', 'stop', 'call', 'wait', 'script'],
   Movement: ['move', 'walk', 'waitmove', 'warp', 'camera', 'sprite', 'remove'],
   'Screen & sound': ['fade', 'shake', 'flash', 'picture', 'unpicture', 'sound', 'music'],
   'Story & rewards': ['quest', 'objective', 'relate', 'faction', 'flag', 'value', 'item', 'takeitem', 'money', 'heal', 'pokemon', 'shop', 'wild', 'trainer'],
@@ -230,15 +233,37 @@ const names = (n: any): string[] => {
   if (n.t === 'relate') return [`rel_${slug(n.who)}_${n.attr}`];
   if (n.t === 'faction') return [`fac_${slug(n.who)}`];
   if (n.t === 'once') return [`once_${n.uid}`];
-  if (n.t === 'stages') return [`stage_${n.uid}`, `stage_${n.uid}_adv`];
   if (n.t === 'if' && n.kind === 'relation') return [`rel_${slug(n.name)}`];
   if (n.t === 'if' && n.kind === 'faction') return [`fac_${slug(n.name)}`];
-  return n.name && (['flag', 'value'].includes(n.t) || ['flag', 'value'].includes(n.kind)) ? [n.name] : [];
+  return n.name && (['flag', 'value'].includes(n.t) || ['flag', 'value', 'flag_off'].includes(n.kind)) ? [n.name] : [];
+};
+// Older saves may hold steps that no longer exist (e.g. "stage control") or stages without a condition
+const migrate = (doc: Doc): { doc: Doc; notes: string[] } => {
+  const notes: string[] = [];
+  const fix = (list: Step[] | undefined, where: string): Step[] =>
+    (list ?? [])
+      .filter((s) => STEPS[s.t] || (notes.push(`${where}: removed old step "${s.t}"`), false))
+      .map((s) => ({
+        ...s,
+        ...(s.options ? { options: s.options.map((o: { steps: Step[] }) => ({ ...o, steps: fix(o.steps, where) })) } : {}),
+        ...(s.t === 'if' ? { then: fix(s.then, where), else: fix(s.else, where) } : {}),
+        ...(s.t === 'once' ? { steps: fix(s.steps, where) } : {}),
+        ...(s.t === 'stages'
+          ? {
+              stages: (s.stages ?? []).map((st: { cond?: Step; steps: Step[] }, k: number, all: unknown[]) => {
+                if (!st.cond) notes.push(`${where}: stage ${k + 1} needs a condition`);
+                return { ...st, cond: st.cond ?? (k === all.length - 1 ? { kind: 'always' } : { t: 'if', kind: 'flag', name: '' }), steps: fix(st.steps, where) };
+              }),
+            }
+          : {}),
+      }));
+  const events = Object.fromEntries(Object.entries(doc.events ?? {}).map(([id, steps]) => [id, fix(steps, id)]));
+  return { doc: { ...doc, events, values: doc.values ?? {} }, notes };
 };
 const create = (t: string): Step => {
   const step: Step = { t };
   STEPS[t][1].forEach(([k, , kind]) => (step[k] = kind?.includes('|') ? kind.split('|')[0].split(':')[0] : ''));
-  if (t === 'stages') Object.assign(step, { uid: Math.random().toString(36).slice(2, 8), stages: [{ steps: [] }, { steps: [] }] });
+  if (t === 'stages') Object.assign(step, { stages: [{ cond: { t: 'if', kind: 'flag', name: '' }, steps: [] }, { cond: { kind: 'always' }, steps: [] }] });
   if (t === 'once') Object.assign(step, { uid: Math.random().toString(36).slice(2, 8), steps: [] });
   if (t === 'choice') step.options = [{ label: 'Yes', steps: [] }, { label: 'No', steps: [] }];
   if (t === 'if') Object.assign(step, { then: [], else: [] });
@@ -288,10 +313,10 @@ const RECIPES: Record<string, Recipe> = {
     build: (a, id) => [make('if', { kind: 'flag', name: `${id}_done`, then: [say('Thanks again!')], else: [make('if', { kind: 'has_item', name: a.item, n: a.count || '1', then: [say(a.thanks), make('takeitem', { id: a.item, n: a.count || '1' }), make('flag', { name: `${id}_done` })], else: [say(a.ask)] })] })],
   },
   Healer: { icon: '🩹', about: 'Heals the whole party.', ask: [['text', 'What do they say?', 'long']], build: (a) => [say(a.text), make('fade'), make('heal'), make('wait', { n: '20' }), make('fade', { mode: 'in' }), say('Your Pokémon are fully healed.')] },
-  'Conversation in stages': {
-    icon: '🪜', about: 'Different talk each time the player returns.',
-    ask: [['one', 'Stage 1: what they say the first time', 'long'], ['two', 'Stage 2: the next time', 'long'], ['three', 'Stage 3: every time after', 'long']],
-    build: (a) => [make('stages', { stages: [{ steps: [say(a.one)] }, { steps: [say(a.two)] }, { steps: [say(a.three)] }] })],
+  'Conversation by story progress': {
+    icon: '🪜', about: 'A different talk once something has happened.',
+    ask: [['flag', 'Flag that marks the story moving on (e.g. met_marek)'], ['first', 'What they say before that', 'long'], ['later', 'What they say once that flag is on', 'long']],
+    build: (a) => [make('stages', { stages: [{ cond: { t: 'if', kind: 'flag', name: a.flag }, steps: [say(a.later)] }, { cond: { kind: 'always' }, steps: [say(a.first), make('flag', { name: a.flag })] }] })],
   },
   'Empty event': { icon: '⬜', about: 'Start from nothing.', ask: [], build: () => [] },
 };
@@ -311,7 +336,7 @@ const Wizard = ({ existing, onCreate, onCancel }: { existing: string[]; onCreate
         <h3>What do you want to make?</h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 10 }}>
           {Object.entries(RECIPES).map(([key, r]) => (
-            <button key={key} onClick={() => start(key)} style={{ textAlign: 'left', padding: 10, background: '#2a2a35', color: '#eee', border: '1px solid #555', borderRadius: 8 }}>
+            <button key={key} onClick={() => start(key)} style={{ textAlign: 'left', padding: 10, background: 'var(--card)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 8 }}>
               <div style={{ fontSize: 22 }}>{r.icon}</div>
               <b>{key}</b>
               <div style={{ opacity: 0.7, fontSize: 12 }}>{r.about}</div>
@@ -342,8 +367,8 @@ const check = (doc: Doc, lists: Record<string, string[]>) => {
     const bad = (text: string) => issues.push({ event, text });
     const walk = (list: Step[]) =>
       list.forEach((s) => {
-        const label = STEPS[s.t][0];
-        STEPS[s.t][1].forEach(([k, , kind]) => {
+        const label = info(s.t)[0];
+        info(s.t)[1].forEach(([k, , kind]) => {
           if (!kind || ['num', 'long'].includes(kind) || kind.includes('|')) return;
           if (s[k] === '') bad(`${label}: ${k} is empty`);
           else if (lists[kind] && !lists[kind].includes(String(s[k]))) bad(`${label}: "${s[k]}" is not a known ${kind}`);
@@ -357,7 +382,11 @@ const check = (doc: Doc, lists: Record<string, string[]>) => {
         s.options?.forEach((o: { steps: Step[] }) => walk(o.steps));
         walk(s.then ?? []);
         walk(s.steps ?? []);
-        s.stages?.forEach((st: { steps: Step[] }) => walk(st.steps));
+        s.stages?.forEach((st: { cond?: Step; steps: Step[] }, k: number) => {
+          if (st.cond?.kind === 'always' && k < s.stages.length - 1) bad(`Stage ${k + 1} is "otherwise", so the stages below it never play`);
+          if (['flag', 'flag_off', 'value'].includes(st.cond?.kind) && !st.cond?.name) bad(`Stage ${k + 1}: name is empty`);
+          walk(st.steps);
+        });
         walk(s.else ?? []);
       });
     if (!steps.length) bad('is empty');
@@ -383,12 +412,12 @@ const Preview = ({ steps, events }: { steps: Step[]; events: Record<string, Step
       else if (s.t === 'once') await run(s.steps, depth);
       else if (s.t === 'stages') await run(s.stages[await choose('Which stage is the player on?', s.stages.map((_: unknown, k: number) => `Stage ${k + 1}`))].steps, depth);
       else if (s.t === 'call' && depth < 5) await run(events[s.id] ?? [], depth + 1);
-      else line(`· ${STEPS[s.t][0]}: ${STEPS[s.t][1].map((f) => s[f[0]]).filter(Boolean).join(', ')}`);
+      else line(`· ${info(s.t)[0]}: ${info(s.t)[1].map((f) => s[f[0]]).filter(Boolean).join(', ')}`);
     }
   };
   useEffect(() => void run(steps).then(() => line('— end —')), []);
   return (
-    <div style={{ background: '#1d1d26', padding: 10, borderRadius: 8, margin: '8px 0' }}>
+    <div style={{ background: 'var(--panel)', padding: 10, borderRadius: 8, margin: '8px 0' }}>
       {log.map((l, i) => (
         <div key={i}>{l}</div>
       ))}
@@ -397,6 +426,136 @@ const Preview = ({ steps, events }: { steps: Step[]; events: Record<string, Step
           <i>{ask.q}</i> {ask.options.map((o, i) => <button key={i} onClick={() => ask.pick(i)}>{o}</button>)}
         </div>
       )}
+    </div>
+  );
+};
+
+const ATTRS = ['trust', 'friendship', 'respect', 'loyalty', 'fear', 'affection', 'rivalry', 'suspicion', 'gratitude', 'hostility', 'obligation'];
+const Chips = ({ events, open }: { events: Set<string>; open: (e: string) => void }) => (
+  <>
+    {[...events].map((e) => (
+      <button key={e} style={{ margin: '0 4px 4px 0' }} onClick={() => open(e)}>{e}</button>
+    ))}
+  </>
+);
+const Section = ({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) => (
+  <div style={{ background: 'var(--panel)', borderRadius: 10, padding: 14, marginBottom: 14 }}>
+    <h3 style={{ margin: 0 }}>{title}</h3>
+    <div style={{ color: 'var(--muted)', marginBottom: 8 }}>{hint}</div>
+    {children}
+  </div>
+);
+
+// Everything the story remembers, and which events and NPCs touch it
+const WorldState = ({ doc, open, rename }: { doc: Doc; open: (event: string) => void; rename: (from: string, to: string) => void }) => {
+  const usage = new Map<string, Set<string>>();
+  const note = (name: string, label: string) => usage.set(name, (usage.get(name) ?? new Set<string>()).add(label));
+  const walk = (node: any, label: string) => {
+    if (!node || typeof node !== 'object') return;
+    names(node).forEach((n) => note(n, label));
+    Object.values(node).forEach((v) => walk(v, label));
+  };
+  Object.entries(doc.events).forEach(([id, steps]) => walk(steps, id));
+  Object.values(doc.npcs ?? {}).flat().forEach((n) => n.schedule?.forEach((r) => r.flag && note(r.flag, `NPC ${n.name}`)));
+  const all = [...usage.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const rel = all.filter(([n]) => n.startsWith('rel_'));
+  const fac = all.filter(([n]) => n.startsWith('fac_'));
+  const flags = all.filter(([n]) => !/^(rel_|fac_|once_)/.test(n));
+  const parsed = rel.map(([n, e]) => {
+    const attr = ATTRS.find((a) => n.endsWith(`_${a}`)) ?? '';
+    return { who: n.slice(4, n.length - attr.length - 1), attr, events: e };
+  });
+  const people = [...new Set(parsed.map((r) => r.who))];
+  const attrs = ATTRS.filter((a) => parsed.some((r) => r.attr === a));
+  const openEvent = (e: string) => doc.events[e] && open(e);
+  return (
+    <div style={{ maxWidth: 900, marginTop: 12 }}>
+      <Section title="Relationships" hint="Who your story tracks, and how. Click an event to open it.">
+        {people.length ? (
+          <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+            <thead>
+              <tr><th style={{ textAlign: 'left' }}>Character</th>{attrs.map((a) => <th key={a} style={{ textAlign: 'left' }}>{a}</th>)}</tr>
+            </thead>
+            <tbody>
+              {people.map((who) => (
+                <tr key={who} style={{ borderTop: '1px solid var(--line)' }}>
+                  <td style={{ padding: 6 }}><b>{who}</b></td>
+                  {attrs.map((a) => <td key={a}><Chips open={openEvent} events={parsed.find((r) => r.who === who && r.attr === a)?.events ?? new Set()} /></td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <i>No relationship steps yet. Add “Relationship change” to an event.</i>}
+      </Section>
+      <Section title="Factions" hint="Standing with each faction.">
+        {fac.length ? fac.map(([n, e]) => <div key={n} style={{ padding: 4 }}><b>{n.slice(4)}</b> <Chips open={openEvent} events={e} /></div>) : <i>No faction steps yet.</i>}
+      </Section>
+      <Section title="Flags and values" hint="Rename safely: saved games keep working, and every event that uses the name is updated.">
+        {flags.length ? flags.map(([n, e]) => (
+          <div key={n} style={{ padding: 4, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <input defaultValue={n} onBlur={(ev) => ev.target.value !== n && rename(n, ev.target.value)} />
+            <span style={{ color: 'var(--muted)' }}>{doc.values[n] ? `#${doc.values[n]}` : 'not saved yet'}</span>
+            <Chips open={openEvent} events={e} />
+          </div>
+        )) : <i>No flags or values yet.</i>}
+      </Section>
+    </div>
+  );
+};
+
+// Developer-only: choose the story state the game starts in when launched in debug mode
+const DebugPanel = ({ debug, setDebug, doc, save }: { debug: DebugDoc; setDebug: (d: DebugDoc) => void; doc: Doc; save: () => void }) => {
+  const flags = new Set<string>();
+  const values = new Set<string>();
+  const walk = (node: any) => {
+    if (!node || typeof node !== 'object') return;
+    names(node).filter((n) => !n.startsWith('once_')).forEach((n) => (['value', 'relate', 'faction'].includes(node.t) || ['value', 'relation', 'faction'].includes(node.kind) ? values : flags).add(n));
+    Object.values(node).forEach(walk);
+  };
+  walk(doc.events);
+  const set = (patch: Partial<DebugDoc>) => setDebug({ ...debug, ...patch });
+  const setItem = (i: number, patch: object) => set({ items: debug.items.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  return (
+    <div style={{ maxWidth: 760, marginTop: 12 }}>
+      <Section title="Debug start state" hint="Applied once each time the game starts in debug mode (psdk debug). Never applied in a release build.">
+        <label><input type="checkbox" checked={debug.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> Apply this state when the game starts in debug mode</label>
+      </Section>
+      <Section title="Flags" hint="Leave alone, force on, or force off.">
+        {flags.size ? [...flags].map((n) => (
+          <div key={n} style={{ padding: 3 }}>
+            <select value={debug.flags[n] === undefined ? '' : debug.flags[n] ? 'on' : 'off'} onChange={(e) => {
+              const next = { ...debug.flags };
+              if (e.target.value === '') delete next[n]; else next[n] = e.target.value === 'on';
+              set({ flags: next });
+            }}>
+              <option value="">leave</option><option value="on">on</option><option value="off">off</option>
+            </select> {n}
+          </div>
+        )) : <i>No flags used by any event yet.</i>}
+      </Section>
+      <Section title="Values, relationships and factions" hint="Set a number to start with. Blank leaves it alone.">
+        {values.size ? [...values].map((n) => (
+          <div key={n} style={{ padding: 3 }}>
+            <input type="number" style={{ width: 80 }} value={debug.values[n] ?? ''} onChange={(e) => {
+              const next = { ...debug.values };
+              if (e.target.value === '') delete next[n]; else next[n] = Number(e.target.value);
+              set({ values: next });
+            }} /> {n}
+          </div>
+        )) : <i>None used yet.</i>}
+      </Section>
+      <Section title="Money and items" hint="Added to the player's bag at start.">
+        Money <input type="number" style={{ width: 100 }} value={debug.money} onChange={(e) => set({ money: Number(e.target.value) })} />
+        {debug.items.map((it, i) => (
+          <div key={i} style={{ padding: 3 }}>
+            <input list="dl-items" placeholder="item" value={it.id} onChange={(e) => setItem(i, { id: e.target.value })} />
+            <input type="number" style={{ width: 60 }} value={it.n} onChange={(e) => setItem(i, { n: e.target.value })} />
+            <button onClick={() => set({ items: debug.items.filter((_, j) => j !== i) })}>✕</button>
+          </div>
+        ))}
+        <div><button onClick={() => set({ items: [...debug.items, { id: '', n: '1' }] })}>＋ Add item</button></div>
+      </Section>
+      <button className="primary" onClick={save}>Save debug state</button>
     </div>
   );
 };
@@ -438,26 +597,28 @@ const Field = ({ field, value, set }: { field: [string, string, string?]; value:
 };
 
 const ICONS: Record<string, string> = { say: '💬', choice: '🔀', emote: '💭', if: '❓', once: '1️⃣', call: '↪️', wait: '⏳', script: '🧩', move: '🚶', walk: '👣', waitmove: '⏱', warp: '🌀', camera: '🎥', sprite: '🎭', remove: '🗑', fade: '🌑', shake: '📳', flash: '⚡', picture: '🖼', unpicture: '🚫', sound: '🔊', music: '🎵', quest: '📜', objective: '✅', relate: '❤️', faction: '🏴', flag: '🚩', value: '🔢', item: '🎁', pokemon: '🐾', shop: '🛒', wild: '🌿', trainer: '⚔️', takeitem: '📤', money: '💰', heal: '🩹', stages: '🪜', stagecontrol: '🎚', stop: '⛔' };
-const COLORS: Record<string, string> = { Talk: '#4a90d9', Logic: '#8e6bd9', Movement: '#4caf7d', 'Screen & sound': '#e0913a', 'Story & rewards': '#d9b84a' };
+const COLORS: Record<string, string> = { Talk: 'var(--info)', Logic: 'var(--primary)', Movement: 'var(--success)', 'Screen & sound': 'var(--warning)', 'Story & rewards': '#d9b84a' };
 const groupOf = (t: string) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(t)) ?? 'Logic';
 type F = [string, string, string?];
 const IF_NAME: Record<string, F> = { flag: ['name', 'flag name', 'names'], flag_off: ['name', 'flag name', 'names'], value: ['name', 'value name', 'names'], relation: ['name', '"doran trust"'], faction: ['name', 'faction name'], quest_done: ['name', 'quest', 'quests'], quest_active: ['name', 'quest', 'quests'], quest_failed: ['name', 'quest', 'quests'], has_item: ['name', 'item', 'items'], has_pokemon: ['name', 'Pokémon', 'pokemon'], time: ['name', '08:00-18:00'], script: ['name', 'Ruby condition'] };
-const fieldsFor = (s: Step): F[] => {
-  if (s.t !== 'if') return STEPS[s.t][1];
+const condFields = (s: Step, stage = false): F[] => {
   const hint = s.kind === 'chance' ? 'percent chance' : s.kind === 'has_item' ? 'how many' : 'amount';
+  const kind: F = stage ? ['kind', '', `always:otherwise (nothing above matched)|${STEPS.if[1][0][2]}`] : STEPS.if[1][0];
   return [
-    ['invert', '', 'not'],
-    STEPS.if[1][0],
+    ...(s.kind === 'always' ? [] : ([['invert', '', 'not']] as F[])),
+    kind,
     ...(IF_NAME[s.kind] ? [IF_NAME[s.kind]] : []),
     ...(['value', 'relation', 'faction'].includes(s.kind) ? ([['cmp', '', '1:at least|2:at most|0:exactly|5:not equal to']] as F[]) : []),
     ...(['value', 'relation', 'faction', 'has_item', 'money', 'chance'].includes(s.kind) ? ([['n', hint, 'num']] as F[]) : []),
   ];
 };
+const fieldsFor = (s: Step): F[] => (s.t !== 'if' ? info(s.t)[1] : condFields(s));
 const small = { fontSize: 12, padding: '0 6px' };
 
 // Must stay outside the page component so inputs keep focus while typing
 const StepList = ({ steps, onChange, hint = 'Nothing here yet' }: { steps: Step[]; onChange: (s: Step[]) => void; hint?: string }) => {
   const [palette, setPalette] = useState(false);
+  const [query, setQuery] = useState('');
   const set = (i: number, patch: object) => onChange(steps.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const move = (i: number, d: number) => {
     const next = [...steps];
@@ -470,7 +631,7 @@ const StepList = ({ steps, onChange, hint = 'Nothing here yet' }: { steps: Step[
     setPalette(false);
   };
   return (
-    <div style={{ borderLeft: '2px dashed #555', paddingLeft: 10, marginLeft: 4 }}>
+    <div style={{ borderLeft: '2px dashed var(--line)', paddingLeft: 10, marginLeft: 4 }}>
       {!steps.length && <div style={{ opacity: 0.5, fontStyle: 'italic', padding: 4 }}>{hint}</div>}
       {steps.map((step, i) => {
         const fields = fieldsFor(step);
@@ -486,12 +647,12 @@ const StepList = ({ steps, onChange, hint = 'Nothing here yet' }: { steps: Step[
               dragged = null;
               onChange(next);
             }}
-            style={{ background: '#2a2a35', borderLeft: `4px solid ${COLORS[groupOf(step.t)]}`, borderRadius: 8, padding: '6px 8px', margin: '6px 0' }}
+            style={{ background: 'var(--card)', border: '1px solid var(--line)', borderLeft: `4px solid ${COLORS[groupOf(step.t)]}`, borderRadius: 8, padding: '6px 8px', margin: '6px 0' }}
           >
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
               <span draggable title="Drag to reorder" style={{ cursor: 'grab' }} onDragStart={(e) => (e.stopPropagation(), (dragged = { list: steps, index: i }))}>⠿</span>
               <span>{ICONS[step.t]}</span>
-              <b>{STEPS[step.t][0]}</b>
+              <b>{info(step.t)[0]}</b>
               {fields.filter((f) => f[2] !== 'long').map((f) => <Field key={f[0]} field={f} value={step[f[0]] ?? ''} set={(v) => set(i, { [f[0]]: v })} />)}
               <span style={{ marginLeft: 'auto', opacity: 0.8 }}>
                 <button style={small} title="Move up" onClick={() => move(i, -1)}>↑</button>
@@ -519,14 +680,28 @@ const StepList = ({ steps, onChange, hint = 'Nothing here yet' }: { steps: Step[
                 {step.t === 'choice' && step.options.length < 4 && <button style={small} onClick={() => set(i, { options: [...step.options, { label: 'Maybe', steps: [] }] })}>＋ another option</button>}
                 {step.t === 'stages' && (
                   <>
-                    {step.stages.map((st: { steps: Step[] }, k: number) => (
-                      <div key={k} style={{ marginTop: 6 }}>
-                        <b>Stage {k + 1}</b> <i style={{ opacity: 0.7 }}>{k === step.stages.length - 1 ? '(repeats from then on)' : '(plays once, then moves on)'}</i>
-                        {step.stages.length > 2 && <button style={small} onClick={() => set(i, { stages: step.stages.filter((_: unknown, j: number) => j !== k) })}>✕</button>}
-                        <StepList steps={st.steps} onChange={(x) => set(i, { stages: step.stages.map((y: object, j: number) => (j === k ? { steps: x } : y)) })} hint="What happens at this stage…" />
-                      </div>
-                    ))}
-                    <button style={small} onClick={() => set(i, { stages: [...step.stages, { steps: [] }] })}>＋ Add a stage</button>
+                    <div style={{ opacity: 0.7, fontSize: 12, marginTop: 4 }}>Checked from the top: the first stage whose condition is true plays. End with an “otherwise” stage as the default.</div>
+                    {step.stages.map((st: { cond: Step; steps: Step[] }, k: number) => {
+                      const stage = (patch: object) => set(i, { stages: step.stages.map((y: object, j: number) => (j === k ? { ...y, ...patch } : y)) });
+                      const shift = (d: number) => {
+                        const next = [...step.stages];
+                        if (next[k + d]) [next[k], next[k + d]] = [next[k + d], next[k]];
+                        set(i, { stages: next });
+                      };
+                      return (
+                        <div key={k} style={{ marginTop: 8 }}>
+                          <b>Stage {k + 1}</b> when{' '}
+                          {condFields({ ...st.cond, t: 'if' }, true).map((f) => (
+                            <Field key={f[0]} field={f} value={st.cond[f[0]] ?? ''} set={(v) => stage({ cond: { ...st.cond, t: 'if', [f[0]]: v } })} />
+                          ))}
+                          <button style={small} title="Check earlier" onClick={() => shift(-1)}>↑</button>
+                          <button style={small} title="Check later" onClick={() => shift(1)}>↓</button>
+                          {step.stages.length > 1 && <button style={small} onClick={() => set(i, { stages: step.stages.filter((_: unknown, j: number) => j !== k) })}>✕</button>}
+                          <StepList steps={st.steps} onChange={(x) => stage({ steps: x })} hint="What happens at this stage…" />
+                        </div>
+                      );
+                    })}
+                    <button style={small} onClick={() => set(i, { stages: [{ cond: { t: 'if', kind: 'flag', name: '' }, steps: [] }, ...step.stages] })}>＋ Add a stage on top</button>
                   </>
                 )}
                 {step.t === 'once' && <StepList steps={step.steps} onChange={(x) => set(i, { steps: x })} hint="Runs only the first time (add steps)" />}
@@ -551,13 +726,19 @@ const StepList = ({ steps, onChange, hint = 'Nothing here yet' }: { steps: Step[
       })}
       <button onClick={() => setPalette(!palette)}>＋ Add step</button>
       {palette && (
-        <div style={{ background: '#1d1d26', padding: 8, borderRadius: 8, margin: '6px 0' }}>
-          {Object.entries(GROUPS).map(([g, types]) => (
-            <div key={g} style={{ marginBottom: 4 }}>
-              <div style={{ color: COLORS[g], fontSize: 12 }}>{g}</div>
-              {types.map((t) => <button key={t} onClick={() => add(t)}>{ICONS[t]} {STEPS[t][0]}</button>)}
-            </div>
-          ))}
+        <div style={{ background: 'var(--panel)', padding: 8, borderRadius: 8, margin: '6px 0' }}>
+          <input autoFocus placeholder="Search steps…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: '100%', marginBottom: 6 }} />
+          {Object.entries(GROUPS).map(([g, types]) => {
+            const shown = types.filter((t) => STEPS[t][0].toLowerCase().includes(query.toLowerCase()));
+            return (
+              shown.length > 0 && (
+                <div key={g} style={{ marginBottom: 6 }}>
+                  <div style={{ color: COLORS[g], fontSize: 12, fontWeight: 600 }}>{g}</div>
+                  {shown.map((t) => <button key={t} style={{ margin: '2px 4px 2px 0' }} onClick={() => add(t)}>{ICONS[t]} {STEPS[t][0]}</button>)}
+                </div>
+              )
+            );
+          })}
           {clipboard && <button onClick={() => add('paste')}>📋 Paste copied step</button>}
         </div>
       )}
@@ -565,7 +746,70 @@ const StepList = ({ steps, onChange, hint = 'Nothing here yet' }: { steps: Step[
   );
 };
 
-export const StoryEventsPage = () => {
+const Shell = styled.div`
+  --card: ${({ theme }) => theme.colors.dark16};
+  --panel: ${({ theme }) => theme.colors.dark12};
+  --field: ${({ theme }) => theme.colors.dark8};
+  --line: ${({ theme }) => theme.colors.dark22};
+  --text: ${({ theme }) => theme.colors.text100};
+  --muted: ${({ theme }) => theme.colors.text400};
+  --primary: ${({ theme }) => theme.colors.primaryBase};
+  --primary-soft: ${({ theme }) => theme.colors.primarySoft};
+  --info: ${({ theme }) => theme.colors.infoBase};
+  --success: ${({ theme }) => theme.colors.successBase};
+  --warning: ${({ theme }) => theme.colors.warningBase};
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  h3 { font-weight: 600; margin: 0 0 6px; }
+  button { font: inherit; font-size: 12px; cursor: pointer; border: 0; border-radius: 6px; padding: 5px 10px; color: var(--muted); background: ${({ theme }) => theme.colors.dark20}; }
+  button:hover:not(:disabled) { background: ${({ theme }) => theme.colors.dark22}; color: var(--text); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.primary { background: var(--primary); color: var(--text); }
+  button.primary:hover:not(:disabled) { background: ${({ theme }) => theme.colors.primaryHover}; }
+  button.tab { background: transparent; font-size: 13px; padding: 6px 14px; }
+  button.tab:disabled { background: var(--primary-soft); color: var(--primary); opacity: 1; font-weight: 600; }
+  input, select, textarea { font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
+  textarea { width: 100%; resize: vertical; box-sizing: border-box; margin-top: 4px; }
+  summary { cursor: pointer; color: var(--muted); }
+  details { background: var(--panel); border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+  code { background: var(--field); padding: 1px 5px; border-radius: 4px; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+`;
+
+class StoryBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    return (
+      <div style={{ padding: 16 }}>
+        <h3>Story events hit a problem</h3>
+        <pre style={{ whiteSpace: 'pre-wrap', color: 'var(--muted)' }}>{error.message}</pre>
+        <button onClick={() => this.setState({ error: null })}>Try again</button>
+      </div>
+    );
+  }
+}
+
+export const StoryEventsPage = () => (
+  <Shell>
+    <StoryBoundary>
+      <StoryEvents />
+    </StoryBoundary>
+  </Shell>
+);
+
+const StoryEvents = () => {
   const [state] = useGlobalState();
   const [doc, setDoc] = useState<Doc | null>(null);
   const [history, setHistory] = useState<Doc[]>([]);
@@ -576,19 +820,24 @@ export const StoryEventsPage = () => {
   const [wizard, setWizard] = useState(false);
   const [tab, setTab] = useState('events');
   const [preview, setPreview] = useState(0);
+  const [debug, setDebug] = useState<DebugDoc | null>(null);
   const path = state.projectPath ?? '';
 
   useEffect(() => {
     window.api.storyEvents(
       { path },
       ({ content, scriptPath }) => {
-        setDoc(content ? JSON.parse(content) : { version: 1, values: {}, events: {} });
-        setStatus(`Game script installed: ${scriptPath}`);
+        const loaded = migrate(content ? JSON.parse(content) : { version: 1, values: {}, events: {} });
+        setDoc(loaded.doc);
+        setStatus(loaded.notes.length ? `Updated older events (not saved yet): ${loaded.notes.slice(0, 3).join('; ')}${loaded.notes.length > 3 ? '…' : ''}` : `Game script installed: ${scriptPath}`);
       },
       ({ errorMessage }) => setStatus(errorMessage)
     );
   }, [path]);
-  if (!doc) return <div style={{ color: '#eee' }}>{status || 'Loading…'}</div>;
+  useEffect(() => {
+    window.api.storyEvents({ path, file: 'debug' }, ({ content }) => setDebug(content ? { ...EMPTY_DEBUG, ...JSON.parse(content) } : EMPTY_DEBUG), () => undefined);
+  }, [path]);
+  if (!doc) return <div style={{ color: 'var(--text)' }}>{status || 'Loading…'}</div>;
 
   const change = (events: Doc['events']) => {
     setHistory([...history.slice(-200), doc]);
@@ -650,9 +899,9 @@ export const StoryEventsPage = () => {
     }
   };
   collect(doc.events);
-  const tabs = ['events', 'npcs'].map((t) => (
-    <button key={t} disabled={tab === t} onClick={() => setTab(t)}>
-      {t === 'events' ? 'Events' : 'NPC placement'}
+  const tabs = ['events', 'npcs', 'world', 'playtest'].map((t) => (
+    <button key={t} className="tab" disabled={tab === t} onClick={() => setTab(t)}>
+      {{ events: 'Events', npcs: 'NPC placement', world: 'World state', playtest: 'Playtest' }[t]}
     </button>
   ));
   const lists: Record<string, string[]> = {
@@ -662,16 +911,55 @@ export const StoryEventsPage = () => {
     events: Object.keys(doc.events),
   };
   const steps = doc.events[current];
+  if (tab === 'playtest')
+    return (
+      <div style={{ flex: 1, overflow: 'auto', color: 'var(--text)', padding: 16 }}>
+        {tabs} {status}
+        <DebugPanel
+          debug={debug ?? EMPTY_DEBUG}
+          setDebug={setDebug}
+          doc={doc}
+          save={() => window.api.storyEvents({ path, file: 'debug', content: JSON.stringify(debug ?? EMPTY_DEBUG, null, 1) }, () => setStatus('Debug state saved'), ({ errorMessage }) => setStatus(errorMessage))}
+        />
+        <datalist id="dl-items">
+          {lists.items.map((o) => (
+            <option key={o} value={o} />
+          ))}
+        </datalist>
+      </div>
+    );
+  if (tab === 'world')
+    return (
+      <div style={{ flex: 1, overflow: 'auto', color: 'var(--text)', padding: 16 }}>
+        {tabs} <button className="primary" onClick={save}>Save</button> {status}
+        <WorldState
+          doc={doc}
+          open={(e) => (setCurrent(e), setTab('events'))}
+          rename={(from, to) => {
+            const next = slug(to);
+            if (!next || next === from || doc.values[next]) return setStatus('Pick a new, unused name');
+            const fix = (node: any): any =>
+              Array.isArray(node) ? node.map(fix) : node && typeof node === 'object'
+                ? Object.fromEntries(Object.entries(node).map(([k, v]) => [k, k === 'name' && v === from && (['flag', 'value'].includes(node.t) || ['flag', 'flag_off', 'value'].includes(node.kind)) ? next : fix(v)]))
+                : node;
+            const { [from]: id, ...rest } = doc.values;
+            setHistory([...history.slice(-200), doc]);
+            setDoc({ ...doc, events: fix(doc.events), values: id === undefined ? rest : { ...rest, [next]: id }, npcs: JSON.parse(JSON.stringify(doc.npcs ?? {}), (k, v) => (k === 'flag' && v === from ? next : v)) });
+            setStatus('Not saved');
+          }}
+        />
+      </div>
+    );
   if (wizard)
     return (
-      <div style={{ flex: 1, overflow: 'auto', color: '#eee', padding: 16 }}>
+      <div style={{ flex: 1, overflow: 'auto', color: 'var(--text)', padding: 16 }}>
         <Wizard existing={Object.keys(doc.events)} onCancel={() => setWizard(false)} onCreate={(id, built) => (change({ ...doc.events, [id]: built }), setCurrent(id), setWizard(false))} />
       </div>
     );
   if (tab === 'npcs')
     return (
-      <div style={{ flex: 1, overflow: 'auto', color: '#eee', padding: 16 }}>
-        {tabs} <button onClick={save}>Save</button> {status}
+      <div style={{ flex: 1, overflow: 'auto', color: 'var(--text)', padding: 16 }}>
+        {tabs} <button className="primary" onClick={save}>Save</button> {status}
         <NpcPlacer
           doc={doc}
           maps={Object.values(data.maps)}
@@ -699,8 +987,8 @@ export const StoryEventsPage = () => {
   const issues = check(doc, lists);
 
   return (
-    <div style={{ display: 'flex', flex: 1, color: '#eee', gap: 16, padding: 16, overflow: 'hidden' }} onKeyDown={(e) => e.ctrlKey && e.key === 's' && save()}>
-      <div style={{ width: 220, overflow: 'auto' }}>
+    <div style={{ display: 'flex', flex: 1, color: 'var(--text)', gap: 16, padding: 16, overflow: 'hidden' }} onKeyDown={(e) => e.ctrlKey && e.key === 's' && save()}>
+      <div style={{ width: 240, overflow: 'auto', background: 'var(--panel)', borderRadius: 10, padding: 10 }}>
         <button onClick={() => setWizard(true)}>＋ New event</button>
         <input placeholder="new name (for Rename / Duplicate)" value={name} onChange={(e) => setName(e.target.value)} />
         {steps && (
@@ -714,13 +1002,13 @@ export const StoryEventsPage = () => {
         {Object.keys(doc.events)
           .filter((id) => id.includes(search))
           .map((id) => (
-          <div key={id} style={{ cursor: 'pointer', padding: 4, background: id === current ? '#5b4bb5' : 'none' }} onClick={() => setCurrent(id)}>
+          <div key={id} style={{ cursor: 'pointer', padding: '6px 10px', borderRadius: 6, background: id === current ? 'var(--primary-soft)' : 'none', color: id === current ? 'var(--primary)' : 'inherit' }} onClick={() => setCurrent(id)}>
             {id}
           </div>
         ))}
       </div>
       <div style={{ flex: 1, overflow: 'auto' }}>
-        {tabs} <button onClick={save}>Save (Ctrl+S)</button>
+        {tabs} <button className="primary" onClick={save}>Save (Ctrl+S)</button>
         <button
           disabled={!history.length}
           onClick={() => {

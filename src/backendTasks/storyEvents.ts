@@ -4,15 +4,15 @@ import { IpcMain } from 'electron';
 import { defineBackendServiceFunction } from './defineBackendServiceFunction';
 import { STORY_EVENTS_RUBY } from './storyEventsScript';
 
-export type StoryEventsInput = { path: string; content?: string };
+export type StoryEventsInput = { path: string; content?: string; file?: 'events' | 'debug' };
 export type StoryEventsOutput = { content: string; scriptPath: string };
 
-const run = async ({ path: project, content }: StoryEventsInput): Promise<StoryEventsOutput> => {
+const run = async ({ path: project, content, file: which }: StoryEventsInput): Promise<StoryEventsOutput> => {
   // PSDK only loads project scripts named like "00200_name.rb" from <project>/scripts
   const scriptFile = path.join(project, 'scripts', '00200_story_events.rb');
   fs.mkdirSync(path.dirname(scriptFile), { recursive: true });
   if (!fs.existsSync(scriptFile) || fs.readFileSync(scriptFile, 'utf-8') !== STORY_EVENTS_RUBY) fs.writeFileSync(scriptFile, STORY_EVENTS_RUBY);
-  const file = path.join(project, 'Data', 'story_events.json');
+  const file = path.join(project, 'Data', which === 'debug' ? 'story_debug.json' : 'story_events.json');
   if (content !== undefined) {
     if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.bak`);
     fs.writeFileSync(file, content);

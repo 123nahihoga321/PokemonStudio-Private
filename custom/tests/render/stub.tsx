@@ -1,0 +1,1 @@
+export const useGlobalState = () => [{ projectPath: '/x', projectData: { pokemon: { pikachu: {} }, items: { potion: {} }, quests: { q1: { id: 1 } }, trainers: {}, maps: { m: { id: 19, dbSymbol: 'map_19', tiledFilename: 'm' } } } }, () => undefined];
