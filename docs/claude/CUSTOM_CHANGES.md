@@ -51,3 +51,9 @@ applied once per debug launch by `StoryEvents.apply_debug_state`.
 ## E. Regression test
 `custom/tests/render/run.sh` mounts the Story events page with old-format events and clicks every tab. It caught the v16 blank-screen crash
 (unknown legacy step types + stages without conditions). Older saves are migrated on load; a boundary shows errors instead of a blank app.
+
+## F. Quest outcomes
+Studio > Story events > Quest outcomes stores `quests.<dbSymbol>.{start,finish,fail}` effect lists in `Data/story_events.json`.
+Runtime hook: `PFM::Quests#check_up_signal` (aliased in `00200_story_events.rb`) applies them once PSDK has processed the signal.
+Effects: flag, value, relationship, faction, item, take item, money, heal. They run without dialogue, so they are state changes only.
+Verified in PSDK source: signals live in `@signal[:start|:finish|:failed]`; `check_up_signal` returns early unless the scene is `Scene_Map`.

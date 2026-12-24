@@ -12,6 +12,7 @@ const doc = { version: 1, values: { met: 901 }, events: {
     { t: 'relate', who: 'doran', attr: 'trust', n: '1' }, { t: 'once', uid: 'ab', steps: [] }],
   legacy: [say('a'), { t: 'stagecontrol', action: 'stay' }, { t: 'mystery', x: 1 }, { t: 'stages', stages: [{ steps: [say('s1')] }, { steps: [say('s2')] }] }],
   old: [{ t: 'stages', stages: [{ steps: [say('legacy stage without condition')] }] }] },
+  quests: { q1: { finish: [{ t: 'relate', who: 'doran', attr: 'trust', n: '1' }, { t: 'mystery' }], start: [] } },
   npcs: { '19': [{ id: 5001, name: 'M', x: 1, y: 1, graphic: '', dir: 'down', trigger: 'talk', event: 'a', schedule: [{ time: '', flag: 'met', quest: '', x: '', y: '', dir: '' }] }] } };
 (window as any).api = {
   storyEvents: (p: any, ok: any) => ok({ content: p.file === 'debug' ? '' : JSON.stringify(doc), scriptPath: 'x' }),
@@ -31,7 +32,7 @@ const { StoryEventsPage } = require('../../../src/views/pages/database/StoryEven
   try {
     await act(async () => { root.render(<ThemeProvider theme={theme}><StoryEventsPage /></ThemeProvider>); });
     show('initial');
-    for (const tab of ['NPC placement', 'World state', 'Playtest', 'Events']) {
+    for (const tab of ['NPC placement', 'Quest outcomes', 'World state', 'Playtest', 'Events']) {
       const b = [...document.querySelectorAll('button')].find((x) => x.textContent === tab);
       if (!b) { console.log('NO TAB BUTTON', tab); continue; }
       await act(async () => { (b as HTMLElement).click(); });

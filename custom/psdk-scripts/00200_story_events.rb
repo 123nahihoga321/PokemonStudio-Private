@@ -151,6 +151,39 @@ module StoryEvents
     warn "[StoryEvents] debug state failed: #{e.class}: #{e.message}"
   end
 
+  # Quest outcomes (Studio > Story events > Quest outcomes): effects applied when a quest starts, finishes or fails.
+  # They run without dialogue, so they are limited to changes in the world's state.
+  def quest_outcomes(symbol, phase)
+    effects = ((data['quests'] || {})[symbol.to_s] || {})[phase].to_a
+    apply_effects(effects, "quest #{symbol} #{phase}") unless effects.empty?
+  rescue StandardError => e
+    warn "[StoryEvents] quest outcome failed: #{e.class}: #{e.message}"
+  end
+
+  def apply_effects(steps, label)
+    values = data['values'] || {}
+    steps.each do |s|
+      n = s['n'].to_i
+      case s['t']
+      when 'flag' then (id = values[s['name']]) && ($game_switches[id] = s['on'] != 'off')
+      when 'value' then change_variable(values[s['name']], n, (s['mode'] || 1).to_i)
+      when 'relate' then change_variable(values["rel_#{slug(s['who'])}_#{s['attr']}"], n, 1)
+      when 'faction' then change_variable(values["fac_#{slug(s['who'])}"], n, 1)
+      when 'item' then $bag.add_item(s['id'].to_sym, [n, 1].max)
+      when 'takeitem' then $bag.remove_item(s['id'].to_sym, [n, 1].max)
+      when 'money' then $pokemon_party.add_money(n)
+      when 'heal' then $actors.each(&:fully_heal)
+      end
+      puts "[Story] #{label}: #{trace_label(s)}" if trace?
+    end
+  end
+
+  def change_variable(id, amount, mode)
+    return unless id
+
+    $game_variables[id] = mode.zero? ? amount : $game_variables[id] + amount
+  end
+
   def held
     @held ||= {}
   end
@@ -384,6 +417,26 @@ class Game_Map
     StoryEvents.spawn_npcs(self)
     StoryEvents.apply_debug_state
   end
+end
+
+# Apply quest outcomes right after PSDK processes a quest start/finish/fail signal
+if defined?(PFM::Quests) && PFM::Quests.method_defined?(:check_up_signal)
+  module PFM
+    class Quests
+      unless method_defined?(:story_check_up_signal)
+        alias_method :story_check_up_signal, :check_up_signal
+        def check_up_signal
+          pending = { 'start' => @signal[:start].dup, 'finish' => @signal[:finish].dup, 'fail' => @signal[:failed].dup }
+          story_check_up_signal
+          return unless @signal.values.all?(&:empty?) # PSDK keeps the signals while no map is shown
+
+          pending.each { |phase, ids| ids.each { |id| StoryEvents.quest_outcomes(data_quest(id).db_symbol, phase) } }
+        end
+      end
+    end
+  end
+else
+  warn '[StoryEvents] PFM::Quests not found: quest outcomes are disabled'
 end
 
 puts '[StoryEvents] script loaded'

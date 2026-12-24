@@ -7,7 +7,7 @@ type DebugDoc = { enabled: boolean; flags: Record<string, boolean>; values: Reco
 const EMPTY_DEBUG: DebugDoc = { enabled: false, flags: {}, values: {}, money: 0, items: [] };
 type Rule = { time: string; flag: string; quest: string; x: string; y: string; dir: string };
 type Npc = { id: number; name: string; x: number; y: number; graphic: string; dir: string; trigger: string; event: string; behaviour?: string; route?: string; speed?: string; schedule?: Rule[] };
-type Doc = { version: 1; values: Record<string, number>; events: Record<string, Step[]>; npcs?: Record<string, Npc[]> };
+type Doc = { version: 1; values: Record<string, number>; events: Record<string, Step[]>; npcs?: Record<string, Npc[]>; quests?: Record<string, Record<string, Step[]>> };
 type MapInfo = { png: string; width: number; height: number; tile: number; graphics: string[] };
 
 const NpcPlacer = ({ doc, onChange, maps, path, eventNames }: { doc: Doc; onChange: (npcs: Record<string, Npc[]>) => void; maps: { id: number; dbSymbol: string; tiledFilename: string }[]; path: string; eventNames: string[] }) => {
@@ -258,7 +258,8 @@ const migrate = (doc: Doc): { doc: Doc; notes: string[] } => {
           : {}),
       }));
   const events = Object.fromEntries(Object.entries(doc.events ?? {}).map(([id, steps]) => [id, fix(steps, id)]));
-  return { doc: { ...doc, events, values: doc.values ?? {} }, notes };
+  const quests = Object.fromEntries(Object.entries(doc.quests ?? {}).map(([q, phases]) => [q, Object.fromEntries(Object.entries(phases).map(([phase, list]) => [phase, fix(list, `quest ${q}`)]))]));
+  return { doc: { ...doc, events, quests, values: doc.values ?? {} }, notes };
 };
 const create = (t: string): Step => {
   const step: Step = { t };
@@ -363,7 +364,11 @@ const Wizard = ({ existing, onCreate, onCancel }: { existing: string[]; onCreate
 
 const check = (doc: Doc, lists: Record<string, string[]>) => {
   const issues: { event: string; text: string }[] = [];
-  Object.entries(doc.events).forEach(([event, steps]) => {
+  const everything: [string, Step[]][] = [
+    ...Object.entries(doc.events),
+    ...Object.entries(doc.quests ?? {}).flatMap(([q, phases]) => Object.entries(phases).map(([phase, list]) => [`quest ${q} (${phase})`, list] as [string, Step[]])),
+  ];
+  everything.forEach(([event, steps]) => {
     const bad = (text: string) => issues.push({ event, text });
     const walk = (list: Step[]) =>
       list.forEach((s) => {
@@ -389,7 +394,7 @@ const check = (doc: Doc, lists: Record<string, string[]>) => {
         });
         walk(s.else ?? []);
       });
-    if (!steps.length) bad('is empty');
+    if (!steps.length && doc.events[event]) bad('is empty');
     walk(steps);
   });
   return issues;
@@ -456,6 +461,7 @@ const WorldState = ({ doc, open, rename }: { doc: Doc; open: (event: string) => 
     Object.values(node).forEach((v) => walk(v, label));
   };
   Object.entries(doc.events).forEach(([id, steps]) => walk(steps, id));
+  Object.entries(doc.quests ?? {}).forEach(([q, phases]) => walk(phases, `quest ${q}`));
   Object.values(doc.npcs ?? {}).flat().forEach((n) => n.schedule?.forEach((r) => r.flag && note(r.flag, `NPC ${n.name}`)));
   const all = [...usage.entries()].sort(([a], [b]) => a.localeCompare(b));
   const rel = all.filter(([n]) => n.startsWith('rel_'));
@@ -513,6 +519,7 @@ const DebugPanel = ({ debug, setDebug, doc, save }: { debug: DebugDoc; setDebug:
     Object.values(node).forEach(walk);
   };
   walk(doc.events);
+  walk(doc.quests);
   const set = (patch: Partial<DebugDoc>) => setDebug({ ...debug, ...patch });
   const setItem = (i: number, patch: object) => set({ items: debug.items.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   return (
@@ -556,6 +563,41 @@ const DebugPanel = ({ debug, setDebug, doc, save }: { debug: DebugDoc; setDebug:
         <div><button onClick={() => set({ items: [...debug.items, { id: '', n: '1' }] })}>＋ Add item</button></div>
       </Section>
       <button className="primary" onClick={save}>Save debug state</button>
+    </div>
+  );
+};
+
+const EFFECTS = ['flag', 'value', 'relate', 'faction', 'item', 'takeitem', 'money', 'heal'];
+const PHASES: [string, string][] = [['start', 'When the quest starts'], ['finish', 'When the quest is finished'], ['fail', 'When the quest fails']];
+
+// What a quest changes in the world by itself: relationships, factions, flags, items, money
+const QuestOutcomes = ({ doc, quests, onChange }: { doc: Doc; quests: string[]; onChange: (q: NonNullable<Doc['quests']>) => void }) => {
+  const [picked, setPicked] = useState(quests[0] ?? '');
+  const current = doc.quests?.[picked] ?? {};
+  const count = (q: string) => Object.values(doc.quests?.[q] ?? {}).reduce((n, list) => n + (list?.length ?? 0), 0);
+  return (
+    <div style={{ display: 'flex', gap: 16, marginTop: 12 }}>
+      <div style={{ width: 240, maxHeight: '70vh', overflow: 'auto', background: 'var(--panel)', borderRadius: 10, padding: 10 }}>
+        {quests.length ? quests.map((q) => (
+          <div key={q} onClick={() => setPicked(q)} style={{ cursor: 'pointer', padding: '6px 10px', borderRadius: 6, background: q === picked ? 'var(--primary-soft)' : 'none', color: q === picked ? 'var(--primary)' : 'inherit' }}>
+            {q} {count(q) > 0 && <span style={{ opacity: 0.7 }}>({count(q)})</span>}
+          </div>
+        )) : <i>No quests in this project yet.</i>}
+      </div>
+      <div style={{ flex: 1 }}>
+        {picked && (
+          <>
+            <h3>{picked}</h3>
+            <div style={{ color: 'var(--muted)' }}>Applied automatically in the game when the quest reaches that point. Only changes to the world are allowed here, no dialogue.</div>
+            {PHASES.map(([phase, title]) => (
+              <div key={phase} style={{ marginTop: 12 }}>
+                <b>{title}</b>
+                <StepList allowed={EFFECTS} steps={current[phase] ?? []} hint="Nothing yet. Add a relationship, faction, flag, item or money change." onChange={(steps) => onChange({ ...doc.quests, [picked]: { ...current, [phase]: steps } })} />
+              </div>
+            ))}
+          </>
+        )}
+      </div>
     </div>
   );
 };
@@ -616,7 +658,7 @@ const fieldsFor = (s: Step): F[] => (s.t !== 'if' ? info(s.t)[1] : condFields(s)
 const small = { fontSize: 12, padding: '0 6px' };
 
 // Must stay outside the page component so inputs keep focus while typing
-const StepList = ({ steps, onChange, hint = 'Nothing here yet' }: { steps: Step[]; onChange: (s: Step[]) => void; hint?: string }) => {
+const StepList = ({ steps, onChange, hint = 'Nothing here yet', allowed }: { steps: Step[]; onChange: (s: Step[]) => void; hint?: string; allowed?: string[] }) => {
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState('');
   const set = (i: number, patch: object) => onChange(steps.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -627,7 +669,7 @@ const StepList = ({ steps, onChange, hint = 'Nothing here yet' }: { steps: Step[
   };
   const add = (t: string) => {
     const added = t === 'paste' ? clipboard && structuredClone(clipboard) : create(t);
-    if (added) onChange([...steps, added]);
+    if (added && (!allowed || allowed.includes(added.t))) onChange([...steps, added]);
     setPalette(false);
   };
   return (
@@ -729,7 +771,7 @@ const StepList = ({ steps, onChange, hint = 'Nothing here yet' }: { steps: Step[
         <div style={{ background: 'var(--panel)', padding: 8, borderRadius: 8, margin: '6px 0' }}>
           <input autoFocus placeholder="Search steps…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: '100%', marginBottom: 6 }} />
           {Object.entries(GROUPS).map(([g, types]) => {
-            const shown = types.filter((t) => STEPS[t][0].toLowerCase().includes(query.toLowerCase()));
+            const shown = types.filter((t) => (!allowed || allowed.includes(t)) && STEPS[t][0].toLowerCase().includes(query.toLowerCase()));
             return (
               shown.length > 0 && (
                 <div key={g} style={{ marginBottom: 6 }}>
@@ -853,6 +895,7 @@ const StoryEvents = () => {
       Object.values(node).forEach(visit);
     };
     visit(doc.events);
+    visit(doc.quests);
     const npcs = structuredClone(doc.npcs ?? {});
     Object.values(npcs).forEach((list) => {
       let top = Math.max(5000, ...list.map((n) => n.id));
@@ -899,9 +942,10 @@ const StoryEvents = () => {
     }
   };
   collect(doc.events);
-  const tabs = ['events', 'npcs', 'world', 'playtest'].map((t) => (
+  collect(doc.quests);
+  const tabs = ['events', 'npcs', 'quests', 'world', 'playtest'].map((t) => (
     <button key={t} className="tab" disabled={tab === t} onClick={() => setTab(t)}>
-      {{ events: 'Events', npcs: 'NPC placement', world: 'World state', playtest: 'Playtest' }[t]}
+      {{ events: 'Events', npcs: 'NPC placement', quests: 'Quest outcomes', world: 'World state', playtest: 'Playtest' }[t]}
     </button>
   ));
   const lists: Record<string, string[]> = {
@@ -911,6 +955,13 @@ const StoryEvents = () => {
     events: Object.keys(doc.events),
   };
   const steps = doc.events[current];
+  if (tab === 'quests')
+    return (
+      <div style={{ flex: 1, overflow: 'auto', color: 'var(--text)', padding: 16 }}>
+        {tabs} <button className="primary" onClick={save}>Save</button> {status}
+        <QuestOutcomes doc={doc} quests={lists.quests} onChange={(quests) => (setHistory([...history.slice(-200), doc]), setDoc({ ...doc, quests }), setStatus('Not saved'))} />
+      </div>
+    );
   if (tab === 'playtest')
     return (
       <div style={{ flex: 1, overflow: 'auto', color: 'var(--text)', padding: 16 }}>
@@ -1022,7 +1073,7 @@ const StoryEvents = () => {
         <details>
           <summary>{issues.length ? `⚠ ${issues.length} problems to fix` : '✓ No problems found'}</summary>
           {issues.map((i, n) => (
-            <div key={n} style={{ cursor: 'pointer' }} onClick={() => setCurrent(i.event)}>
+            <div key={n} style={{ cursor: 'pointer' }} onClick={() => (doc.events[i.event] ? setCurrent(i.event) : setTab('quests'))}>
               {i.event}: {i.text}
             </div>
           ))}
