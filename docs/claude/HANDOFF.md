@@ -29,7 +29,9 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - Characters and dialogue (milestone 3, done and playtested 2026-12-25): Database › Characters, World ›
   Conversations, Conversation node, Voice sounds option, barks; fork `scripts/4_Systems_807_World_Dialogue.rb` plus a
   small hook in `4_Systems_004_Message.rb`. Spec + decisions: `docs/claude/milestones/M3_CHARACTERS_DIALOGUE.md`.
-  Bark bubble position fix playtested OK. Next: write the milestone 4 spec (Quests 2.0) in a new chat.
+  Bark bubble position fix playtested OK.
+- Quests 2.0 (milestone 4): spec written 2026-12-25, `docs/claude/milestones/M4_QUESTS.md`. Next: the owner answers its
+  section 11 questions; then implement (answers go in a new section 12, as in M3).
 - Roadmap agreed 2026-12-25 (ARCHITECTURE.md milestone list): M4 Quests 2.0, M5 Cutscenes + basic map view in Studio,
   M6 Living world (also `{rival}`, barks per state), M7 Migration, then a consolidation/polish milestone with all of the
   owner's notes, then M8 Weave (also a trainer's character), M9 Tooling. Small annoyances found before then are folded
