@@ -8,11 +8,14 @@ Owner: creative director. Claude: architect and lead developer. Decided 2026-12-
   migrated into it and then retired. Old RPG Maker XP / Tiled events keep running beside it, untouched.
 - **We own the engine.** PSDK is our fork (`DoranVale/pokemonsdk-verdia`). Official PSDK and Studio updates are optional and
   will not be relied on. Engine changes are as large as the design needs; each is listed in `CUSTOM_CHANGES.md`.
-- **Reuse what PSDK already does well** (message boxes, camera, emotions, dynamic light, weather, follower, quests, scripted
-  battles, save system) by extending it, never by building a parallel copy.
+- **One with PSDK.** Every new concept follows PSDK's and Studio's existing design (section 1A). We extend PSDK's own classes
+  and stores (switches, variables, self switches/variables, `Game_Event`, `Interpreter`, `PFM::Quests`, the CSV text system,
+  `Studio2PSDK`, the save system) instead of building parallel copies.
+- **Built for thousands.** Any game made with the engine will have thousands of flags, events, quests and lines of dialogue
+  (section 1B).
 
 ## 1. Pillars
-1. **One truth per concept.** A flag, a character, a quest, a faction exists once, by name. Nothing refers to "switch 47".
+1. **One truth per concept.** A flag, a character, a quest, a faction exists once, by name. Authors never see "switch 47"; the engine does.
 2. **Authors describe intent, the engine handles mechanics.** "Lyra walks to the door and says goodbye", not move routes and
    self-switches.
 3. **Everything is data, compiled once.** Studio saves JSON; the game compiles it at build/boot into `psdk.dat`. No JSON
@@ -22,7 +25,35 @@ Owner: creative director. Claude: architect and lead developer. Decided 2026-12-
 5. **Saves never break.** Stable names, a versioned save schema, migrations, and tolerance of deleted content.
 6. **Fast on the target PC** (Intel HD 4400, 8 GB): the whole event system under 1 ms per frame with 100 events on a map;
    no per-frame work for idle events.
-7. **A non-programmer can build a whole game**, and a programmer can still drop to Ruby anywhere through one escape hatch.
+7. **Scale is designed in, not patched in.** Every list, lookup, file layout and save structure is chosen for thousands of entries.
+8. **A non-programmer can build a whole game**, and a programmer can still drop to Ruby anywhere through one escape hatch.
+
+## 1A. One with PSDK: how new concepts map onto existing design
+| Concept | Studio (editor side) | PSDK (runtime side) |
+|---|---|---|
+| New databases: characters, factions, conversations, cutscenes, world state | One JSON per entity in `Data/Studio/<folder>/`, with `dbSymbol` and `id`, like quests or items | `Studio::Character`, `Studio::Faction`... compiled by `Studio2PSDK` into `psdk.dat`; read with `data_character(:sym)` etc., like `data_quest`, `data_item` |
+| Names and descriptions, dialogue lines | Text IDs into PSDK's CSV files (`csvFileId`), like every Studio name | PSDK's text system (`text_get`, CSV), so everything stays translatable |
+| On/off flags | Named flags in the world state database | `$game_switches` (each flag owns a stable switch ID) |
+| Numbers, choices, text | Named values | `$game_variables` (each value owns a stable variable ID) |
+| Per-event, per-character, per-map, per-quest state | Scoped state | `$game_self_switches` / `$game_self_variables` (hash keyed by scope; only values that were set use memory) |
+| Native events | Studio's event files and tree (`Data/Studio/events/`) | `Game_Event` instances whose pages are the event's states; graphs run by PSDK's `Interpreter`, extended in the fork |
+| Quests | Studio's quest database, extended | `PFM::Quests` and `Studio::Quest`, extended |
+| Saves | — | PSDK's save system, through `PFM::GameState.on_player_initialize` / `on_expand_global_variables` |
+
+Consequences: RPG Maker XP events, PSDK scripts, PSDK's debugger and the new editor all see the same flags and values;
+the engine's own reserved IDs (`Yuki::Sw`, `Yuki::Var`, currently up to 100 and 56) are never handed out.
+
+## 1B. Scale targets
+Designed and benchmarked for at least: 10,000 flags and values, 5,000 events, 1,000 maps, 1,000 quests, 2,000 characters,
+50,000 lines of dialogue, 500 cutscenes.
+- **Studio**: one file per entity (never one big file; today's `story_events.json` is migrated); folders, tags and namespaces
+  (`verdale.bridge.repaired`); virtualised lists; a search index; saving writes only changed files.
+- **Compile**: incremental. Only changed files are recompiled (Studio2PSDK keeps file times); events and dialogue are split
+  into per-map and per-file chunks so the game boots fast and holds only what the current map needs.
+- **Runtime**: state read by integer ID (array access); listeners indexed by signal type and subject (a `quest.finished`
+  for quest 12 only wakes listeners of quest 12); only the current map's events are loaded; nothing scans all content during play.
+- **Saves**: flags are bit-packed by PSDK (10,000 flags ≈ 1.25 KB); scoped state stores only values that were set.
+- **Tooling**: the problem checker and reference index update incrementally in the background, never by re-reading the project.
 
 ## 2. The loom: how the systems flow through each other
 Four shared building blocks connect every system. They are built first (milestone 1) because everything else stands on them.
@@ -45,13 +76,16 @@ Four shared building blocks connect every system. They are built first (mileston
 ```
 
 ### 2.1 World state
-Typed, named variables in a Studio database, replacing raw switches and variables for new content.
-- Types: on/off, number (with optional min/max), choice from a list (enum), text, and reference (to a character, map, item...).
-- Scopes: global; per map; per event instance (replaces self-switches); per character; per quest.
-- Built-in derived state, read-only: time of day, weekday, season, money, party contents, badges, Pokédex counts, quest states.
-- Relationships and faction standing are world state attached to a character or faction (section 6), so every condition can read them.
-- Story chapters: an optional enum "chapter" so authors can gate content by act without dozens of flags.
-- Old switches and variables stay readable and writable through the same model (for RMXP events and scripts).
+A Studio database of named, typed state, stored in PSDK's own switches and variables (section 1A).
+- Types: on/off (switch), number with optional min/max, choice from a list, text, reference to a character/map/item (variables).
+- Every entry gets a stable ID once, never reused, even after deletion. Renaming never changes it. Studio also writes the
+  names into the project's switch and variable name lists, so PSDK's debugger shows readable names.
+- Existing switches and variables in a project are imported as entries, so old RMXP events and new content share one list.
+- Scopes: global (switches/variables); per event instance, character, map or quest (self switches/variables keyed by scope).
+- Organisation for thousands: namespaced names, folders, tags, a description, and an owner (the quest, character or event it
+  belongs to). Quests and characters can create their own state automatically (for example relationship values).
+- Built-in derived state, read-only: time of day, weekday, season, money, party, badges, Pokédex counts, quest states.
+- Story chapter: an optional choice value so content can be gated by act without dozens of flags.
 
 ### 2.2 Signals
 Everything that happens is announced once, with typed data. Systems subscribe instead of polling.
@@ -91,11 +125,14 @@ A graph of nodes (Studio's native format: commands + connections), with:
   template updates every use.
 
 ### 3.3 Runtime
-- A new executor in the fork, beside PSDK's Interpreter (both fiber-based; old events keep using the old one).
+- **Inside PSDK's own event model.** On map load, the map's placed native events become ordinary `Game_Event`s whose pages are
+  the event's states; collision, sprites, shadows, reflections, particles and followers all work unchanged. PSDK's
+  `Interpreter` is extended in the fork to run compiled graphs, so one interpreter runs both old and new events and every
+  existing helper (message, choice, camera, emotion, battle, shop, scene) is available to both.
 - Compiled graphs: nodes become a flat array with resolved jumps; no hash lookups while running.
 - **Concurrency done properly**: several graphs can run at once; characters are locked by the graph that drives them (a
   wandering NPC stops when a cutscene takes it, and resumes after); nodes either block or continue; explicit wait/join nodes.
-- Reuses PSDK helpers for message boxes, choices, camera, emotions, battles, shops and scenes.
+- State re-checks follow PSDK's `need_refresh`, narrowed to the events whose conditions read the changed state.
 - Debug mode traces every node and every condition result to the console, with the event and map name.
 
 ## 4. Quests (and how they relate to events)
@@ -157,7 +194,8 @@ launching the game.
 - Conversations as data: lines with speaker (a character), portrait and emotion, text effects, variables in text,
   conditions per line, choices with conditions and effects, branches and jumps.
 - One conversation can be reused by many events and cutscenes.
-- Goes through PSDK's text/CSV pipeline, so the game stays translatable.
+- Every line lives in PSDK's CSV text files (the JSON holds only text IDs), so tens of thousands of lines stay fast to load
+  and the game stays translatable.
 - Relationship- and faction-aware lines without extra events.
 
 ## 8. The Pokémon and RPG weave
@@ -171,14 +209,16 @@ launching the game.
 - Later: menu/UI editor, trainer and NPC AI, overworld Pokémon.
 
 ## 9. Saves
-- All new runtime state lives in one object, registered through PSDK's `PFM::GameState.on_player_initialize` /
-  `on_expand_global_variables` hooks, so it saves and loads with the rest of the game.
-- The save carries a schema version; migrations run on load. Everything is keyed by stable names (dbSymbols), so renaming
-  in Studio never breaks a save, and deleted content is ignored with a debug warning.
+- Flags and values are PSDK's switches and variables; scoped state is PSDK's self switches/variables. They save as they always have.
+- The little that does not fit (running parallel graphs, the "has happened" record of signals, schema version) lives in one
+  small object registered through `PFM::GameState.on_player_initialize` / `on_expand_global_variables`.
+- Migrations run on load when the schema version changes. Content is referenced by stable IDs and dbSymbols, so renaming in
+  Studio never breaks a save, and deleted content is ignored with a debug warning.
 - Running parallel events resume after load; cutscenes cannot be saved mid-way.
 
 ## 10. Data pipeline and performance
-- Studio JSON → PSDK's `Studio2PSDK` (extended in the fork; it currently skips `events`) → `psdk.dat`.
+- Studio JSON → PSDK's `Studio2PSDK` (extended in the fork; it currently skips `events`) → `psdk.dat` plus per-map chunks for
+  events and dialogue (section 1B), recompiled incrementally.
 - Compiled conditions and graphs, signal listeners indexed by type, event states re-checked only on relevant change,
   no per-frame allocation for idle events, parallel graphs limited per frame.
 - Benchmarks run headless in Ruby as part of the tests, with the target numbers in pillar 6.
@@ -198,7 +238,8 @@ launching the game.
 
 ## 13. Roadmap
 Each milestone is one coherent, tested commit set; later ones depend on earlier ones.
-1. **Foundations**: world state database, conditions, effects, signal bus, save integration (Studio + fork + tests).
+1. **Foundations**: world state database on PSDK switches/variables (with import of existing ones), conditions, effects,
+   signal bus, save integration, scale benchmarks with generated 10,000-entry data (Studio + fork + tests).
 2. **Event runtime**: compile pipeline, executor, states, all triggers including on-signal, map placement from Studio,
    debug trace; first real commands (message, choice, wait, conditions, state, move, teleport, sound, screen effects).
 3. **Characters and dialogue**: characters database, conversation editor, portraits, barks.
