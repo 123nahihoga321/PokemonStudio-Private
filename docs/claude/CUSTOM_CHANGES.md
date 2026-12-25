@@ -13,11 +13,12 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 - The owner's public PSDK fork: https://gitlab.com/DoranVale/pokemonsdk-verdia (`origin`). The official PSDK is `upstream`.
 - Intent: develop PSDK independently when necessary and take upstream improvements selectively, only when the owner likes them.
 - The Studio submodule `psdk-binaries/pokemonsdk` already points at the fork (`.gitmodules`: branch `verdia/integration`, commit 9a658556).
-- Claude cannot clone GitLab from its workspace (blocked); it can only read the fork's web page. Runtime audits still use the owner's `scripts.rar`.
-  If the owner allows gitlab.com in Claude's network settings, Claude can read the fork directly.
-- Rules for engine-level changes: prefer project scripts (`custom/psdk-scripts/NNNNN_*.rb`, aliasing PSDK methods) when they are enough;
-  change PSDK core only when a project script cannot do it. Keep core changes small and in few files so upstream merges stay easy,
-  and list each one below. Never merge upstream without the owner asking.
+- Claude can clone the fork from GitLab (allowed 2026-12-25); audits use the fork directly. It reports PSDK 26.63 (version.txt 6719).
+- Engine-level changes are as large as the design needs (owner, 2026-12-25). Official updates are optional and not relied on.
+  Reuse PSDK systems by extending them rather than duplicating them. List every core change below. Never merge upstream
+  without the owner asking.
+- Event direction: Studio's native event editor becomes the single event system; Story events will be migrated into it and
+  retired. See `ARCHITECTURE.md`. Native events have no runtime in PSDK yet (`Studio2PSDK` skips `events`).
 
 ### PSDK core changes (fork only)
 None yet.

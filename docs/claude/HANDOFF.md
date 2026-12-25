@@ -1,6 +1,7 @@
 # Working agreements (read first in a new conversation)
 
-Read this file and `CUSTOM_CHANGES.md` instead of re-auditing the codebase.
+Read this file, `ARCHITECTURE.md` (the design every milestone builds toward) and `CUSTOM_CHANGES.md` (what exists today)
+instead of re-auditing the codebase. PSDK source: clone the fork from GitLab (reachable since 2026-12-25).
 
 ## What we are building
 A professional-quality, extensible Pokémon RPG development platform on Pokémon Studio (editor) + PSDK (runtime) + Tiled (maps),
@@ -18,7 +19,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - Do not add development-approach, model or effort recommendations to replies. Mention usage only when it matters
   (for example a task that needs a long chat or an expensive model).
 - Ecosystem: no RPG Maker XP for events. PSDK source: the owner's fork `DoranVale/pokemonsdk-verdia` (`origin`), official PSDK as
-  `upstream`; see "PSDK fork" in `CUSTOM_CHANGES.md`. Prefer project scripts over editing PSDK core; log every core change there.
+  `upstream`; see "PSDK fork" in `CUSTOM_CHANGES.md`. Engine changes may be as large as the design needs; log every core change there.
 - Branches: work on `claude/development` and feature branches; never commit to `main`; never push upstream.
 - Delivery: Claude cannot push. Each milestone is one commit, delivered as a `git format-patch` file applied with `git am`.
   Claude can clone the repository (public) to read it at the start of a chat.
@@ -26,8 +27,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   After editing the Ruby file run `node scripts/syncStoryScript.cjs` (Studio bundles it and installs it into
   `<game>/scripts/` when the Story events page opens). PSDK only loads project scripts named `NNNNN_name.rb`.
 - Claude cannot run PSDK or Studio. Each milestone ends with the owner playtesting in debug mode and sending console lines.
-  PSDK source for audits: the owner's uploaded `scripts.rar` (GitLab is unreachable from Claude's workspace).
-  Attach it to any chat that changes runtime behaviour.
+  PSDK source for audits: `git clone --depth 1 -b verdia/integration https://gitlab.com/DoranVale/pokemonsdk-verdia.git`.
 
 ## Checks to run before each delivery
 - `npx tsc --noEmit -p .` (one upstream error in `@electron-forge/plugin-vite` is expected)
