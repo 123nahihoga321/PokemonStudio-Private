@@ -1,6 +1,7 @@
 # Milestone 4 — Quests 2.0
 
-Status: spec written and answered 2026-12-25 (section 12 overrides earlier sections where they differ); ready to implement.
+Status: implemented 2026-12-25, waiting for the owner's playtest. Section 12 (answers) and section 13 (what was built and what
+differs) override the earlier sections.
 Implements ARCHITECTURE.md section 4 (quests and how they relate to events) on top of milestones 1 (world state,
 conditions, effects, signals), 2 (events in the game) and 3 (characters and dialogue).
 Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`). One patch per repo.
@@ -248,3 +249,46 @@ Milestone 8's calendar will reuse the same counter.
 
 **4. Rewards are automatic** for new quests (`rewards: on_finish`): all of them, earnings included, are given as the quest
 finishes. Existing quests keep `by_event`; each quest can switch.
+
+## 13. Implementation notes (2026-12-25)
+Decided while implementing, where the spec was open or a better way showed up:
+- **Where a stage goes when it fails** is one field, `failTo` (`{to}` or `{end}`; empty = the quest fails), used by both its condition
+  and its time limit. Section 12.2's "that stage's fail rule" is this field. A rule may also lead to `fail`.
+- **A stage with nothing to complete waits.** Its "otherwise" rule is not taken by itself; only a rule with a condition, or an event
+  effect, moves it. Without this a quest whose objectives are not written yet would finish the moment it starts.
+- **Entering a stage starts its objectives afresh**, so going back to a stage means doing it again, and the same PSDK goal in two stages
+  counts separately.
+- **"Talk to" ignores the talk that opened the stage** (`Signals.moment`), so the talk that gives a quest cannot complete it.
+- **Defeat trainer** counts a win from before the stage (`past`, on by default): trainers rarely fight twice.
+- **Reach map** is done at once when the player is already there.
+- **Hidden objectives**: a story objective still counts while hidden and appears when done; PSDK's own goals keep PSDK's rule (they
+  count only once revealed).
+- **Changes go through a queue** (`World::Quests.batch`): PSDK loops over its active quests while tracking, and starting a quest inside
+  that loop would crash.
+- **Banners and endings wait** for a frame without a message or a running event. Effects run from an event still act at once.
+- **Conditions no signal announces** (time, weekday, money, badge, party, chance, script) are looked at every game minute and on
+  entering a map.
+- **Rewards by event** hold back the ending's own rewards too; the common changes (`outcomes.finish`) always apply at the end.
+- **Repeatable**: `max` counts finishes in all. A quest that requires a repeatable one stays unlocked while it runs again.
+- Extra signals: `quest.rewarded`, `item.lost`, `egg.obtained`, `egg.hatched`, `time.day`.
+- **Studio**: story objectives are edited in the Stages tab, not in PSDK's goal window (that one opens from there for catch, defeat, see,
+  obtain and egg goals). Setup, Fail and Outcomes are cards of the graph (Start, Failed) instead of separate frames. References by
+  position become keys when an older quest is first edited, not on load, so opening a project changes nothing.
+- Keys of deleted stages, objectives and endings are kept in `retiredKeys` and never handed out again.
+
+Deferred: icons for shown rewards (polish); quest markers on maps (M5 map view); a project-wide clock check for time limits (Studio only
+says that days need the clock); short forms for the new quest effects in the conversation script box (they are written as JSON there).
+
+### Playtest (owner)
+1. World › Conversations: `lyra_bridge` with a choice; one option sets a flag (e.g. `bridge.lied`), the other does not.
+2. Database › Quests › New quest "Fix the bridge", tab **Stages**. Start card: given by `lyra`. Add stage "Gather" with "Have items in the
+   bag" 5 of some item, and stage "Deliver" with "Talk to a character" `lyra`. Endings `kind` and `greedy`.
+   Ways out: Gather -> Deliver; Deliver -> greedy if the flag is on, otherwise kind. Delete `stage_1` and the ending `finished`.
+   Give `kind` a shown reward. The Problems tab should only say that nothing starts it.
+3. World › Events: an event that is `lyra` starts the quest (effect Quest › start) in one state; a second state "quest at stage deliver"
+   plays the conversation. Another event gives the 5 items. A third starts "on signal quest.stage, bridge…, Deliver" and says something.
+4. In the game (debug): talk to Lyra (banner "New"), collect the items (banner "Quest updated", the third event speaks), open the
+   journal (stage text, objectives), save, quit, reload, talk to Lyra, finish. Check the ending's text and rewards in the journal.
+5. An older quest of the project still starts, shows and finishes as before.
+6. Optional: a time limit of 1 day on a stage, with the clock running.
+Send the console lines starting with `[Quest`, and any error.

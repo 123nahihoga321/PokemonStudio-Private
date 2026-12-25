@@ -5,6 +5,7 @@ import type { DbSymbol } from '@modelEntities/dbSymbol';
 import { unknownRouteWords } from '@modelEntities/event/worldCommands/worldCommands';
 import { createEventState } from '@utils/entityCreation';
 import { worldEventProblems } from '@utils/events/worldEventProblems';
+import { describeUsage, questsUsedBy } from '@utils/quests/questUsage';
 import { useEventPlacements } from '@hooks/useEventPlacements';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { CommitInput, WorldShell } from '@components/worldLogic/WorldShell';
@@ -34,9 +35,9 @@ export const EventWorldPanel = ({ event }: { event: StudioEvent }) => {
         event,
         Object.keys(state.projectData.events ?? {}),
         Object.values(maps).map((map) => map.id),
-        { characters: state.projectData.characters ?? {}, conversations: state.projectData.conversations ?? {} },
+        { characters: state.projectData.characters ?? {}, conversations: state.projectData.conversations ?? {}, quests: state.projectData.quests ?? {} },
       ),
-    [event, state.projectData.events, maps, state.projectData.characters, state.projectData.conversations],
+    [event, state.projectData.events, maps, state.projectData.characters, state.projectData.conversations, state.projectData.quests],
   );
   const placementCount = useMemo(
     () => Object.values(files).reduce((count, file) => count + file.placements.filter((p) => p.event === event.dbSymbol).length, 0),
@@ -89,6 +90,29 @@ const CharacterPicker = ({ event }: { event: StudioEvent }) => {
           ? `States without a sprite show ${value}'s sprite, new messages are spoken by ${value}, and "this character" in conditions and effects means ${value}.`
           : 'Pick a character from Database › Characters to give this event their sprite, voice and per-character world state.'}
       </div>
+    </div>
+  );
+};
+
+/** Quests this event starts, moves or asks about, conversations it plays included (milestone 4) */
+const QuestsOfEvent = ({ event }: { event: StudioEvent }) => {
+  const [state] = useGlobalState();
+  const conversations = state.projectData.conversations;
+  const uses = useMemo(() => {
+    const played = Object.values(event.commands).flatMap((command) =>
+      command?.type === 'play_conversation' && conversations?.[command.conversation] ? [conversations[command.conversation]] : [],
+    );
+    return [...questsUsedBy([event, ...played])];
+  }, [event, conversations]);
+  if (!uses.length) return null;
+  return (
+    <div style={{ background: 'var(--panel)', borderRadius: 8, padding: 8, marginTop: 8 }}>
+      <h3>Quests of this event</h3>
+      {uses.map(([quest, list]) => (
+        <div key={quest} className="muted">
+          <code>{quest}</code> {[...new Set(list.map(describeUsage))].join(', ')}
+        </div>
+      ))}
     </div>
   );
 };
@@ -152,6 +176,7 @@ const StatesTab = ({ event }: { event: StudioEvent }) => {
           )}
         </div>
       ))}
+      <QuestsOfEvent event={event} />
     </>
   );
 };

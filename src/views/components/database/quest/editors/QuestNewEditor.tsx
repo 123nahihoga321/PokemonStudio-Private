@@ -17,6 +17,7 @@ import {
 import { useGetProjectText, useSetProjectText } from '@utils/ReadingProjectText';
 import { createQuest } from '@utils/entityCreation';
 import { importQuestData } from '@utils/importEntityDataUtils';
+import { importableObjectives } from '@utils/quests/questDesign';
 import { TFunction } from 'i18next';
 import React, { forwardRef, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -80,7 +81,7 @@ export const QuestNewEditor = forwardRef<EditorHandlingClose, QuestNewEditorProp
           setText(
             QUEST_CUSTOM_OBJECTIVE_TEXT_ID,
             objective.objectiveMethodArgs[1] as number,
-            getText(QUEST_CUSTOM_OBJECTIVE_TEXT_ID, quests[selectedQuest].objectives[objectiveCpt].objectiveMethodArgs[1] as number),
+            getText(QUEST_CUSTOM_OBJECTIVE_TEXT_ID, importableObjectives(quests[selectedQuest].objectives)[objectiveCpt].objectiveMethodArgs[1] as number),
           );
         }
         objectiveCpt++;

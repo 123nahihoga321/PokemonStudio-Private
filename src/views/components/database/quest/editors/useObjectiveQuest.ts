@@ -71,6 +71,9 @@ export const useObjectiveQuest = (initialObjective?: StudioQuestObjective) => {
       case 'objective_custom':
         result = !!customObjectiveRef.current && !!hiddenByDefaultRef.current && customObjectiveRef.current.value !== '';
         break;
+      case 'objective_verdia': // edited in the Stages tab
+        result = true;
+        break;
       default:
         assertUnreachable(objective.objectiveMethodName);
     }

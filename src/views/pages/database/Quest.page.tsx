@@ -4,10 +4,18 @@ import { DeleteButtonWithIcon } from '@components/buttons';
 import { DatabasePageStyle } from '@components/database/DatabasePageStyle';
 import { PageContainerStyle, PageDataConstrainerStyle } from './PageContainerStyle';
 import { QuestControlBar, QuestEarnings, QuestFrame, QuestGoals } from '@components/database/quest';
+import { QuestDesigner } from '@components/database/quest/design/QuestDesigner';
+import { QuestProblems, QuestUsedBy } from '@components/database/quest/design/QuestReports';
+import { WorldBoundary, WorldSection, WorldShell } from '@components/worldLogic/WorldShell';
 import { useQuestPage } from '@src/hooks/usePage';
 import { useDialogsRef } from '@src/hooks/useDialogsRef';
+import { useQuestProblemContext, useStoryEventsFile } from '@src/hooks/useQuestDesign';
 import { QuestEditorAndDeletionKeys, QuestEditorOverlay } from '@components/database/quest/editors/QuestEditorOverlay';
-import React, { useState } from 'react';
+import { isClassicQuest, START_NODE } from '@utils/quests/questDesign';
+import { questProblems } from '@utils/quests/questProblems';
+import React, { useMemo, useState } from 'react';
+
+type Tab = 'quest' | 'stages' | 'used' | 'problems';
 
 export const QuestPage = () => {
   const dialogsRef = useDialogsRef<QuestEditorAndDeletionKeys>();
@@ -15,29 +23,87 @@ export const QuestPage = () => {
   const { t } = useTranslation();
   const [goalIndex, setGoalIndex] = useState(0);
   const [earningIndex, setEarningIndex] = useState(0);
+  const [tab, setTab] = useState<Tab>('quest');
+  const [selection, setSelection] = useState({ quest: '', node: START_NODE });
+  const storyEvents = useStoryEventsFile();
+  const context = useQuestProblemContext(storyEvents);
+  const problems = useMemo(() => questProblems(quest, context), [quest, context]);
+  const uses = context.usage.byQuest.get(quest.dbSymbol) ?? [];
+  const warnings = problems.filter((problem) => problem.level === 'warning').length;
+  const node = selection.quest === quest.dbSymbol ? selection.node : START_NODE;
+  const openNode = (next: string) => {
+    setSelection({ quest: quest.dbSymbol, node: next });
+    setTab('stages');
+  };
+  const tabs: [Tab, string][] = [
+    ['quest', 'Quest'],
+    ['stages', 'Stages'],
+    ['used', `Used by (${new Set(uses.map((use) => `${use.source} ${use.name}`)).size})`],
+    ['problems', warnings ? `⚠ Problems (${warnings})` : 'Problems'],
+  ];
 
   return (
     <DatabasePageStyle>
       <QuestControlBar dialogsRef={dialogsRef} />
-      <PageContainerStyle>
-        <PageDataConstrainerStyle>
-          <DataBlockWrapper>
-            <QuestFrame quest={quest} dialogsRef={dialogsRef} />
-          </DataBlockWrapper>
-          <DataBlockWrapper>
-            <QuestGoals quest={quest} dialogsRef={dialogsRef} setGoalIndex={setGoalIndex} />
-            <QuestEarnings quest={quest} dialogsRef={dialogsRef} setEarningIndex={setEarningIndex} />
-          </DataBlockWrapper>
-          <DataBlockWrapper>
-            <DataBlockWithAction size="full" title={t('deletion')}>
-              <DeleteButtonWithIcon onClick={() => dialogsRef.current?.openDialog('deletion', true)} disabled={cannotDelete}>
-                {t('delete_this_quest')}
-              </DeleteButtonWithIcon>
-            </DataBlockWithAction>
-          </DataBlockWrapper>
-          <QuestEditorOverlay ref={dialogsRef} goalIndex={goalIndex} earningIndex={earningIndex} />
-        </PageDataConstrainerStyle>
-      </PageContainerStyle>
+      <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+        <WorldShell style={{ flex: 'none', gap: 2, padding: '0 32px 6px' }}>
+          {tabs.map(([key, label]) => (
+            <button key={key} className="tab" disabled={tab === key} onClick={() => setTab(key)}>
+              {label}
+            </button>
+          ))}
+        </WorldShell>
+        {tab === 'quest' ? (
+          <PageContainerStyle>
+            <PageDataConstrainerStyle>
+              <DataBlockWrapper>
+                <QuestFrame quest={quest} dialogsRef={dialogsRef} />
+              </DataBlockWrapper>
+              <DataBlockWrapper>
+                {isClassicQuest(quest) ? (
+                  <QuestGoals quest={quest} dialogsRef={dialogsRef} setGoalIndex={setGoalIndex} />
+                ) : (
+                  <WorldShell style={{ display: 'block' }}>
+                    <WorldSection title={`${t('goals')} (${quest.objectives.length})`} hint="The objectives of this quest are in its stages.">
+                      <button className="primary" onClick={() => setTab('stages')}>
+                        Open the stages
+                      </button>
+                    </WorldSection>
+                  </WorldShell>
+                )}
+                <QuestEarnings quest={quest} dialogsRef={dialogsRef} setEarningIndex={setEarningIndex} />
+              </DataBlockWrapper>
+              <DataBlockWrapper>
+                <DataBlockWithAction size="full" title={t('deletion')}>
+                  <DeleteButtonWithIcon onClick={() => dialogsRef.current?.openDialog('deletion', true)} disabled={cannotDelete}>
+                    {t('delete_this_quest')}
+                  </DeleteButtonWithIcon>
+                </DataBlockWithAction>
+              </DataBlockWrapper>
+            </PageDataConstrainerStyle>
+          </PageContainerStyle>
+        ) : (
+          <WorldShell>
+            <WorldBoundary key={`${tab} ${quest.dbSymbol}`} title="Quest">
+              {tab === 'stages' && (
+                <QuestDesigner
+                  quest={quest}
+                  problems={problems}
+                  selected={node}
+                  onSelect={openNode}
+                  onEditGoal={(index) => {
+                    setGoalIndex(index);
+                    dialogsRef.current?.openDialog('goal');
+                  }}
+                />
+              )}
+              {tab === 'used' && <QuestUsedBy uses={uses} />}
+              {tab === 'problems' && <QuestProblems problems={problems} storyEvents={storyEvents} onOpen={openNode} />}
+            </WorldBoundary>
+          </WorldShell>
+        )}
+        <QuestEditorOverlay ref={dialogsRef} goalIndex={goalIndex} earningIndex={earningIndex} />
+      </div>
     </DatabasePageStyle>
   );
 };

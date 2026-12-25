@@ -2,7 +2,8 @@ import React from 'react';
 import { EFFECT_VALIDATOR, newEffect, QUEST_EFFECT_ACTIONS, type StudioEffect, type StudioEffectKind } from '@modelEntities/worldLogic';
 import type { WorldLogicData } from './worldLogicData';
 import { StatePicker } from './StatePicker';
-import { NumberField, OwnerInput, StateValueInput, SymbolInput, zodProblems } from './fields';
+import { NumberField, ObjectiveSelect, OwnerInput, QuestWordSelect, StateValueInput, SymbolInput, zodProblems } from './fields';
+import { firstObjective } from './ConditionEditor';
 
 export const EFFECT_KIND_LABELS: Record<StudioEffectKind, string> = {
   set_state: 'Set world state',
@@ -19,11 +20,14 @@ export const EFFECT_KIND_LABELS: Record<StudioEffectKind, string> = {
 };
 const QUEST_ACTION_LABELS: Record<string, string> = {
   start: 'start',
+  stage: 'go to stage',
   objective: 'complete objective',
+  count: 'add to a counter',
   reveal: 'reveal objective',
   finish: 'finish now',
   fail: 'fail',
   reward: 'give rewards',
+  restart: 'start again',
 };
 
 type Props = { value: StudioEffect[]; onChange: (value: StudioEffect[]) => void; data: WorldLogicData };
@@ -36,8 +40,23 @@ export const effectProblems = (effects: StudioEffect[]): string[] =>
     if ((effect.kind === 'give_item' || effect.kind === 'take_item') && !effect.item) problems.push(`${label}: pick an item`);
     if (effect.kind === 'give_pokemon' && !effect.pokemon) problems.push(`${label}: pick a Pokémon`);
     if (effect.kind === 'quest' && !effect.quest) problems.push(`${label}: pick a quest`);
+    if (effect.kind === 'quest' && effect.quest && effect.action === 'stage' && !effect.stage) problems.push(`${label}: pick a stage`);
     return problems;
   });
+
+/** One effect: its kind and the fields of that kind */
+export const EffectRow = ({ value, onChange, data }: { value: StudioEffect; onChange: (value: StudioEffect) => void; data: WorldLogicData }) => (
+  <>
+    <select aria-label="Effect kind" value={value.kind} onChange={(e) => onChange(newEffect(e.target.value as StudioEffectKind, data.rows[0]?.entry.uid ?? 1))}>
+      {Object.entries(EFFECT_KIND_LABELS).map(([kind, label]) => (
+        <option key={kind} value={kind}>
+          {label}
+        </option>
+      ))}
+    </select>
+    <EffectFields value={value} onChange={onChange} data={data} />
+  </>
+);
 
 /** An ordered list of changes to the world (state, items, money, Pokémon, quests, signals) */
 export const EffectEditor = ({ value, onChange, data }: Props) => {
@@ -56,14 +75,7 @@ export const EffectEditor = ({ value, onChange, data }: Props) => {
       {value.map((effect, i) => (
         <div key={i} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '3px 0', borderBottom: '1px solid var(--line)' }}>
           <span className="muted">{i + 1}.</span>
-          <select aria-label="Effect kind" value={effect.kind} onChange={(e) => set(i, newEffect(e.target.value as StudioEffectKind, firstUid))}>
-            {Object.entries(EFFECT_KIND_LABELS).map(([kind, label]) => (
-              <option key={kind} value={kind}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <EffectFields value={effect} onChange={(next) => set(i, next)} data={data} />
+          <EffectRow value={effect} onChange={(next) => set(i, next)} data={data} />
           <span style={{ marginLeft: 'auto' }}>
             <button type="button" title="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
               ↑
@@ -99,6 +111,14 @@ export const EffectEditor = ({ value, onChange, data }: Props) => {
       )}
     </div>
   );
+};
+
+/** A quest effect with only the fields its action uses */
+const questEffect = (data: WorldLogicData, quest: string, action: (typeof QUEST_EFFECT_ACTIONS)[number]): StudioEffect => {
+  const base = { kind: 'quest' as const, quest, action };
+  if (action === 'objective' || action === 'reveal') return { ...base, ...firstObjective(data, quest) };
+  if (action === 'count') return { ...base, key: data.questInfo[quest]?.objectives.find((o) => o.counter)?.key ?? '', amount: 1 };
+  return base;
 };
 
 const EffectFields = ({ value, onChange, data }: { value: StudioEffect; onChange: (v: StudioEffect) => void; data: WorldLogicData }) => {
@@ -169,22 +189,34 @@ const EffectFields = ({ value, onChange, data }: { value: StudioEffect; onChange
     case 'quest':
       return (
         <>
-          <select aria-label="Quest action" value={value.action} onChange={(e) => onChange({ ...value, action: e.target.value as typeof value.action })}>
+          <select aria-label="Quest action" value={value.action} onChange={(e) => onChange(questEffect(data, value.quest, e.target.value as typeof value.action))}>
             {QUEST_EFFECT_ACTIONS.map((action) => (
               <option key={action} value={action}>
                 {QUEST_ACTION_LABELS[action]}
               </option>
             ))}
           </select>
-          <SymbolInput label="Quest" list={data.quests} value={value.quest} onChange={(quest) => onChange({ ...value, quest })} />
+          <SymbolInput label="Quest" list={data.quests} value={value.quest} onChange={(quest) => onChange(questEffect(data, quest, value.action))} />
           {(value.action === 'objective' || value.action === 'reveal') && (
-            <select aria-label="Objective" value={value.index ?? 0} onChange={(e) => onChange({ ...value, index: Number(e.target.value) })}>
-              {Array.from({ length: Math.max(1, data.objectives[value.quest] ?? 0) }, (_, i) => (
-                <option key={i} value={i}>
-                  objective {i + 1}
-                </option>
-              ))}
-            </select>
+            <ObjectiveSelect objectives={data.questInfo[value.quest]?.objectives ?? []} value={value} onChange={(ref) => onChange({ ...value, ...ref })} />
+          )}
+          {value.action === 'count' && (
+            <>
+              <ObjectiveSelect objectives={(data.questInfo[value.quest]?.objectives ?? []).filter((o) => o.counter)} value={{ key: value.key ?? '' }} onChange={(ref) => onChange({ ...value, ...ref })} />
+              add <NumberField label="Amount" value={value.amount ?? 1} onChange={(amount) => onChange({ ...value, amount: amount ?? 1 })} />
+            </>
+          )}
+          {value.action === 'stage' && (
+            <QuestWordSelect label="Stage" list={data.questInfo[value.quest]?.stages ?? []} value={value.stage} onChange={(stage) => onChange({ ...value, stage })} />
+          )}
+          {value.action === 'finish' && (data.questInfo[value.quest]?.endings.length ?? 0) > 0 && (
+            <QuestWordSelect
+              label="Ending"
+              list={data.questInfo[value.quest]?.endings ?? []}
+              value={value.ending}
+              none="no particular ending"
+              onChange={(ending) => onChange({ ...value, ending: ending || undefined })}
+            />
           )}
         </>
       );

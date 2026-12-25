@@ -11,6 +11,7 @@ import styled from 'styled-components';
 import React, { forwardRef, useMemo, useRef, useState } from 'react';
 import { QUEST_CUSTOM_OBJECTIVE_TEXT_ID, updateIndexSpeakToBeatNpc } from '@root/src/models/entities/quest';
 import { importQuestObjectivesData } from '@root/src/utils/importEntityDataUtils';
+import { importableObjectives } from '@utils/quests/questDesign';
 import { useSetProjectText, useGetProjectText } from '@root/src/utils/ReadingProjectText';
 
 const GoalImportInfo = styled.div`
@@ -53,8 +54,8 @@ export const QuestGoalImportEditor = forwardRef<EditorHandlingClose, QuestGoalIm
     if (!overrideRef.current) return;
 
     const objectives = overrideRef.current.checked
-      ? cloneEntity(quests[selectedQuest].objectives)
-      : [...quest.objectives, ...cloneEntity(quests[selectedQuest].objectives)];
+      ? importableObjectives(cloneEntity(quests[selectedQuest].objectives))
+      : [...quest.objectives, ...importableObjectives(cloneEntity(quests[selectedQuest].objectives))];
 
     const updatedQuest = importQuestObjectivesData(quest, objectives, quests);
 

@@ -11,7 +11,7 @@ import {
 } from '@modelEntities/worldLogic';
 import type { WorldLogicData } from './worldLogicData';
 import { StatePicker } from './StatePicker';
-import { StateValueInput, OwnerInput, SymbolInput, NumberField, zodProblems } from './fields';
+import { StateValueInput, ObjectiveSelect, OwnerInput, QuestWordSelect, SymbolInput, NumberField, zodProblems } from './fields';
 
 export const CONDITION_KIND_LABELS: Record<StudioConditionLeafKind, string> = {
   state: 'World state',
@@ -32,7 +32,9 @@ const QUEST_STATE_LABELS: Record<string, string> = {
   not_started: 'not started',
   available: 'available (can start)',
   active: 'in progress',
+  at_stage: 'at stage…',
   finished: 'finished',
+  ended_with: 'finished with ending…',
   unrewarded: 'finished, reward not given',
   rewarded: 'rewarded',
   failed: 'failed',
@@ -50,6 +52,8 @@ export const conditionProblems = (value: StudioCondition, where = 'condition'): 
   const label = `${where} (${CONDITION_KIND_LABELS[value.kind] ?? value.kind})`;
   const problems = zodProblems(CONDITION_LEAF_VALIDATOR.safeParse(value)).map((problem) => `${label}: ${problem}`);
   if ((value.kind === 'quest' || value.kind === 'objective') && !value.quest) problems.push(`${label}: pick a quest`);
+  if (value.kind === 'quest' && value.quest && value.is === 'at_stage' && !value.stage) problems.push(`${label}: pick a stage`);
+  if (value.kind === 'quest' && value.quest && value.is === 'ended_with' && !value.ending) problems.push(`${label}: pick an ending`);
   if (value.kind === 'item' && !value.item) problems.push(`${label}: pick an item`);
   if (value.kind === 'pokemon' && !value.pokemon) problems.push(`${label}: pick a Pokémon`);
   return problems;
@@ -69,6 +73,12 @@ export const ConditionEditor = ({ value, onChange, data }: Props) => {
       )}
     </div>
   );
+};
+
+/** The first objective of a quest, by key when it has one */
+export const firstObjective = (data: WorldLogicData, quest: string): { key?: string; index?: number } => {
+  const key = data.questInfo[quest]?.objectives[0]?.key;
+  return key ? { key } : { index: 0 };
 };
 
 type NodeProps = Props & { depth: number; onRemove?: () => void };
@@ -176,27 +186,27 @@ const LeafFields = ({ value, onChange, data }: { value: StudioConditionLeaf; onC
     case 'quest':
       return (
         <>
-          <SymbolInput label="Quest" list={data.quests} value={value.quest} onChange={(quest) => onChange({ ...value, quest })} />
-          <select aria-label="Quest state" value={value.is} onChange={(e) => onChange({ ...value, is: e.target.value as typeof value.is })}>
+          <SymbolInput label="Quest" list={data.quests} value={value.quest} onChange={(quest) => onChange({ kind: 'quest', quest, is: value.is })} />
+          <select aria-label="Quest state" value={value.is} onChange={(e) => onChange({ kind: 'quest', quest: value.quest, is: e.target.value as typeof value.is })}>
             {QUEST_CONDITION_STATES.map((s) => (
               <option key={s} value={s}>
                 {QUEST_STATE_LABELS[s]}
               </option>
             ))}
           </select>
+          {value.is === 'at_stage' && (
+            <QuestWordSelect label="Stage" list={data.questInfo[value.quest]?.stages ?? []} value={value.stage} onChange={(stage) => onChange({ ...value, stage })} />
+          )}
+          {value.is === 'ended_with' && (
+            <QuestWordSelect label="Ending" list={data.questInfo[value.quest]?.endings ?? []} value={value.ending} onChange={(ending) => onChange({ ...value, ending })} />
+          )}
         </>
       );
     case 'objective':
       return (
         <>
-          <SymbolInput label="Quest" list={data.quests} value={value.quest} onChange={(quest) => onChange({ ...value, quest, index: 0 })} />
-          <select aria-label="Objective" value={value.index} onChange={(e) => onChange({ ...value, index: Number(e.target.value) })}>
-            {Array.from({ length: Math.max(1, data.objectives[value.quest] ?? 0) }, (_, i) => (
-              <option key={i} value={i}>
-                objective {i + 1}
-              </option>
-            ))}
-          </select>
+          <SymbolInput label="Quest" list={data.quests} value={value.quest} onChange={(quest) => onChange({ kind: 'objective', quest, ...firstObjective(data, quest) })} />
+          <ObjectiveSelect objectives={data.questInfo[value.quest]?.objectives ?? []} value={value} onChange={(ref) => onChange({ kind: 'objective', quest: value.quest, ...ref })} />
         </>
       );
     case 'item':

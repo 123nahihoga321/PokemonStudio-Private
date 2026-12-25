@@ -137,10 +137,13 @@ export const QuestGoalEditor = forwardRef<EditorHandlingClose, QuestGoalEditorPr
         saveTexts();
         break;
       }
+      case 'objective_verdia': // edited in the Stages tab
+        return;
       default:
         assertUnreachable(objectiveMethodName);
     }
 
+    if (oldObjective.verdia) newObjective.verdia = oldObjective.verdia; // its stage and key stay when its kind changes
     const updatedObjectives = cloneEntity(quest.objectives);
     updatedObjectives[objectiveIndex] = cloneEntity(newObjective);
     updateIndexSpeakToBeatNpc(updatedObjectives);

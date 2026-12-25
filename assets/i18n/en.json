@@ -1018,6 +1018,7 @@
   "objective_obtain_egg": "Obtain an egg",
   "objective_hatch_egg": "Hatch an egg",
   "objective_custom": "Custom Goal",
+  "objective_verdia": "Story objective",
   "custom_text": "Custom text",
   "example_custom_objective": "Text for a custom objective",
   "interaction": "Interaction",

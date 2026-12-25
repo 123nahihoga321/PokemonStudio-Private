@@ -256,7 +256,9 @@ const describeObjective = (o: StudioQuestObjective, text: (textId: number) => st
     objective_hatch_egg: `Hatch an egg${times(a[1])}`,
     objective_custom: text(Number(a[1])) || `Custom objective ${Number(a[0]) + 1}`,
   };
-  return { label: labels[o.objectiveMethodName] ?? o.objectiveMethodName, auto: AUTO_OBJECTIVES.includes(o.objectiveMethodName), hidden: o.hiddenByDefault, custom: o.objectiveMethodName === 'objective_custom' ? Number(a[0]) : undefined };
+  // milestone 4: story objectives have a key and mostly track themselves
+  const tracked = !!o.verdia?.track && !['manual', 'count'].includes(o.verdia.track.kind);
+  return { label: labels[o.objectiveMethodName] ?? o.verdia?.key ?? o.objectiveMethodName, auto: tracked || AUTO_OBJECTIVES.includes(o.objectiveMethodName), hidden: o.hiddenByDefault, custom: o.objectiveMethodName === 'objective_custom' ? Number(a[0]) : undefined };
 };
 // A Conversation's text: blank line = next message box, "Name:" switches speaker, "Narrator:" shows no name
 const boxes = (text: string) => {

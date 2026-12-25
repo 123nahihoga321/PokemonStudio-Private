@@ -29,6 +29,8 @@ export const EVENT_COMMAND_START_VALIDATOR = z.object({
   /** trigger "signal": signal type (quest.finished, item.obtained, custom.x…) and optional subject */
   signal: z.string().default(''),
   subject: z.string().default(''),
+  /** quest signals: only this stage (quest.stage), objective (quest.objective) or ending (quest.finished); milestone 4 */
+  detail: z.string().default(''),
   connections: z.record(COMMAND_CONNECTION_ID_VALIDATOR, EVENT_COMMAND_CONNECTION_VALIDATOR),
   studioData: EVENT_COMMAND_STUDIO_DATA_VALIDATOR,
 });

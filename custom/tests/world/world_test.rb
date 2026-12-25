@@ -45,8 +45,8 @@ class Interpreter
   def say_hi = 'hi'
 end
 
-Objective = Struct.new(:objective_method_name, :objective_method_args, :hidden_by_default)
-QuestData = Struct.new(:id, :db_symbol, :objectives, :earnings, :name)
+Objective = Struct.new(:objective_method_name, :objective_method_args, :hidden_by_default) { def verdia = nil }
+QuestData = Struct.new(:id, :db_symbol, :objectives, :earnings, :name) { def verdia = nil }
 ItemData = Struct.new(:id, :db_symbol, :socket)
 QUESTS = {
   3 => QuestData.new(3, :fix_bridge, [Objective.new(:objective_custom, [0, 4], false), Objective.new(:objective_obtain_item, [:plank, 2], false)], [], 'Fix'),

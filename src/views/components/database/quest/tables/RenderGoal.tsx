@@ -106,6 +106,7 @@ const categoryGoal: Record<StudioQuestObjectiveType, StudioQuestObjectiveCategor
   objective_obtain_egg: 'discovery',
   objective_hatch_egg: 'discovery',
   objective_custom: 'interaction',
+  objective_verdia: 'interaction',
 };
 
 const categoryClickable: Record<StudioQuestObjectiveType, StudioQuestCategoryClickable | null> = {
@@ -118,6 +119,7 @@ const categoryClickable: Record<StudioQuestObjectiveType, StudioQuestCategoryCli
   objective_obtain_egg: null,
   objective_hatch_egg: null,
   objective_custom: null,
+  objective_verdia: null,
 };
 
 type RenderGoalProps = {

@@ -1,7 +1,9 @@
 import React from 'react';
 import styled from 'styled-components';
 import type { StudioEventCommandStart } from '@modelEntities/event/startCommands/start';
+import type { StudioQuest } from '@modelEntities/quest';
 import { KNOWN_SIGNALS } from '@modelEntities/worldLogic';
+import { useGlobalState } from '@src/GlobalStateProvider';
 import { useEventData } from '../../common/EventContext';
 import { useCommandNode } from '../../hooks/useCommandNode';
 
@@ -31,11 +33,22 @@ const Fields = styled.div`
   }
 `;
 
+/** What a quest signal says besides the quest: a start can wait for one stage, objective or ending (milestone 4) */
+const DETAIL_KINDS: Record<string, { label: string; words: (quest: StudioQuest | undefined) => string[] }> = {
+  'quest.stage': { label: 'Stage', words: (quest) => quest?.verdia?.stages.map((stage) => stage.key) ?? [] },
+  'quest.objective': { label: 'Objective', words: (quest) => quest?.objectives.flatMap((o) => (o.verdia ? [o.verdia.key] : [])) ?? [] },
+  'quest.finished': { label: 'Ending', words: (quest) => quest?.verdia?.endings.map((ending) => ending.key) ?? [] },
+};
+
 /** Which state a start belongs to, and the signal of an "on signal" start (Verdia milestone 2) */
-export const StartWorldFields = ({ nodeId, command }: { nodeId: string; command: Pick<StudioEventCommandStart, 'trigger' | 'state' | 'signal' | 'subject'> }) => {
+export const StartWorldFields = ({ nodeId, command }: { nodeId: string; command: Pick<StudioEventCommandStart, 'trigger' | 'state' | 'signal' | 'subject' | 'detail'> }) => {
   const { event } = useEventData();
   const { updateCommand } = useCommandNode<StudioEventCommandStart>(nodeId);
+  const [globalState] = useGlobalState();
   const states = event?.states ?? [];
+  const wordKind = DETAIL_KINDS[command.signal];
+  const quests = globalState.projectData.quests ?? {};
+  const quest = quests[command.subject];
   const missing = command.state !== 'any' && !states.some((state) => state.id === command.state);
   return (
     <Fields className="nodrag nowheel">
@@ -70,8 +83,33 @@ export const StartWorldFields = ({ nodeId, command }: { nodeId: string; command:
           </label>
           <label>
             Subject
-            <input aria-label="Subject" value={command.subject} placeholder="any (or fix_bridge, potion, 12…)" onChange={(e) => updateCommand({ subject: e.target.value.trim() })} />
+            <input
+              aria-label="Subject"
+              list={command.signal.startsWith('quest.') ? 'verdia-quest-symbols' : undefined}
+              value={command.subject}
+              placeholder="any (or fix_bridge, potion, 12…)"
+              onChange={(e) => updateCommand({ subject: e.target.value.trim(), detail: '' })}
+            />
+            <datalist id="verdia-quest-symbols">
+              {Object.keys(quests).map((symbol) => (
+                <option key={symbol} value={symbol} />
+              ))}
+            </datalist>
           </label>
+          {wordKind && (
+            <label>
+              {wordKind.label}
+              <select aria-label="Detail" value={command.detail ?? ''} onChange={(e) => updateCommand({ detail: e.target.value })}>
+                <option value="">any</option>
+                {command.detail && !wordKind.words(quest).includes(command.detail) && <option value={command.detail}>{command.detail} (missing)</option>}
+                {wordKind.words(quest).map((word) => (
+                  <option key={word} value={word}>
+                    {word}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </>
       )}
       {command.trigger === 'before_transition' && <span style={{ color: '#f2a65c' }}>Not run by the game yet</span>}

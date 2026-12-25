@@ -401,6 +401,7 @@ export const convertTrigger = (event: StudioEvent, rmxpEvent: RMXPEvent, page: R
     state: 'any',
     signal: '',
     subject: '',
+    detail: '',
   };
   return { command, commandId };
 };

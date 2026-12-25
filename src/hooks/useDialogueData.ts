@@ -13,7 +13,7 @@ type Entity<K extends DialogueKey> = K extends 'characters' ? StudioCharacter : 
 export type TextWrites = { fileId: number; texts: [number, string][] };
 
 /** Writes texts into the state (creating the file when it does not exist yet) and marks the file for saving */
-const applyTexts = (current: State, writes: TextWrites[]): Pick<State, 'projectText' | 'savingText' | 'textVersion'> => {
+export const applyTexts = (current: State, writes: TextWrites[]): Pick<State, 'projectText' | 'savingText' | 'textVersion'> => {
   let projectText = current.projectText;
   const savingText = new SavingTextMap(current.savingText.map);
   const language = current.projectConfig.language_config.defaultLanguage;
@@ -103,9 +103,21 @@ export const useDialogueData = () => {
   };
   const writeTexts = (fileId: number, texts: [number, string][]) => setState((current) => ({ ...current, ...applyTexts(current, [{ fileId, texts }]) }));
 
+  /** Deletes a dialog file that belongs to something deleted (a quest); nothing happens when it does not exist */
+  const removeTextFile = (fileId: number) =>
+    setState((current) => {
+      if (!current.projectText[fileId]) return current;
+      const projectText = { ...current.projectText };
+      delete projectText[fileId];
+      const savingText = new SavingTextMap(current.savingText.map);
+      savingText.set(fileId, 'DELETE');
+      return { ...current, projectText, savingText, textVersion: current.textVersion + 1 };
+    });
+
   return {
     text,
     writeTexts,
+    removeTextFile,
     characters: state.projectData.characters ?? {},
     conversations: state.projectData.conversations ?? {},
     selectedCharacter: state.selectedDataIdentifier.character,

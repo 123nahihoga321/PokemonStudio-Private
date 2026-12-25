@@ -111,6 +111,7 @@ const goalTexts: Record<StudioQuestObjectiveType, (objective: StudioQuestObjecti
   objective_hatch_egg: buildHatchEggText,
   objective_obtain_egg: buildObtainEgg,
   objective_custom: buildCustomText,
+  objective_verdia: (objective) => objective.verdia?.key ?? '',
 };
 
 export const buildGoalText = (objective: StudioQuestObjective, state: State, t: TFunction) => {

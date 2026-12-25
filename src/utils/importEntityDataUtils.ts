@@ -7,6 +7,7 @@ import { ProjectData } from '@src/GlobalStateProvider';
 import { StudioItem } from '@modelEntities/item';
 import { StudioQuest, StudioQuestObjective } from '@modelEntities/quest';
 import { StudioGroup } from '@modelEntities/group';
+import { importableObjectives } from './quests/questDesign';
 
 export const importTrainerData = (trainer: StudioTrainer, dataToImport: StudioTrainer): StudioTrainer => {
   const cloneData = cloneEntity(dataToImport);
@@ -77,7 +78,7 @@ export const importQuestData = (quest: StudioQuest, dataToImport: StudioQuest, a
   const newQuest = {
     ...quest,
     resolution: cloneData.resolution,
-    objectives: cloneData.objectives,
+    objectives: importableObjectives(cloneData.objectives),
     earnings: cloneData.earnings,
   };
 

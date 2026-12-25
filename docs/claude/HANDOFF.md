@@ -30,9 +30,10 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   Conversations, Conversation node, Voice sounds option, barks; fork `scripts/4_Systems_807_World_Dialogue.rb` plus a
   small hook in `4_Systems_004_Message.rb`. Spec + decisions: `docs/claude/milestones/M3_CHARACTERS_DIALOGUE.md`.
   Bark bubble position fix playtested OK.
-- Quests 2.0 (milestone 4): spec written and answered 2026-12-25, `docs/claude/milestones/M4_QUESTS.md` (section 12
-  holds the decisions: stage graph editor, in-game day limits, endings with shown/hidden rewards, automatic rewards).
-  Next: implement milestone 4 in a new chat.
+- Quests 2.0 (milestone 4): implemented 2026-12-25, **waiting for the owner's playtest**. Database › Quests has the tabs Quest,
+  Stages (graph + cards), Used by and Problems; fork `scripts/4_Systems_808_World_Quests.rb` (engine, clock, journal) and
+  `5_Battle_95_World_Signals.rb` (battle.won / lost). Spec, decisions and playtest: `docs/claude/milestones/M4_QUESTS.md`
+  (sections 12 and 13). Next: fix what the playtest finds, then write the milestone 5 spec (cutscenes + map view).
 - Roadmap agreed 2026-12-25 (ARCHITECTURE.md milestone list): M4 Quests 2.0, M5 Cutscenes + basic map view in Studio,
   M6 Living world (also `{rival}`, barks per state), M7 Migration, then a consolidation/polish milestone with all of the
   owner's notes, then M8 Weave (also a trainer's character), M9 Tooling. Small annoyances found before then are folded
@@ -58,4 +59,6 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - `npx eslint src/views/pages/database/StoryEvents.page.tsx` (0 errors)
 - `npm i --no-save esbuild jsdom && sh custom/tests/render/run.sh` (every line PASS, no THROWN)
 - `sh custom/tests/runtime/run.sh <PSDK scripts folder>` (runs the runtime against PSDK's real quest code; needs Ruby 3.x)
-- `sh custom/tests/world/run.sh <PSDK fork scripts folder>` (world, event and dialogue tests + benchmarks + Studio -> game round trips; every line PASS)
+- `sh custom/tests/world/run.sh <PSDK fork scripts folder>` (world, event, dialogue and quest tests + benchmarks + Studio -> game round trips; every line PASS)
+- New screens can also be looked at for real: bundle the page with Vite against `custom/tests/render/world_stub.tsx` and drive it with
+  Playwright (Chromium is in Claude's workspace). The page needs `<div id="dialogs">` and `window.api` set before the bundle loads.

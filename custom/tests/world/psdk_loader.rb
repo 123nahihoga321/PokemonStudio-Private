@@ -2,6 +2,9 @@
 # Usage: PsdkLoader.load(<PSDK scripts folder>)
 require 'json'
 
+module Boolean; end # from PSDK's game loader (tools/GameLoader/31_ruby_dependencies.rb), used by Studio2PSDK
+[TrueClass, FalseClass].each { |klass| klass.include(Boolean) }
+
 module PsdkLoader
   module_function
 
@@ -32,7 +35,13 @@ module PsdkLoader
     eval(slice(read(dir, '4_Systems_103_Bag.rb'), 'module PFM', '  class GameState') + "end\n", TOPLEVEL_BINDING)
     # PFM::Quests (real code, without its GameState hook)
     eval(slice(read(dir, '4_Systems_800_Quest.rb'), nil, '  class GameState') + "end\n", TOPLEVEL_BINDING)
+    # Studio::Quest with its objectives and earnings (real code)
+    studio = read(dir, '3_Studio.rb')
+    start = studio.index { |l| l.start_with?('  class Quest') }
+    stop = (start...studio.size).find { |i| studio[i] == "  end\n" }
+    eval("module Studio\n#{studio[start..stop].join}end\n", TOPLEVEL_BINDING)
     Kernel.load(File.join(dir, 'tools', 'Studio2PSDK.rb'))
     Kernel.load(File.join(dir, '4_Systems_805_World.rb'))
+    Kernel.load(File.join(dir, '4_Systems_808_World_Quests.rb')) # quest conditions and effects (its hooks do not need 806 or 807)
   end
 end

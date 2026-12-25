@@ -36,6 +36,12 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_004_Message.rb` (M3, **PSDK core**) | `UI::Message#start_text_animation`: the letter-reveal proc also calls `World::Voice.typed(text, count)` when the count changes (guarded by `defined?(World::Voice)`) |
 | `scripts/tools/Studio2PSDK.rb` (M3) | `WORLD_FOLDERS` table: `characters` -> `:world_characters`, `conversations` -> `:conversations` (`World::DialogueCompiler`) |
 | `scripts/script_index.txt` (M3) | loads `4_Systems_807_World_Dialogue.rb` after the 806 file |
+| `scripts/4_Systems_808_World_Quests.rb` (new, M4) | `Studio::Quest#verdia`, `Studio::Quest::Objective#verdia`; `World::Clock` (in-game days), `World::Quests` (plans, stages, listeners, change queue), `World::QuestTexts` (journal); `PFM::Quests#verdia_*` (moved here from 805) and alias chains on `start`, `fail_quest`, `check_quest`, `get_earnings`, `check_up_signal`, the tracking methods (`add_item`, `beat_pokemon`, `catch_pokemon`, `see_pokemon`, `egg_found`, `get_egg`, `hatch_egg`); `Quest#objective?`, `#finished?`, `#objective_text_list`, `objective_verdia`, `text_verdia`; `PFM::Bag#remove_item` (item.lost); `Scene_Map#update_map_logic` (banners wait for a quiet frame); `Yuki::TJN.update_time` (days); `UI::Quest::Composition`, `RewardScreen`, `RewardButton`, `UI::QuestInformer` ("Quest updated"); helpers `quest_stage`, `quest_go`, `quest_complete`, `quest_ending` |
+| `scripts/5_Battle_95_World_Signals.rb` (new, M4) | alias on `Battle::Scene#battle_end`: `battle.won` / `battle.lost` with the trainer(s) |
+| `scripts/4_Systems_805_World.rb` (M4) | conditions `quest` at_stage / ended_with, `objective` by key; effect `quest` with stage, key, ending, amount; `Signals.moment`; digits in a signal subject are map ids (`normalize_subject`); `PFM::World` version 2 (`day`, `day_mark`); quest helpers moved to 808 |
+| `scripts/4_Systems_806_World_Events.rb` (M4) | signal starts have a `detail`; `Events.interaction` emits `character.talked` when a talk ends; states also refresh on quest.stage / objective / rewarded and item.lost |
+| `scripts/tools/Studio2PSDK.rb` (M4) | `verdia` of quests and objectives is kept as plain JSON data |
+| `scripts/script_index.txt` (M4) | loads the 808 file after 807, and `5_Battle_95_World_Signals.rb` before `5_Battle_99_*` |
 
 ## A. Story events and quest graph (new Studio pages + a PSDK script)
 | File | Purpose |
@@ -126,6 +132,28 @@ Spec + decisions: `docs/claude/milestones/M3_CHARACTERS_DIALOGUE.md` (section 10
 | `custom/tests/world/world_dialogue_test.rb`, `event_harness.rb` | Dialogue runtime against PSDK's real interpreter (31 + 3 benchmarks + 5 Studio-export playthrough checks); the headless game is now shared with `world_events_test.rb` (which takes the best of 3 map loads for its setup benchmark) |
 | `custom/tests/render/dialogue_entry.tsx` | Characters, Conversations, script round trip, Conversation node (36); exports what Studio saves (JSON + CSV) |
 
+## K. Milestone 4: Quests 2.0 (2026-12-25)
+Spec, decisions and what differs from the spec: `docs/claude/milestones/M4_QUESTS.md` (sections 12-13).
+| File | Purpose |
+|---|---|
+| `src/models/entities/quest.ts` | `verdia` on quests (`QUEST_DESIGN_VALIDATOR`: category, giver, start, rewards, stages, endings, outcomes…) and objectives (`key`, `stage`, `track`…); `objective_verdia` |
+| `src/models/entities/worldLogic.ts`, `event/startCommands/start.ts` | quest stage / ending / objective key in conditions and effects; start `detail`; `KNOWN_SIGNALS` |
+| `src/utils/quests/questDesign.ts` | New quest, upgrade of an older one, keys (never reused), stages, endings, rules, turn-in stage, graph edges and layout, position -> key references |
+| `src/utils/quests/questUsage.ts`, `questProblems.ts` | Who uses each quest (events, conversations, characters, quests, Story events); problem checker |
+| `src/utils/quests/importStoryOutcomes.ts` | Story events quest outcomes -> quest effects (a whole quest or not at all) |
+| `src/hooks/useQuestDesign.ts` | One state update for quest + texts + converted references; problem context |
+| `src/views/components/database/quest/design/*` | Stage graph, stage / ending / setup / fail cards, objective card, used by, problems |
+| `src/views/pages/database/Quest.page.tsx`, `QuestGraph.page.tsx` | Tabs; category colours, problem count, double-click to open |
+| Event side | `StartWorldFields.tsx` (stage / objective / ending), `EventWorldPanel.tsx` ("Quests of this event"), `worldEventProblems.ts` (deleted quest content), `worldCommandSummary.ts` |
+| `src/views/components/worldLogic/*` | `QuestWordSelect`, `ObjectiveSelect`, `EffectRow`; `worldLogicData.questInfo` replaces `objectives` |
+| Upstream quest editors | new quests get stages (`entityCreation.ts`); goal editor keeps an objective's key and stage; imports leave story objectives behind; deleting a quest deletes its dialog file |
+| `custom/psdk-scripts/00200_story_events.rb` | skips its quest outcomes for a quest with effects of its own; completes story objectives |
+| `assets/i18n/*.json` | `objective_verdia` in every language |
+| `custom/tests/world/world_quests_test.rb` | Engine against PSDK's real quest, clock, journal and interpreter code (87 checks, Studio play-through, 1,000-quest benchmarks) |
+| `custom/tests/render/quest_entry.tsx` | Quest page, older quests, import, problems, event starts, scale; exports the quest the game then plays |
+
+Quest texts: dialog file `800000 + quest id`.
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -140,6 +168,7 @@ Spec + decisions: `docs/claude/milestones/M3_CHARACTERS_DIALOGUE.md` (section 10
 - Milestone 3 playtest passed 2026-12-25 except the bark bubble position (PSDK draws characters at screen position x tile
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
+- Milestone 4 has not been playtested yet. Deferred items: M4 spec section 13.
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next

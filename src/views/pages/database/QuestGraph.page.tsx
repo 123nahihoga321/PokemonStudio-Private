@@ -1,14 +1,27 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useProjectQuests } from '@hooks/useProjectData';
 import { getEntityNameText } from '@utils/ReadingProjectText';
 import type { StudioQuest } from '@modelEntities/quest';
+import { useQuestProblemContext, useStoryEventsFile } from '@hooks/useQuestDesign';
+import { questProblems } from '@utils/quests/questProblems';
+import { useNavigate } from 'react-router-dom';
 
 const W = 180;
 const H = 48;
 
-/** Visual quest dependency editor. Drag to arrange; Shift+click A then B to make B require A. */
+/** Main, side, character, faction */
+const CATEGORY_COLORS: Record<string, string> = { main: '#5b4bb5', side: '#3a3a48', character: '#2f6b5a', faction: '#7a4a2a' };
+
+/** Visual quest dependency editor. Drag to arrange; Shift+click A then B to make B require A; double-click to open one. */
 export const QuestGraphPage = () => {
-  const { projectDataValues: quests, setProjectDataValues, state } = useProjectQuests();
+  const { projectDataValues: quests, setProjectDataValues, setSelectedDataIdentifier, state } = useProjectQuests();
+  const navigate = useNavigate();
+  const context = useQuestProblemContext(useStoryEventsFile());
+  // what would not work in each quest, counted once per change of the project
+  const warnings = useMemo(
+    () => Object.fromEntries(Object.values(context.quests).map((quest) => [quest.dbSymbol, questProblems(quest, context).filter((p) => p.level === 'warning').length])),
+    [context],
+  );
   const [drag, setDrag] = useState<{ id: string; x: number; y: number; dx: number; dy: number } | null>(null);
   const [source, setSource] = useState<string | null>(null);
   const [message, setMessage] = useState('');
@@ -44,7 +57,7 @@ export const QuestGraphPage = () => {
 
   return (
     <div style={{ flex: 1, overflow: 'auto', color: '#eee', padding: 16 }}>
-      <div>{message || 'Drag quests to arrange them. Shift+click one quest, then another, to link them.'}</div>
+      <div>{message || 'Drag quests to arrange them. Shift+click one quest, then another, to link them. Double-click a quest to open it.'}</div>
       <svg
         width={width}
         height={height}
@@ -91,16 +104,25 @@ export const QuestGraphPage = () => {
               key={quest.dbSymbol}
               transform={`translate(${p.x} ${p.y})`}
               style={{ cursor: 'grab' }}
+              onDoubleClick={() => {
+                setSelectedDataIdentifier({ quest: quest.dbSymbol });
+                navigate('/database/quests');
+              }}
               onMouseDown={(e) => {
                 if (e.shiftKey) return link(quest);
                 const box = e.currentTarget.ownerSVGElement!.getBoundingClientRect();
                 setDrag({ id: quest.dbSymbol, x: p.x, y: p.y, dx: e.clientX - box.left - p.x, dy: e.clientY - box.top - p.y });
               }}
             >
-              <rect width={W} height={H} rx={8} fill={quest.isPrimary ? '#5b4bb5' : '#3a3a48'} stroke={source === quest.dbSymbol ? '#fc0' : 'none'} strokeWidth={3} />
+              <rect width={W} height={H} rx={8} fill={CATEGORY_COLORS[quest.verdia?.category ?? (quest.isPrimary ? 'main' : 'side')]} stroke={source === quest.dbSymbol ? '#fc0' : 'none'} strokeWidth={3} />
               <text x={10} y={29} fill="#fff" fontSize={14}>
                 {getEntityNameText(quest, state).slice(0, 22)}
               </text>
+              {warnings[quest.dbSymbol] > 0 && (
+                <text x={W - 8} y={14} fill="#f5ab3d" fontSize={11} textAnchor="end">
+                  ⚠ {warnings[quest.dbSymbol]}
+                </text>
+              )}
             </g>
           );
         })}

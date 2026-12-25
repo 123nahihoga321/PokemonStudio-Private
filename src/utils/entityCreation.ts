@@ -31,6 +31,7 @@ import { StudioEventCommand } from '../models/entities/event/command';
 import { EVENT_START_CSV_FILE_ID, StudioEvent, StudioEventState } from '../models/entities/event/event';
 import { assertUnreachable } from './assertUnreachable';
 import { cloneEntity } from './cloneEntity';
+import { newQuestDesign } from './quests/questDesign';
 import { mapInfoFindFirstAvailableId, mapInfoFindFirstAvailableTextId } from './MapInfoUtils';
 import {
   findFirstAvailableCsvFileId,
@@ -476,6 +477,8 @@ export const createQuestObjective = (type: StudioQuestObjectiveType, quests: Pro
       const customTextId = findFirstAvailableCustomObjectiveTextId(quests, 0);
       return { objectiveMethodName: type, objectiveMethodArgs: [0, customTextId], textFormatMethodName, hiddenByDefault };
     }
+    case 'objective_verdia': // made by the Stages tab (newStoryObjective), which gives it a key
+      return { objectiveMethodName: type, objectiveMethodArgs: [], textFormatMethodName, hiddenByDefault };
     default:
       assertUnreachable(type);
   }
@@ -527,6 +530,7 @@ export const createQuest = (allQuests: ProjectData['quests'], isPrimary: boolean
     resolution,
     objectives: [],
     earnings: [],
+    verdia: newQuestDesign(id, isPrimary),
   };
 };
 

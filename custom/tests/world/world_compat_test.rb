@@ -18,16 +18,27 @@ module Yuki; module Var; TJN_Hour = 10; TJN_Min = 11; TJN_WDay = 13; end; end
 class Scene_Map; def spriteset = Struct.new(:x) { def inform_quest(*) = nil }.new(1); end
 class Game_Map; attr_accessor :need_refresh; def setup(map_id) = (@map_id = map_id); end
 class Interpreter; end
-QuestData = Struct.new(:id, :db_symbol, :objectives, :earnings, :name)
+QuestData = Struct.new(:id, :db_symbol, :objectives, :earnings, :name) { def verdia = nil }
 class Object
   private
 
-  def data_quest(id) = QuestData.new(id, :"quest_#{id}", [], [], 'Quest')
+  def data_quest(id) = QuestData.new(id.to_s[/\d+/].to_i, id.is_a?(Symbol) ? id : :"quest_#{id}", [], [], 'Quest')
   def data_item(id) = Struct.new(:id, :db_symbol, :socket).new(1, :potion, 1)
   def __game_data = { world_states__id: [] }
 end
 PsdkLoader.load(ARGV[0])
 Dir[File.join(ARGV[1], '*.rb')].sort.each { |script| load script } # project scripts load after PSDK, as in the game
+
+# quest effects set in Database > Quests replace the older Story events ones, never both
+applied = []
+StoryEvents.define_singleton_method(:data) { { 'quests' => { 'quest_1' => { 'start' => [1] }, 'quest_2' => { 'start' => [1] } } } }
+StoryEvents.define_singleton_method(:apply_effects) { |_steps, label| applied << label }
+QuestData.define_method(:verdia) { id == 2 ? { 'outcomes' => { 'start' => [{ 'kind' => 'heal_party' }] } } : nil }
+StoryEvents.quest_outcomes(:quest_1, 'start')
+StoryEvents.quest_outcomes(:quest_2, 'start')
+check('Story events outcomes are skipped for a quest with effects of its own', applied == ['quest quest_1 start'])
+QuestData.define_method(:verdia) { nil }
+World::Quests.reset!
 
 calls = []
 StoryEvents.define_singleton_method(:spawn_npcs) { |_map| calls << :story_setup }
@@ -41,7 +52,7 @@ no_loop = begin; Game_Map.new.setup(3); true; rescue SystemStackError; false; en
 p calls if ENV['DEBUG']
 check('Game_Map#setup runs both hooks once, no endless loop', no_loop && calls.sort_by(&:to_s) == [:story_setup, [:map, 3]].sort_by(&:to_s))
 calls.clear
-quests = PFM::Quests.new
+quests = $quests = PFM::Quests.new # the engine reads the game's own quests
 quests.start(1)
 check('PFM::Quests#check_up_signal runs both hooks once, no endless loop', (begin; quests.check_up_signal; true; rescue SystemStackError; false; end) &&
       calls.count { |c| c[0] == :quest } == 1 && calls.count { |c| c[0] == :story_quest } == 1)

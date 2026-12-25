@@ -1,6 +1,7 @@
 import React, { forwardRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Deletion } from '@components/deletion';
+import { useDialogueData } from '@hooks/useDialogueData';
 import { useProjectQuests } from '@hooks/useProjectData';
 import { getEntityNameText } from '@utils/ReadingProjectText';
 import { useUpdateQuest } from './useUpdateQuest';
@@ -16,6 +17,7 @@ export const QuestDeletion = forwardRef<EditorHandlingClose, QuestDeletionProps>
   const { t } = useTranslation();
   const quest = quests[questDbSymbol];
   const updateQuest = useUpdateQuest(quest);
+  const { removeTextFile } = useDialogueData();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const questName = useMemo(() => getEntityNameText(quest, state).replaceAll(' ', '\u00a0'), []);
 
@@ -26,6 +28,7 @@ export const QuestDeletion = forwardRef<EditorHandlingClose, QuestDeletionProps>
         .filter((d) => d.value !== questDbSymbol)
         .sort((a, b) => a.index - b.index)[0].value;
       deleteQuest(questDbSymbol, { quest: firstDbSymbol });
+      if (quest.verdia) removeTextFile(quest.verdia.textFile);
     } else if (type === 'goals') {
       updateQuest({ objectives: [] });
     } else if (type === 'earnings') {

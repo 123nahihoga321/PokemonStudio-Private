@@ -10,6 +10,7 @@ import { useGetProjectText, useSetProjectText } from '@utils/ReadingProjectText'
 import { TFunction } from 'i18next';
 import React, { forwardRef, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { categoryFor } from '@utils/quests/questDesign';
 import { QuestTranslationEditorTitle, QuestTranslationOverlay } from './QuestTranslationOverlay';
 import { useUpdateQuest } from './useUpdateQuest';
 
@@ -46,9 +47,8 @@ export const QuestFrameEditor = forwardRef<EditorHandlingClose>((_, ref) => {
   const onClose = () => {
     if (!categoryRef.current || !canClose()) return;
 
-    updateQuest({
-      isPrimary: categoryRef.current === 'primary',
-    });
+    const isPrimary = categoryRef.current === 'primary';
+    updateQuest({ isPrimary, ...(quest.verdia ? { verdia: { ...quest.verdia, category: categoryFor(isPrimary, quest.verdia.category) } } : {}) });
     saveTexts();
   };
 

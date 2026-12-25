@@ -5,11 +5,18 @@ import { unknownRouteWords } from '@modelEntities/event/worldCommands/worldComma
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
 import type { StudioCharacter } from '@modelEntities/character';
+import type { StudioQuest } from '@modelEntities/quest';
+import { questReferenceProblems } from '@utils/quests/questProblems';
 import { conversationOutcomes, type StudioConversation } from '@modelEntities/conversation';
 import { sameOutcomes } from '@utils/dialogue/conversationOutputs';
 
 /** Characters and conversations of the project (milestone 3), for the checks that need them */
-export type DialogueData = { characters: Record<string, StudioCharacter>; conversations: Record<string, StudioConversation> };
+export type DialogueData = {
+  characters: Record<string, StudioCharacter>;
+  conversations: Record<string, StudioConversation>;
+  /** milestone 4: conditions and effects that name a deleted quest, stage, objective or ending */
+  quests?: Record<string, StudioQuest>;
+};
 
 /** Node types the game runs (PSDK fork, World::EventCompiler); every other node is skipped there */
 export const RUNTIME_COMMANDS: ReadonlySet<StudioEventCommandType> = new Set<StudioEventCommandType>([
@@ -27,6 +34,7 @@ export const worldEventProblems = (event: StudioEvent, knownEvents: string[], ma
   const problems: WorldEventProblem[] = [];
   const character = 'character' in event ? event.character : '';
   if (dialogue && character && !dialogue.characters[character]) problems.push({ text: `This event is ${character}, who is not in the Characters database.` });
+  if (dialogue?.quests) questReferenceProblems(event, dialogue.quests).forEach((text) => problems.push({ text }));
   const states = event.states ?? [];
   const commands = Object.entries(event.commands).filter((pair): pair is [string, NonNullable<(typeof pair)[1]>] => !!pair[1]);
   const starts = commands.filter(([, command]) => command.type === 'start');

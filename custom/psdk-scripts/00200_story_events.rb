@@ -154,6 +154,8 @@ module StoryEvents
   # Quest outcomes (Studio > Story events > Quest outcomes): effects applied when a quest starts, finishes or fails.
   # They run without dialogue, so they are limited to changes in the world's state.
   def quest_outcomes(symbol, phase)
+    return if defined?(::World::Quests) && ::World::Quests.outcomes?(symbol) # moved to Database > Quests (milestone 4): never both
+
     effects = ((data['quests'] || {})[symbol.to_s] || {})[phase].to_a
     apply_effects(effects, "quest #{symbol} #{phase}") unless effects.empty?
   rescue StandardError => e
@@ -412,6 +414,7 @@ module StoryEvents
     when :objective_obtain_egg then quest.data_set(:obtained_eggs, args[0].to_i)
     when :objective_hatch_egg then quest.data_set(:hatched_eggs, args[0], args[1].to_i)
     when :objective_custom then quest.data_set(:custom_objectives, args[0], true)
+    when :objective_verdia then return $quests.verdia_complete_objective(id, index.to_i) # milestone 4: tracks itself
     else return false
     end
     $quests.show_goal(id, index.to_i)

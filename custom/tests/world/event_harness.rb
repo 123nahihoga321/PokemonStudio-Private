@@ -118,7 +118,7 @@ class FakeScreen
   def start_shake(*args) = (@effects << [:shake, *args])
   def start_tone_change(*args) = (@effects << [:tone, *args])
 end
-QuestData = Struct.new(:id, :db_symbol, :objectives, :earnings, :name)
+QuestData = Struct.new(:id, :db_symbol, :objectives, :earnings, :name) { def verdia = nil }
 TEXTS = { 0 => 'Hello', 1 => 'Lyra', 2 => 'Rich!', 3 => 'Yes', 4 => 'No', 5 => 'Pick one', 6 => 'Potion!', 7 => 'Called', 8 => 'First time' }
 class Object
   private

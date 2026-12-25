@@ -99,8 +99,22 @@ export const OwnerInput = ({
   );
 };
 
-/** Text field with suggestions (quests, items, Pokémon); `free` allows names outside the list */
-export const SymbolInput = ({ label, list, value, onChange, free }: { label: string; list: string[]; value: string; onChange: (v: string) => void; free?: boolean }) => {
+/** Text field with suggestions (quests, items, Pokémon); `free` allows names outside the list, `optional` an empty one */
+export const SymbolInput = ({
+  label,
+  list,
+  value,
+  onChange,
+  free,
+  optional,
+}: {
+  label: string;
+  list: string[];
+  value: string;
+  onChange: (v: string) => void;
+  free?: boolean;
+  optional?: boolean;
+}) => {
   const id = useId();
   const unknown = !free && value !== '' && !list.includes(value);
   return (
@@ -111,7 +125,7 @@ export const SymbolInput = ({ label, list, value, onChange, free }: { label: str
         list={id}
         value={value}
         title={unknown ? `${value} is not in the project` : label}
-        style={{ width: 150, borderColor: unknown || value === '' ? 'var(--warning)' : undefined }}
+        style={{ width: 150, borderColor: unknown || (value === '' && !optional) ? 'var(--warning)' : undefined }}
         onChange={(e) => onChange(e.target.value.trim())}
       />
       <datalist id={id}>
@@ -120,6 +134,52 @@ export const SymbolInput = ({ label, list, value, onChange, free }: { label: str
         ))}
       </datalist>
     </>
+  );
+};
+
+/** A stage or an ending of a quest */
+export const QuestWordSelect = ({ label, list, value, onChange, none }: { label: string; list: string[]; value: string | undefined; onChange: (v: string) => void; none?: string }) => (
+  <select aria-label={label} value={value ?? ''} style={{ borderColor: !none && !value ? 'var(--warning)' : undefined }} onChange={(e) => onChange(e.target.value)}>
+    <option value="">{none ?? `pick a ${label.toLowerCase()}…`}</option>
+    {value && !list.includes(value) && <option value={value}>{value} (missing)</option>}
+    {list.map((word) => (
+      <option key={word} value={word}>
+        {word}
+      </option>
+    ))}
+  </select>
+);
+
+type ObjectiveRef = { key?: string; index?: number };
+
+/** An objective of a quest: named by its key, or by its position in quests that have no keys yet */
+export const ObjectiveSelect = ({
+  objectives,
+  value,
+  onChange,
+}: {
+  objectives: { key?: string; label: string }[];
+  value: ObjectiveRef;
+  onChange: (ref: ObjectiveRef) => void;
+}) => {
+  const current = value.key ?? String(value.index ?? 0);
+  const options = objectives.length ? objectives : [{ label: 'objective 1' }];
+  const missing = value.key !== undefined && !objectives.some((o) => o.key === value.key);
+  // an older reference by position shows the objective it means
+  const shown = value.key === undefined ? objectives[value.index ?? 0]?.key ?? current : current;
+  return (
+    <select
+      aria-label="Objective"
+      value={shown}
+      onChange={(e) => onChange(/^\d+$/.test(e.target.value) ? { key: undefined, index: Number(e.target.value) } : { key: e.target.value, index: undefined })}
+    >
+      {missing && <option value={current}>{current || 'pick an objective…'} {current && '(missing)'}</option>}
+      {options.map((objective, i) => (
+        <option key={i} value={objective.key ?? String(i)}>
+          {objective.label}
+        </option>
+      ))}
+    </select>
   );
 };
 

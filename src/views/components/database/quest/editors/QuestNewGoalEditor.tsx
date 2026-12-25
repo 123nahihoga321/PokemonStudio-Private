@@ -137,6 +137,8 @@ export const QuestNewGoalEditor = forwardRef<EditorHandlingClose, QuestNewGoalEd
         saveTexts();
         break;
       }
+      case 'objective_verdia': // edited in the Stages tab
+        return;
       default:
         assertUnreachable(objectiveMethodName);
     }

@@ -17,9 +17,11 @@ export const describeCondition = (condition: StudioCondition, data: WorldLogicDa
       return condition.op === 'is' ? `${name} is ${condition.value === true ? 'on' : 'off'}` : `${name} ${condition.op} ${value}`;
     }
     case 'quest':
+      if (condition.is === 'at_stage') return `quest ${condition.quest || '?'} at stage ${condition.stage || '?'}`;
+      if (condition.is === 'ended_with') return `quest ${condition.quest || '?'} ended with ${condition.ending || '?'}`;
       return `quest ${condition.quest || '?'} ${condition.is.replace('_', ' ')}`;
     case 'objective':
-      return `objective ${condition.index + 1} of ${condition.quest || '?'} done`;
+      return `objective ${condition.key || (condition.index ?? 0) + 1} of ${condition.quest || '?'} done`;
     case 'item':
       return `has ${condition.count} ${condition.item || '?'}`;
     case 'pokemon':
@@ -60,13 +62,31 @@ export const describeEffect = (effect: StudioEffect, data: WorldLogicData): stri
     case 'give_pokemon':
       return `give ${effect.pokemon || '?'} lv ${effect.level}`;
     case 'quest':
-      return `${effect.action} quest ${effect.quest || '?'}`;
+      return describeQuestEffect(effect);
     case 'heal_party':
       return 'heal the party';
     case 'emit':
       return `signal ${effect.signal}`;
     case 'script':
       return `script: ${effect.code}`;
+  }
+};
+
+const describeQuestEffect = (effect: Extract<StudioEffect, { kind: 'quest' }>) => {
+  const quest = effect.quest || '?';
+  switch (effect.action) {
+    case 'stage':
+      return `quest ${quest} to stage ${effect.stage || '?'}`;
+    case 'objective':
+      return `objective ${effect.key || (effect.index ?? 0) + 1} of quest ${quest} done`;
+    case 'reveal':
+      return `reveal objective ${effect.key || (effect.index ?? 0) + 1} of quest ${quest}`;
+    case 'count':
+      return `${effect.key || '?'} of quest ${quest} ${(effect.amount ?? 1) >= 0 ? '+' : ''}${effect.amount ?? 1}`;
+    case 'reward':
+      return `give rewards of quest ${quest}`;
+    default:
+      return `${effect.action} quest ${quest}${effect.ending ? ` (${effect.ending})` : ''}`;
   }
 };
 
