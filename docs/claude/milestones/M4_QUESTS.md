@@ -1,6 +1,6 @@
 # Milestone 4 — Quests 2.0
 
-Status: spec written 2026-12-25; waiting for the owner's answers (section 11) before implementation.
+Status: spec written and answered 2026-12-25 (section 12 overrides earlier sections where they differ); ready to implement.
 Implements ARCHITECTURE.md section 4 (quests and how they relate to events) on top of milestones 1 (world state,
 conditions, effects, signals), 2 (events in the game) and 3 (characters and dialogue).
 Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`). One patch per repo.
@@ -212,3 +212,39 @@ Deferred: quest markers on maps (needs the map view of M5 and a town-map design)
    (recommended — no new graphics) or add Character and Faction tabs?
 4. **Rewards for new quests:** given automatically when the quest finishes (recommended) or only when an event gives them
    (PSDK today)? Existing quests keep PSDK's behaviour either way; each quest can switch.
+
+## 12. Answers and decisions (2026-12-25)
+Owner: 1 Claude decides, for very complex quests with many branches and outcomes; 2 in-game days; 3 rewards that change
+character or faction affinity can be shown in the journal, or be hidden changes, **hidden by default**; 4 automatic rewards.
+
+**1. Stages editor: a stage graph** (decided by Claude). With many branches and endings a list hides the shape of the quest;
+a graph shows merges, dead ends and every ending at a glance, and the problem checker can mark the exact node.
+- Nodes: Start, one per stage, one per ending, Fail. Arrows are `next` rules, labelled with their condition in words
+  ("if verdale.bridge.toll = 0", "otherwise"); order of rules is the order of a stage's outputs (top first), like events.
+- Clicking a stage opens its card in a side panel: name, journal text, objectives (with stage, optional, "or" group),
+  effects on entering, fail condition and time limit, and its rules. Clicking an ending opens its card (section 12.3).
+- Automatic layout (left to right, endings on the right); the author can drag nodes, positions are saved per stage
+  (`graph: {x, y}`, as the quest graph does). Same graph library and look as the event editor (`@xyflow/react`).
+- A quest without stages shows Start -> one stage -> Finished, so the editor looks the same for every quest.
+
+**2. Time limits in in-game days.** The fork adds an in-game day counter to `$world`, advanced each time PSDK's clock passes
+midnight (whatever clock mode the project uses; the exact hook is read from PSDK's time code during implementation).
+`timeLimit: { "days": 3 }` on a quest counts from its start; on a stage, from entering it. It runs out at midnight
+of the last day; the quest then fails (or, on a stage, follows that stage's `fail` rule if it has one, else the quest fails).
+When the project's clock is off, days never pass: Studio's problem list says so for quests with a time limit.
+Milestone 8's calendar will reuse the same counter.
+
+**3. Endings and rewards.** Complex quests reward differently per ending, so endings become data:
+`"endings": [ { "key": "kind", "journal": 8, "rewards": [ { "effect": {…}, "show": false, "label": 9 } ] } ]`.
+- Rewards common to every ending: PSDK's earnings (money, item, Pokémon, egg; always shown, as today) plus
+  `outcomes.finish` effects, which now also carry `show` and `label`.
+- Ending rewards are given after the common ones when the quest ends that way.
+- Any effect can be a reward; an affinity change today is a change to a character- or faction-scoped world state value
+  (e.g. `lyra.trust + 5`); milestone 6's relationship and faction effects plug into the same field.
+- **`show` defaults to false** (a hidden change). Shown rewards appear in the journal's reward list as text rows with no icon
+  (the label, or an automatic one such as "Lyra — trust +5"); icons are left for the polish milestone.
+- Before the quest ends, the journal shows only the common rewards; ending rewards appear on the finished quest.
+- **Tabs** (not answered): PSDK's four tabs are kept, with the category shown on each quest. Changing this later is small.
+
+**4. Rewards are automatic** for new quests (`rewards: on_finish`): all of them, earnings included, are given as the quest
+finishes. Existing quests keep `by_event`; each quest can switch.
