@@ -1,3 +1,4 @@
 [submodule "psdk-binaries/pokemonsdk"]
 	path = psdk-binaries/pokemonsdk
-	url = https://gitlab.com/pokemonsdk/pokemonsdk.git
+	url = https://gitlab.com/DoranVale/pokemonsdk-verdia.git
+	branch = verdia/integration
