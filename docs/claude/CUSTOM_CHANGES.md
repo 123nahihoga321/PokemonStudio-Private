@@ -154,6 +154,19 @@ Spec, decisions and what differs from the spec: `docs/claude/milestones/M4_QUEST
 
 Quest texts: dialog file `800000 + quest id`.
 
+## L. Habitat H0: graph fixes (2026-12-26)
+Spec and decisions: `docs/claude/milestones/H0_GRAPH_FIXES.md`. No PSDK change, no change to saved files.
+| File | Purpose |
+|---|---|
+| `src/views/components/graph/useArrowDrag.ts` | Connect by dropping anywhere on a block, move an arrow by its head or from its output, drop on empty space to remove; `ArrowData`, `selectedOnTop` |
+| `src/views/components/graph/GraphEdge.tsx`, `RemoveButton.tsx` | The arrow of every graph (selected look, label, ✕, bend for twins), arrow heads, ✕ for blocks |
+| `src/views/components/graph/GraphMenu.tsx`, `GraphToolbar.tsx`, `graphKeys.ts` | Right-click menu; undo / redo buttons; Delete + Backspace, Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z, focus rules |
+| `src/hooks/useGraphHistory.ts` | Undo / redo from the project data (so node editors and side panels count too), with the dialog file of the event or quest |
+| `src/views/components/world/event/hooks/useEventGraphMenu.tsx` | Right-click menu of the event graph |
+| Event side (upstream files) | `EventEditor.tsx`, `useEventFlow.tsx` (an output holds one arrow, the newest; history; paste at a point), `CommandNode.tsx` (✕, stronger selection), `CustomHandle.tsx` (connected outputs can be dragged, hints), `EventUtils.ts` (`buildEdges`); `CustomEdge.tsx` removed |
+| Quest side | `StageGraph.tsx`, `QuestGraph.page.tsx` (now a ReactFlow graph; a click no longer deletes an arrow), `questDesign.ts` (`removeFromGraph`, `moveArrow`, wider automatic columns), `useQuestDesign.ts` (`source`) |
+| `custom/tests/graph/*` | 53 checks with mouse and keyboard in a real Chromium |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -161,18 +174,19 @@ Quest texts: dialog file `800000 + quest id`.
 - Fixed after the first playtest (2026-12-25): the fork hooked `Game_Map#setup` and `check_up_signal` with `prepend` while
   `00200_story_events.rb` aliases them; Ruby then loops between the two (SystemStackError at the first map).
 - Story events renames are not mirrored into World state entries it imported (re-run Import for new values; renamed ones stay
-  under their old name until Story events is migrated in milestone 7).
+  under their old name until Story events is migrated in H4).
 - Signal listeners are not cleared between games yet (placed events release theirs on every map setup).
 - Milestone 2 playtest passed 2026-12-25; see the M2 spec section 10 for what is
   deliberately left for later (portraits, before-transition, map-linker neighbours, visual placement).
 - Milestone 3 playtest passed 2026-12-25 except the bark bubble position (PSDK draws characters at screen position x tile
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
-- Milestone 4 has not been playtested yet. Deferred items: M4 spec section 13.
+- Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
+- H0 has not been playtested yet. Undo starts empty each time a graph page is opened and does not cover placements on maps.
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-Visual UI editor (pause menu first), relationships/factions overview, Tiled sync checks, playtest launcher.
+Habitat H1 (memory and lines). See ARCHITECTURE.md section 13.
 
 ## D. Story Debug Toolkit (branch claude/story-debug-toolkit)
 Debug mode only (`debug?`): the game prints which story steps run and which way each condition went

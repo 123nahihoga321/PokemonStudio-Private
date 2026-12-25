@@ -159,6 +159,13 @@ const CustomHandleContainer = styled.div<CustomHandleContainerProps>`
   }
 `;
 
+// a connected output can be dragged too: that picks its arrow up
+const HANDLE_HINTS = {
+  input: 'Drop an arrow here',
+  output: 'Drag to another block to connect them',
+  connected: 'Drag to another block to move the arrow, or to empty space to remove it',
+};
+
 type CustomHandleProps = {
   color: EventIconColor;
   handleIsConnected: boolean;
@@ -174,7 +181,7 @@ type CustomHandleProps = {
 export const CustomHandle = ({ color, handleIsConnected, id, position, type, style, multiHandle, index }: CustomHandleProps) => {
   return (
     <CustomHandleContainer position={position} color={color} data-connected={handleIsConnected} style={style} multiHandle={multiHandle} index={index}>
-      <Handle type={type} position={position} id={id} isConnectable={position == Position.Left || !handleIsConnected}>
+      <Handle type={type} position={position} id={id} title={HANDLE_HINTS[type === 'target' ? 'input' : handleIsConnected ? 'connected' : 'output']}>
         <span className="icon">
           <PlusIcon />
         </span>

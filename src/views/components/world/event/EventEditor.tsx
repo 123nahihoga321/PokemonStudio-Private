@@ -1,3 +1,7 @@
+import { GraphToolbar } from '@components/graph/GraphToolbar';
+import { GRAPH_CONNECTION_LINE, GRAPH_EDGE_TYPES } from '@components/graph/GraphEdge';
+import { DELETE_KEYS } from '@components/graph/graphKeys';
+import { selectedOnTop } from '@components/graph/useArrowDrag';
 import { CommandLibrary } from '@components/world/event/commandLibrary/CommandLibrary';
 import { EventProvider } from '@components/world/event/common/EventContext';
 import { StudioEvent } from '@modelEntities/event/event';
@@ -9,8 +13,8 @@ import { default as React, useMemo, useRef } from 'react';
 import styled from 'styled-components';
 import { CommandEditorAndDeletionKeys, CommandEditorOverlay } from './commands/editors/CommandEditorOverlay';
 import { CommandToNodes } from './common/CommandToNodes';
-import { CustomConnectionLineStyle, edgeTypes } from './common/CustomEdge';
 import { useEventFlow } from './hooks/useEventFlow';
+import { useEventGraphMenu } from './hooks/useEventGraphMenu';
 import { EventWorldPanel } from './world/EventWorldPanel';
 
 const EventEditorContainer = styled.div`
@@ -43,7 +47,10 @@ const EventFlow = ({ event }: EventFlowProps) => {
     currentEditedNode,
     nodes,
     edges,
-    onConnect,
+    arrowDrag,
+    history,
+    onCopy,
+    onPaste,
     onDragOver,
     onDragLeave,
     onDrop,
@@ -53,6 +60,7 @@ const EventFlow = ({ event }: EventFlowProps) => {
     onDelete,
     isValidConnection,
   } = useEventFlow(event, eventFlowRef, dialogsRef);
+  const { menu, ...menuHandlers } = useEventGraphMenu({ dialogsRef, history, onCopy, onPaste });
 
   return (
     <EventEditorContainer>
@@ -61,25 +69,29 @@ const EventFlow = ({ event }: EventFlowProps) => {
         <ReactFlow
           ref={eventFlowRef}
           nodes={nodes}
-          edges={edges}
+          edges={selectedOnTop(edges)}
           nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
+          edgeTypes={GRAPH_EDGE_TYPES}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
-          onConnect={onConnect}
+          {...arrowDrag}
+          {...menuHandlers}
+          deleteKeyCode={DELETE_KEYS}
           onDelete={onDelete}
           onBeforeDelete={onBeforeDelete}
           onDrop={onDrop}
           onDragOver={onDragOver}
           onDragLeave={onDragLeave}
           isValidConnection={isValidConnection}
-          connectionLineStyle={CustomConnectionLineStyle}
+          connectionLineStyle={GRAPH_CONNECTION_LINE}
           fitView
           snapToGrid
           snapGrid={[EVENT_GRID_SIZE, EVENT_GRID_SIZE]}
           minZoom={0.1}
           maxZoom={1}
         >
+          <GraphToolbar {...history} />
+          {menu}
           <Controls position="bottom-right" />
           <Background gap={EVENT_GRID_SIZE} offset={EVENT_GRID_SIZE} color="#6c707b" />
         </ReactFlow>

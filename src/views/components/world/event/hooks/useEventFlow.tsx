@@ -17,10 +17,12 @@ import {
   reactFlowConnectionToStudioConnection,
   reactFlowEdgeToStudioConnection,
 } from '@utils/events/EventUtils';
+import { canDeleteInGraph, useGraphKeys } from '@components/graph/graphKeys';
+import { useArrowDrag } from '@components/graph/useArrowDrag';
+import { useGraphHistory } from '@hooks/useGraphHistory';
 import { findMultipleAvailablePriorityEvent, findMultipleAvailableTextIdsEvent } from '@utils/ModelUtils';
 import { useCopyProjectText, useSetProjectText } from '@utils/ReadingProjectText';
 import {
-  addEdge,
   applyNodeChanges,
   Connection,
   Edge,
@@ -31,7 +33,7 @@ import {
   useNodesState,
   useReactFlow,
 } from '@xyflow/react';
-import { DragEventHandler, RefObject, useCallback, useEffect, useRef } from 'react';
+import { DragEventHandler, RefObject, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CommandDialogsRef } from '../commands/editors/CommandEditorOverlay';
 import { useEventContext } from '../common/EventContext';
@@ -75,13 +77,17 @@ export const useEventFlow = (event: StudioEvent, eventFlowRef?: RefObject<HTMLDi
       const { source, sourceHandle, target, targetHandle } = connection;
       if (!sourceHandle || !targetHandle) return;
 
-      const connectionId = reactFlowConnectionToStudioConnection(connection);
-      setEdges((eds) => addEdge(connection, eds));
-
       const command = cloneEntity(event.commands[source as CommandId]);
       if (!command) return;
 
-      command.connections[connectionId] = { sourceHandle, target: target as CommandId, targetHandle };
+      // an output holds one arrow: a new one takes the place of the old one
+      const others = Object.entries(command.connections).filter(([, other]) => other && other.sourceHandle !== sourceHandle);
+      const added = { [reactFlowConnectionToStudioConnection(connection)]: { sourceHandle, target: target as CommandId, targetHandle } };
+      command.connections = { ...Object.fromEntries(others), ...added };
+      setEdges((eds) => [
+        ...eds.filter((edge) => edge.source !== source || edge.sourceHandle !== sourceHandle),
+        ...buildEdges(source as CommandId, added),
+      ]);
 
       updateEvent({
         commands: {
@@ -224,8 +230,8 @@ export const useEventFlow = (event: StudioEvent, eventFlowRef?: RefObject<HTMLDi
   };
 
   const onBeforeDelete = useCallback(async () => {
-    // prevent command deletion when the editor is opened
-    return !document.querySelector('#dialogs')?.textContent;
+    // prevent command deletion when the editor is opened or a side panel is being used
+    return canDeleteInGraph();
   }, []);
 
   const onDelete = useCallback(
@@ -270,7 +276,7 @@ export const useEventFlow = (event: StudioEvent, eventFlowRef?: RefObject<HTMLDi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event]);
 
-  const onPaste = useCallback(() => {
+  const onPaste = useCallback((at?: { x: number; y: number }) => {
     if (document.querySelector('#dialogs')?.textContent) return;
 
     const clipboard = getEventClipboard();
@@ -280,7 +286,7 @@ export const useEventFlow = (event: StudioEvent, eventFlowRef?: RefObject<HTMLDi
     const fallbackScreenPosition = containerRect
       ? { x: containerRect.left + containerRect.width / 2, y: containerRect.top + containerRect.height / 2 }
       : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-    const pastePosition = reactFlowInstance.screenToFlowPosition(lastCursorScreenPositionRef.current ?? fallbackScreenPosition);
+    const pastePosition = reactFlowInstance.screenToFlowPosition(at ?? lastCursorScreenPositionRef.current ?? fallbackScreenPosition);
 
     const minX = Math.min(...clipboard.entries.map(({ command }) => command.studioData.x));
     const minY = Math.min(...clipboard.entries.map(({ command }) => command.studioData.y));
@@ -405,6 +411,24 @@ export const useEventFlow = (event: StudioEvent, eventFlowRef?: RefObject<HTMLDi
     [reactFlowInstance.getNodes, reactFlowInstance.getEdges],
   );
 
+  const arrowDrag = useArrowDrag({ isValid: isValidConnection, onConnect, onMove: (_, connection) => onConnect(connection) });
+  const history = useGraphHistory({
+    collection: 'events',
+    entities: useMemo(() => ({ [event.dbSymbol]: event }), [event]),
+    scope: event.dbSymbol,
+    textFile: event.csvFileId,
+    onRestore: (events) => {
+      const restored = events[event.dbSymbol];
+      setNodes((nds) => {
+        const sizes = new Map(nds.map((node) => [node.id, node.measured])); // known sizes: no flicker
+        const shadow = nds.filter((node) => node.id === SHADOW_NODE_ID);
+        return [...shadow, ...initCommandNodes(restored, dialogsRef).map((node) => ({ ...node, measured: sizes.get(node.id) }))];
+      });
+      setEdges(initEdges(restored));
+    },
+  });
+  useGraphKeys(history);
+
   const updatePriorities = (currentNode: NodeEvent) => {
     const dataCommand = currentNode.data.command;
     if (dataCommand.type !== 'start') return;
@@ -523,7 +547,10 @@ export const useEventFlow = (event: StudioEvent, eventFlowRef?: RefObject<HTMLDi
     currentEditedNode,
     nodes,
     edges,
-    onConnect,
+    arrowDrag,
+    history,
+    onCopy,
+    onPaste,
     onDragOver,
     onDragLeave,
     onDrop,

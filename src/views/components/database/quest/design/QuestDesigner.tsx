@@ -64,7 +64,7 @@ export const QuestDesigner = ({ quest, problems, selected, onSelect, onEditGoal 
           <span className="muted">
             {isClassicQuest(quest)
               ? 'This quest has no stages yet: it plays as shown. Any change here gives it stages.'
-              : 'Click a box to edit it. Drag from its right side to another box to connect them.'}
+              : 'Click a box to edit it. Drag from its right side to another box to connect them. Drag the head of an arrow to move it, right-click for more.'}
           </span>
         </div>
         <div style={{ flex: 1, minHeight: 0 }}>

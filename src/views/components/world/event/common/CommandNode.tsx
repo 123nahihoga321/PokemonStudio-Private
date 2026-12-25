@@ -7,6 +7,7 @@ import { useEventActions } from '@components/world/event/common/EventContext';
 import { EventIcon, EventIconColor, IconsFromCommand } from '@components/world/event/common/EventIcon';
 import { useHandleConnectionState } from '@components/world/event/hooks/useHandleConnectionState';
 import type { StudioEventCommandType } from '@modelEntities/event/command';
+import { NodeRemoveButton } from '@components/graph/RemoveButton';
 import { Position } from '@xyflow/react';
 import React, { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -31,7 +32,7 @@ const CommandNodeContainer = styled.div<{ color: EventIconColor }>`
   color: #b4b7c1;
 
   &[data-selected='true'] {
-    outline: 1px solid ${({ theme, color }) => theme.colors[`${color}9`]};
+    outline: 3px solid ${({ theme, color }) => theme.colors[`${color}9`]};
   }
 
   .react-flow__node:focus-visible & {
@@ -251,6 +252,7 @@ export const CommandNode = ({
             multiHandle={false}
           />
         ))}
+      {selected && <NodeRemoveButton nodeId={nodeId} title="Delete this block (Del)" />}
       <CommandNodeContainer
         color={color}
         data-selected={selected}

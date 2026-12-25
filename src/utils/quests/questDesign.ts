@@ -218,7 +218,7 @@ export const moveObjective = (quest: StudioQuest, index: number, by: number) => 
 export type QuestGraphEdge = { id: string; from: string; to: string; kind: 'start' | 'rule' | 'fail'; stage?: string; rule?: number };
 export const START_NODE = 'start';
 export const FAIL_NODE = 'fail';
-const COLUMN = 260;
+const COLUMN = 330;
 const ROW = 125;
 
 export const questGraphEdges = (design: StudioQuestDesign): QuestGraphEdge[] => {
@@ -237,6 +237,39 @@ export const questGraphEdges = (design: StudioQuestDesign): QuestGraphEdge[] => 
     }
   });
   return edges;
+};
+
+/** Deletes what was picked in the graph: arrows (by edge id), stages and endings (by node id). The last stage and ending stay */
+export const removeFromGraph = (quest: DesignedQuest, nodes: string[], edges: string[]) => {
+  // arrows first: their ids hold the position of the rule, which moves once a stage is gone
+  const picked = questGraphEdges(quest.verdia).filter((edge) => edges.includes(edge.id));
+  quest.verdia.stages.forEach((stage) => {
+    const own = picked.filter((edge) => edge.stage === stage.key);
+    stage.next = stage.next.filter((_, i) => !own.some((edge) => edge.rule === i));
+    if (own.some((edge) => edge.kind === 'fail')) stage.failTo = null;
+  });
+  nodes.forEach((node) => {
+    const [kind, key] = node.split(':');
+    if (kind === 'stage') removeStage(quest, key);
+    else if (kind === 'ending') removeEnding(quest, key);
+  });
+};
+
+/** Points an arrow at another box. A rule keeps its condition; the start arrow makes that stage the first one */
+export const moveArrow = (quest: DesignedQuest, edgeId: string, node: string) => {
+  const design = quest.verdia;
+  const edge = questGraphEdges(design).find(({ id }) => id === edgeId);
+  if (!edge || edge.to === node) return;
+  const target = targetFromKey(node);
+  if (edge.kind === 'start') {
+    const at = design.stages.findIndex((stage) => stage.key === target.to);
+    if (at > 0) design.stages.unshift(...design.stages.splice(at, 1));
+    return;
+  }
+  const stage = design.stages.find(({ key }) => key === edge.stage);
+  if (!stage) return;
+  if (edge.kind === 'fail') stage.failTo = target.fail ? null : target;
+  else if (edge.rule !== undefined) stage.next[edge.rule] = { when: stage.next[edge.rule].when, ...target };
 };
 
 /** Left to right by distance from the start, endings and Fail on the right; a node the author dragged stays where it was put */

@@ -245,14 +245,15 @@ Each milestone is one coherent, tested commit set; later ones depend on earlier 
    debug trace; first real commands (message, choice, wait, conditions, state, move, teleport, sound, screen effects).
 3. **Characters and dialogue**: characters database, conversation editor, portraits, barks.
 4. **Quests 2.0**: stages, automatic objectives, branches, fail conditions, outcomes, two-way references.
-5. **Cutscenes**: timeline editor and runtime, actors, camera, skipping, pre-loading; a basic **map view inside Studio**
-   (click a tile to place events and characters, see what is where; cutscenes pick spots on it) — moved here from
-   Tooling by the owner, 2026-12-25.
-6. **Living world**: schedules, relationships, factions, memory.
-7. **Migration**: convert Story events data, retire the Story events page; complete every remaining command; templates library.
-   Then a **consolidation and polish milestone**: the owner playtests the whole story toolkit (events, quests, characters,
-   dialogue, cutscenes, living world) and sends all notes at once (including notes held back from M1-M3, e.g. on barks);
-   done before milestone 8.
-8. **Weave**: encounters, battle hooks, item effects, time and calendar, regions, codex, achievements.
-9. **Tooling**: problem checker, in-game debug console, cutscene preview.
+
+Milestones 1 to 4 are finished and playtested. **Habitat**, the living-world system, replaces everything that followed
+(agreed with the owner 2026-12-26; full plan in the Claude project: `claude/habitat-plan.md`):
+- **H0 Graph fixes**: one set of graph tools (delete, move arrows, right-click, undo) for the event and quest graphs.
+- **H1 Memory and lines**: the game records what happens; characters and background types have pools of reactive lines.
+- **H2 Map view**: Studio's home screen; place and edit characters, doors, items, spots and areas on the map.
+- **H3 Schedules and walking**: starts with a speed check on the target PC; then schedules, map network, crowds.
+- **H4 Consolidation** with the owner's notes: one dialogue editor, one event system, fewer pages; Story events converted.
+- **H5 Timeline cutscenes.** **H6 Live link, "Why?" in the game, writer's room, health checks.**
+- **H7 Storylets, factions, Pokémon reactivity**, then the remaining event commands and templates.
+Old events keep working throughout: nothing is removed before its replacement and a conversion work.
 Then: UI editor, trainer and NPC AI.

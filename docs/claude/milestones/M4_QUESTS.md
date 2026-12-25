@@ -1,6 +1,6 @@
 # Milestone 4 — Quests 2.0
 
-Status: implemented 2026-12-25, waiting for the owner's playtest. Section 12 (answers) and section 13 (what was built and what
+Status: done, playtested OK 2026-12-26. Section 12 (answers) and section 13 (what was built and what
 differs) override the earlier sections.
 Implements ARCHITECTURE.md section 4 (quests and how they relate to events) on top of milestones 1 (world state,
 conditions, effects, signals), 2 (events in the game) and 3 (characters and dialogue).

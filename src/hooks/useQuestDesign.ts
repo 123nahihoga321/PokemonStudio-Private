@@ -52,6 +52,8 @@ export const useQuestDesign = (quest: StudioQuest) => {
   return {
     /** the quest with its design (made up for an older quest, saved at the first change) */
     quest: design,
+    /** the quest as the project has it */
+    source: quest,
     change,
     text: (id: number | null | undefined) => (id === null || id === undefined ? '' : text(design.verdia.textFile, id)),
     /** changes a text, or creates it when the field has none yet */

@@ -69,6 +69,8 @@ export const buildEdges = (commandId: CommandId, connections: Partial<Record<Con
         ...connection,
         source: commandId,
         selected: false,
+        reconnectable: 'target',
+        data: { single: true }, // one arrow per output
       },
     ];
   }, []);
