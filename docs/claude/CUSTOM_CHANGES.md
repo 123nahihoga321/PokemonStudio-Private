@@ -5,8 +5,10 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 ## Base
 - Upstream: PokemonWorkshop/PokemonStudio at `a3fcbc55` (PSDK submodule 26.62), plus one commit
   `0d24f256 Import Claude's existing Studio customizations`.
-- The PSDK Ruby source used for audits so far is the `scripts` folder the owner uploaded; its version has not yet been
-  confirmed against submodule 26.62 (the submodule URL is on GitLab, which Claude cannot reach).
+- Submodule `psdk-binaries/pokemonsdk` points at commit `2cd50c6d` (GitLab, which Claude cannot reach).
+- PSDK Ruby source used for audits: the owner's `scripts.rar` (140 files, re-uploaded 2026-12-25). `custom/tests/runtime/run.sh`
+  passes against it. Its version is still unconfirmed: `version.txt` sits one folder above `scripts`, and PSDK prints
+  `PSDK Version : X` in red as the first console line when the game starts. Owner to report that line.
 
 ## A. Story events and quest graph (new Studio pages + a PSDK script)
 | File | Purpose |
