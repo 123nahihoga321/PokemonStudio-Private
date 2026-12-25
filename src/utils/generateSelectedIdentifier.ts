@@ -103,5 +103,6 @@ export const generateSelectedIdentifier = (preState: PreGlobalState): SelectedDa
     map: getSelectedIdentifier(preState, selectedFromStorage, 'map', 'maps') || firstById(projectData.maps),
     nature: getSelectedIdentifier(preState, selectedFromStorage, 'nature', 'natures') || firstByName(projectData.natures, preState),
     event: getSelectedIdentifier(preState, selectedFromStorage, 'event', 'events') || firstById(projectData.events),
+    worldState: getSelectedIdentifier(preState, selectedFromStorage, 'worldState', 'worldStates') || firstById(projectData.worldStates),
   };
 };

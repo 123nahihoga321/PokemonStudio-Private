@@ -21,8 +21,12 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - Ecosystem: no RPG Maker XP for events. PSDK source: the owner's fork `DoranVale/pokemonsdk-verdia` (`origin`), official PSDK as
   `upstream`; see "PSDK fork" in `CUSTOM_CHANGES.md`. Engine changes may be as large as the design needs; log every core change there.
 - Branches: work on `claude/development` and feature branches; never commit to `main`; never push upstream.
-- Delivery: Claude cannot push. Each milestone is one commit, delivered as a `git format-patch` file applied with `git am`.
+- Delivery: each milestone is one commit per repo, delivered as a `git format-patch` file applied with `git am --keep-cr`
+  (`--keep-cr` is needed: PSDK's `script_index.txt` uses CRLF line endings).
   Claude can clone the repository (public) to read it at the start of a chat.
+- World system (milestone 1, done 2026-12-25, playtest pending): fork `scripts/4_Systems_805_World.rb`, Studio Database › World state.
+  New code uses world state by uid, conditions/effects JSON (`worldLogic.ts`) and signals; never raw switch numbers.
+  Fork Ruby must stay Ruby 3.0-compatible (PSDK ships Ruby 3.0.1).
 - Story events: editor `src/views/pages/database/StoryEvents.page.tsx`; runtime `custom/psdk-scripts/00200_story_events.rb`.
   After editing the Ruby file run `node scripts/syncStoryScript.cjs` (Studio bundles it and installs it into
   `<game>/scripts/` when the Story events page opens). PSDK only loads project scripts named `NNNNN_name.rb`.
@@ -34,3 +38,4 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - `npx eslint src/views/pages/database/StoryEvents.page.tsx` (0 errors)
 - `npm i --no-save esbuild jsdom && sh custom/tests/render/run.sh` (every line PASS, no THROWN)
 - `sh custom/tests/runtime/run.sh <PSDK scripts folder>` (runs the runtime against PSDK's real quest code; needs Ruby 3.x)
+- `sh custom/tests/world/run.sh <PSDK fork scripts folder>` (world system tests + 10,000-entry benchmarks; every line PASS)

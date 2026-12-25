@@ -18,6 +18,7 @@ export type PreGlobalState = Omit<
   | 'savingTextInfos'
   | 'savingMapInfo'
   | 'savingEventTree'
+  | 'savingWorldStateIds'
   | 'mapsModified'
 > & { projectPath: string };
 export type ProjectLoadFailureCallback = (error: { errorMessage: string }) => void;

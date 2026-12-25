@@ -32,6 +32,7 @@ import type { StudioTrainer } from '@modelEntities/trainer';
 import type { StudioTrainerClass } from '@modelEntities/trainerClass';
 import type { StudioType } from '@modelEntities/type';
 import type { StudioZone } from '@modelEntities/zone';
+import type { StudioStateGroup, StudioWorldStateIds } from '@modelEntities/worldState';
 import type { PSDKVersion } from '@services/getPSDKVersion';
 import { SavingConfigMap, SavingMap, SavingTextMap } from '@utils/SavingUtils';
 import { useState } from 'react';
@@ -82,6 +83,9 @@ export interface ProjectData {
   };
   events: {
     [event: string]: StudioEvent;
+  };
+  worldStates: {
+    [group: string]: StudioStateGroup;
   };
 }
 
@@ -139,6 +143,7 @@ export type SelectedDataIdentifier = {
   textInfo: number;
   nature: string;
   event: string;
+  worldState: string;
 };
 
 export interface State {
@@ -158,6 +163,8 @@ export interface State {
   textVersion: number;
   mapInfo: StudioMapInfo;
   eventTree: StudioEventTree;
+  worldStateIds: StudioWorldStateIds;
+  savingWorldStateIds: boolean;
   savingLanguage: string[];
   savingTextInfos: boolean;
   savingMapInfo: boolean;
@@ -186,6 +193,7 @@ const initialState = {
     textInfo: 0,
     nature: 'adamant',
     event: 'event_0',
+    worldState: '__undef__',
   },
   savingData: new SavingMap(),
   savingConfig: new SavingConfigMap(),
@@ -193,6 +201,8 @@ const initialState = {
   textInfos: [] as StudioTextInfo[],
   mapInfo: {} as StudioMapInfo,
   eventTree: DEFAULT_EVENT_TREE,
+  worldStateIds: { nextUid: 1, nextSwitch: 201, nextVariable: 101 },
+  savingWorldStateIds: false,
   savingProjectStudio: false,
   savingLanguage: [] as string[],
   savingTextInfos: false,

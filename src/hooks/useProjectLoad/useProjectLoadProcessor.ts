@@ -176,7 +176,7 @@ export const useProjectLoadProcessor = () => {
         return toAsyncProcess(() => {
           try {
             loaderRef.current.setProgress(11, STEPS_TOTAL, t('loading_project_data_deserialization'));
-            const { integrityFailureCount, projectText, projectData } = deserializeProjectData(state);
+            const { integrityFailureCount, projectText, projectData, worldStateIds } = deserializeProjectData(state);
 
             if (integrityFailureCount > 0) {
               binding.current.onIntegrityFailure(integrityFailureCount);
@@ -195,6 +195,7 @@ export const useProjectLoadProcessor = () => {
                   textVersion: 0,
                   mapInfo: state.projectData.mapInfo,
                   eventTree: state.projectData.eventTree,
+                  worldStateIds,
                 },
               });
             }
@@ -265,6 +266,7 @@ export const useProjectLoadProcessor = () => {
             savingTextInfos: false,
             savingMapInfo: false,
             savingEventTree: false,
+            savingWorldStateIds: false,
             mapsModified: state.mapsModified,
           };
           setGlobalState(globalState);

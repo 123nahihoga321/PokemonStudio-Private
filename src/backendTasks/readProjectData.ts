@@ -28,6 +28,7 @@ const projectDataKeys = [
   'maps',
   'natures',
   'events',
+  'worldStates',
 ] as const;
 type ProjectDataFromBackEndKey = (typeof projectDataKeys)[number];
 export type FilenameWithData = { filename: string; data: string };
@@ -35,6 +36,8 @@ export type ProjectDataFromBackEnd = Record<ProjectDataFromBackEndKey, FilenameW
   textInfos: StudioTextInfo[];
   mapInfo: StudioMapInfo;
   eventTree: StudioEventTree;
+  /** Data/Studio/worldStateIds.json, undefined when the project has none yet */
+  worldStateIds?: unknown;
 };
 
 export const readProjectFolder = async (projectPath: string, key: ProjectDataFromBackEndKey): Promise<FilenameWithData[]> => {
@@ -45,7 +48,7 @@ export const readProjectFolder = async (projectPath: string, key: ProjectDataFro
   const entries = fs.readdirSync(folderName).filter((f) => {
     return f.endsWith('.json');
   });
-  if (entries.length === 0 && key !== 'maps' && key !== 'events') {
+  if (entries.length === 0 && key !== 'maps' && key !== 'events' && key !== 'worldStates') {
     throw new Error(`Missing data in ${key}`);
   }
 
@@ -81,6 +84,10 @@ const readProjectData = async (payload: ReadProjectDataInput, event: IpcMainEven
   const mapInfo: StudioMapInfo = parseJSON(mapInfoJson, 'map_info.json');
   const eventTreeJson = await fsPromises.readFile(path.join(payload.path, 'Data/Studio', 'event_tree.json'), { encoding: 'utf-8' });
   const eventTree: StudioEventTree = parseJSON(eventTreeJson, 'event_tree.json');
+  const worldStateIdsPath = path.join(payload.path, 'Data/Studio', 'worldStateIds.json');
+  const worldStateIds: unknown = fs.existsSync(worldStateIdsPath)
+    ? parseJSON(await fsPromises.readFile(worldStateIdsPath, { encoding: 'utf-8' }), 'worldStateIds.json')
+    : undefined;
 
   const projectData = await projectDataKeys.reduce(
     async (prev, curr, index) => {
@@ -90,7 +97,7 @@ const readProjectData = async (payload: ReadProjectDataInput, event: IpcMainEven
       const filenameData = await readProjectFolder(payload.path, curr);
       return { ...prevData, [curr]: filenameData };
     },
-    Promise.resolve({ textInfos, mapInfo, eventTree } as ProjectDataFromBackEnd),
+    Promise.resolve({ textInfos, mapInfo, eventTree, worldStateIds } as ProjectDataFromBackEnd),
   );
 
   log.info('read-project-data/success');

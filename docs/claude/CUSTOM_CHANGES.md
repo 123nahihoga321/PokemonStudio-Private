@@ -12,7 +12,8 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 ## PSDK fork (decided 2026-12-25)
 - The owner's public PSDK fork: https://gitlab.com/DoranVale/pokemonsdk-verdia (`origin`). The official PSDK is `upstream`.
 - Intent: develop PSDK independently when necessary and take upstream improvements selectively, only when the owner likes them.
-- The Studio submodule `psdk-binaries/pokemonsdk` already points at the fork (`.gitmodules`: branch `verdia/integration`, commit 9a658556).
+- The Studio submodule `psdk-binaries/pokemonsdk` points at the fork (`.gitmodules`: branch `verdia/integration`; recorded commit 40ce9b1 before milestone 1).
+  After applying a fork patch inside that folder, commit the new submodule pointer in Studio.
 - Claude can clone the fork from GitLab (allowed 2026-12-25); audits use the fork directly. It reports PSDK 26.63 (version.txt 6719).
 - Engine-level changes are as large as the design needs (owner, 2026-12-25). Official updates are optional and not relied on.
   Reuse PSDK systems by extending them rather than duplicating them. List every core change below. Never merge upstream
@@ -21,7 +22,11 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
   retired. See `ARCHITECTURE.md`. Native events have no runtime in PSDK yet (`Studio2PSDK` skips `events`).
 
 ### PSDK core changes (fork only)
-None yet.
+| File | Change (milestone 1, 2026-12-25) |
+|---|---|
+| `scripts/4_Systems_805_World.rb` (new) | `Studio::StateGroup` + `::Entry`, `data_state_group`; `World::Registry`, `State`, `Conditions`, `Effects`, `Signals`, `Context`; `PFM::World` saved as `$world` (`on_player_initialize` / `on_expand_global_variables`); `PFM::Quests#verdia_state?`, `verdia_unlocked?`, `objective_done?`, `verdia_complete_objective`, `verdia_apply`; signals by `prepend` on `PFM::Quests#check_up_signal` (quest.started/finished/failed), `PFM::Bag#add_item` (item.obtained), `Game_Map#setup` (map.entered), `Game_Switches#[]=` / `Game_Variables#[]=` (state.changed, watched ids only); helpers `state`, `set_state`, `condition?`, `emit_signal` (global and `Interpreter`, which also has `run_effects`, `world_context`) |
+| `scripts/script_index.txt` | loads `4_Systems_805_World.rb` after `4_Systems_800_Quest.rb` (file keeps CRLF) |
+| `scripts/tools/Studio2PSDK.rb` | folder `worldStates` -> `:world_states`; empty folder allowed (undef group); `Studio::StateGroup::Entry.try_create` first in `psdk_studio_object_from_hash` (keeps strings) |
 
 ## A. Story events and quest graph (new Studio pages + a PSDK script)
 | File | Purpose |
@@ -52,9 +57,37 @@ Still to confirm in the game: Show screen animation (flash and shake) running in
 - Removed stray `src/main/index.ts.before-window-test.bak`.
 - Type check (`npx tsc --noEmit`): only the upstream `@electron-forge/plugin-vite` error remains.
 
+## H. Milestone 1: world state, conditions, effects, signals, saves (2026-12-25)
+Spec: `docs/claude/milestones/M1_FOUNDATIONS.md`. Runtime: fork file above.
+| File | Purpose |
+|---|---|
+| `src/models/entities/worldState.ts` | Group/entry/counters zod validators, entry rules, full names, key cleaning, `computeWorldStateIds` |
+| `src/models/entities/worldLogic.ts` | Shared condition (`all/any/not` + 12 leaf kinds) and effect (11 kinds) validators and defaults |
+| `src/utils/worldState/worldStateUtils.ts` | Rows + search, id allocator (never reuses, skips reserved ids), type/scope changes, problems |
+| `src/utils/worldState/importWorldStates.ts` | Pure, idempotent import of `System.rxdata` names and Story events values (same ids) |
+| `src/backendTasks/worldStateImportSources.ts`, `saveWorldStateIds.ts` | Read import sources (ts-marshal); write `Data/Studio/worldStateIds.json` |
+| `src/hooks/useWorldStates.ts` | Multi-group updates with saving flags and counters |
+| `src/views/pages/database/WorldState.page.tsx` | Database › World state: virtualised folder/group list, search over all entries, group editor, import, Condition builder tab |
+| `src/views/components/worldLogic/*` | `WorldShell`, `VirtualList`, `CommitInput`, `StatePicker`, `ConditionEditor`, `EffectEditor`, field inputs, `worldLogicData` |
+| Wiring | `GlobalStateProvider.tsx` (`worldStates`, `worldStateIds`, `savingWorldStateIds`, `selectedDataIdentifier.worldState`), `readProjectData.ts` (key, empty folder, counters file), `deserializeProjectData.ts`, `useProjectLoadProcessor.ts`, `useProjectLoad/types.ts`, `useProjectSave/*` (step `saveWorldStateIds`), `useProjectData.ts` (`useProjectWorldStates`), `generateSelectedIdentifier.ts`, `preload.ts`, `main/index.ts`, `Database.page.tsx`, `NavigationDatabase.tsx` |
+| `src/views/pages/database/StoryEvents.page.tsx` | Save now gives new values a number above every number it used before and skips ids owned by World state (it used `901 + count`, which could repeat a deleted value's number) |
+| `custom/tests/world/*` | Ruby tests (97) and 10,000-entry benchmarks against the fork's real files |
+| `custom/tests/render/world_entry.tsx`, `world_stub.tsx`, `run.sh` | World state page render test with 10,000 entries |
+
+Decisions taken while implementing (spec deviations): psdk.dat key is `:world_states` (Ruby naming, like `:trainer_classes`);
+`state.changed` is not recorded in `happened` (the state itself is the record; keeps saves small); `weekday` days are 0 = Sunday,
+PSDK's virtual day 7 counts as Sunday; condition values of a choice are stored as the option name; defaults of global
+entries are applied on a new game and, on load, only to entries newer than the save (`PFM::World#default_mark`); changing a
+World switch/variable sets `$game_map.need_refresh` so RPG Maker event pages react as after "Control Switches".
+Benchmarks on the build machine: registry 8 ms, condition 0.7 µs, emit 0.4-0.7 µs, 10,000 flags +1.25 KB of save.
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
+- Milestone 1 runtime is untested inside the game until the owner's playtest; benchmarks ran on a faster CPU than the target.
+- Story events renames are not mirrored into World state entries it imported (re-run Import for new values; renamed ones stay
+  under their old name until Story events is migrated in milestone 7).
+- Signal listeners are not cleared between games yet (no in-game subscribers exist before milestone 2).
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next

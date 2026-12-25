@@ -110,7 +110,7 @@ export const useProjectData = <Key extends keyof ProjectData, SelectedIdentifier
           savingData: new SavingMap(currentState.savingData.set({ key, id }, 'UPDATE')),
           savingText: new SavingTextMap(currentState.savingText.setMultiple(fileIdUpdatedTexts, 'UPDATE')),
         };
-        if (key === 'mapLinks' || key === 'natures') return newState;
+        if (key === 'mapLinks' || key === 'natures' || key === 'worldStates') return newState;
 
         // Add the new text
         if (key === 'dex') {
@@ -145,7 +145,7 @@ export const useProjectData = <Key extends keyof ProjectData, SelectedIdentifier
         savingData: new SavingMap(currentState.savingData.set({ key, id: String(identifier) }, 'DELETE')),
       };
       // Remove the text
-      if (key !== 'mapLinks' && key !== 'natures') removeSelectOption(key === 'pokemon' ? 'creatures' : key, String(identifier), newState);
+      if (key !== 'mapLinks' && key !== 'natures' && key !== 'worldStates') removeSelectOption(key === 'pokemon' ? 'creatures' : key, String(identifier), newState);
       return newState;
     });
   };
@@ -243,3 +243,5 @@ export const useProjectNatures = () => useProjectData('natures', 'nature');
 export type UseProjectNaturesReturnType = ReturnType<typeof useProjectNatures>;
 export const useProjectEvents = () => useProjectData('events', 'event');
 export type UseProjectEventReturnType = ReturnType<typeof useProjectEvents>;
+export const useProjectWorldStates = () => useProjectData('worldStates', 'worldState');
+export type UseProjectWorldStatesReturnType = ReturnType<typeof useProjectWorldStates>;

@@ -36,6 +36,8 @@ import type { ReadRMXPMapInfoInput, ReadRMXPMapInfoOutput } from './backendTasks
 import type { RequestJsonInput, RequestJsonOutput } from './backendTasks/requestJson';
 import type { SaveCompilationLogsInput } from './backendTasks/saveCompilationLogs';
 import type { SaveEventTreeInput } from './backendTasks/saveEventTree';
+import type { SaveWorldStateIdsInput } from './backendTasks/saveWorldStateIds';
+import type { WorldStateImportSourcesInput, WorldStateImportSourcesOutput } from './backendTasks/worldStateImportSources';
 import type { SaveMapInfoInput } from './backendTasks/saveMapInfo';
 import type { SaveProjectConfigInput } from './backendTasks/saveProjectConfigs';
 import type { SaveProjectTextsInput } from './backendTasks/saveProjectTexts';
@@ -145,6 +147,8 @@ contextBridge.exposeInMainWorld('api', {
   convertTiledMapToTileMetadata: defineBackendTask(ipcRenderer, 'convertTiledMapToTileMetadata'),
   saveMapInfo: defineBackendTask(ipcRenderer, 'save-map-info'),
   saveEventTree: defineBackendTask(ipcRenderer, 'save-event-tree'),
+  saveWorldStateIds: defineBackendTask(ipcRenderer, 'save-world-state-ids'),
+  worldStateImportSources: defineBackendTask(ipcRenderer, 'world-state-import-sources'),
   startupStudioFile: defineBackendTask(ipcRenderer, 'startup-studio-file'),
   getFilePathsFromFolder: defineBackendTask(ipcRenderer, 'get-file-paths-from-folder'),
   copyTiledFiles: defineBackendTask(ipcRenderer, 'copy-tiled-files'),
@@ -242,6 +246,8 @@ declare global {
       convertTiledMapToTileMetadata: BackendTaskWithGenericErrorAndNoProgress<ConvertTMXInput, ConvertTMXOutput>;
       saveMapInfo: BackendTaskWithGenericErrorAndNoProgress<SaveMapInfoInput, AnyObj>;
       saveEventTree: BackendTaskWithGenericErrorAndNoProgress<SaveEventTreeInput, AnyObj>;
+      saveWorldStateIds: BackendTaskWithGenericErrorAndNoProgress<SaveWorldStateIdsInput, AnyObj>;
+      worldStateImportSources: BackendTaskWithGenericErrorAndNoProgress<WorldStateImportSourcesInput, WorldStateImportSourcesOutput>;
       startupStudioFile: BackendTaskWithGenericErrorAndNoProgress<AnyObj, StartupStudioFileOutput>;
       getFilePathsFromFolder: BackendTaskWithGenericErrorAndNoProgress<GetFilePathsFromFolderInput, GetFilePathsFromFolderOutput>;
       copyTiledFiles: BackendTaskWithGenericErrorAndNoProgress<CopyTiledFilesInput, CopyTiledFilesOutput>;

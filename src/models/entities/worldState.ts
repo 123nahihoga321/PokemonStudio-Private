@@ -1,0 +1,136 @@
+import { z } from 'zod';
+import { POSITIVE_OR_ZERO_INT } from './common';
+import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
+
+// World state database (milestone 1). One file per group in Data/Studio/worldStates/<dbSymbol>.json.
+// Runtime: PSDK fork, scripts/4_Systems_805_World.rb (Studio::StateGroup, World::State).
+
+export const WORLD_STATE_TYPES = ['flag', 'number', 'choice', 'reference', 'text'] as const;
+export type StudioWorldStateType = (typeof WORLD_STATE_TYPES)[number];
+export const WORLD_STATE_SCOPES = ['global', 'event', 'character', 'map', 'quest'] as const;
+export type StudioWorldStateScope = (typeof WORLD_STATE_SCOPES)[number];
+export const WORLD_STATE_REF_KINDS = ['character', 'map', 'item', 'creature', 'quest', 'trainer'] as const;
+export type StudioWorldStateRefKind = (typeof WORLD_STATE_REF_KINDS)[number];
+export const WORLD_STATE_OWNER_KINDS = ['quest', 'character', 'event', 'map'] as const;
+
+/** Lowest switch / variable handed out: PSDK reserves switches 1-100 (Yuki::Sw) and variables 1-56 (Yuki::Var). */
+export const FIRST_FREE_SWITCH = 201;
+export const FIRST_FREE_VARIABLE = 101;
+/** Highest id the runtime accepts (keeps Game_Switches / Game_Variables arrays reasonable). */
+export const MAX_STORAGE_ID = 99_999;
+
+export const WORLD_STATE_KEY_VALIDATOR = z.string().regex(/^[a-z_][a-z0-9_]*$/, 'Use lowercase letters, digits and _');
+export const WORLD_STATE_PATH_VALIDATOR = z.string().regex(/^([a-z_][a-z0-9_]*(\/[a-z_][a-z0-9_]*)*)?$/, 'Use folder/sub_folder with lowercase letters');
+
+export const WORLD_STATE_ENTRY_VALIDATOR = z
+  .object({
+    uid: z.number().int().positive(),
+    key: WORLD_STATE_KEY_VALIDATOR,
+    type: z.enum(WORLD_STATE_TYPES),
+    scope: z.enum(WORLD_STATE_SCOPES),
+    switchId: z.number().int().positive().max(MAX_STORAGE_ID).optional(),
+    variableId: z.number().int().positive().max(MAX_STORAGE_ID).optional(),
+    default: z.union([z.boolean(), z.number().int(), z.string()]),
+    min: z.number().int().optional(),
+    max: z.number().int().optional(),
+    choices: z.array(z.string()).optional(),
+    refKind: z.enum(WORLD_STATE_REF_KINDS).optional(),
+    description: z.string().default(''),
+    tags: z.array(z.string()).default([]),
+    owner: z.object({ kind: z.enum(WORLD_STATE_OWNER_KINDS), dbSymbol: z.string() }).optional(),
+  })
+  .superRefine((entry, ctx) => {
+    const problem = worldStateEntryProblem(entry as StudioWorldStateEntry);
+    if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+  });
+export type StudioWorldStateEntry = z.infer<typeof WORLD_STATE_ENTRY_VALIDATOR>;
+
+export const STATE_GROUP_VALIDATOR = z.object({
+  klass: z.literal('StateGroup'),
+  id: POSITIVE_OR_ZERO_INT,
+  dbSymbol: DB_SYMBOL_VALIDATOR,
+  path: WORLD_STATE_PATH_VALIDATOR,
+  description: z.string(),
+  entries: z.array(WORLD_STATE_ENTRY_VALIDATOR),
+});
+export type StudioStateGroup = z.infer<typeof STATE_GROUP_VALIDATOR>;
+
+/** Data/Studio/worldStateIds.json: ids are never reused, even after deletion. */
+export const WORLD_STATE_IDS_VALIDATOR = z.object({
+  nextUid: z.number().int().positive(),
+  nextSwitch: z.number().int().positive(),
+  nextVariable: z.number().int().positive(),
+});
+export type StudioWorldStateIds = z.infer<typeof WORLD_STATE_IDS_VALIDATOR>;
+
+/** Does this entry own a switch? (global flags) */
+export const ownsSwitch = (entry: Pick<StudioWorldStateEntry, 'type' | 'scope'>) => entry.scope === 'global' && entry.type === 'flag';
+/** Does this entry own a variable? (global number, choice, reference) */
+export const ownsVariable = (entry: Pick<StudioWorldStateEntry, 'type' | 'scope'>) =>
+  entry.scope === 'global' && (entry.type === 'number' || entry.type === 'choice' || entry.type === 'reference');
+
+/** First problem of an entry, or undefined */
+export const worldStateEntryProblem = (entry: StudioWorldStateEntry): string | undefined => {
+  if (ownsSwitch(entry) && entry.switchId === undefined) return `${entry.key}: a global flag needs a switch id`;
+  if (ownsVariable(entry) && entry.variableId === undefined) return `${entry.key}: a global ${entry.type} needs a variable id`;
+  if (!ownsSwitch(entry) && entry.switchId !== undefined) return `${entry.key}: only global flags own a switch`;
+  if (!ownsVariable(entry) && entry.variableId !== undefined) return `${entry.key}: only global numbers, choices and references own a variable`;
+  switch (entry.type) {
+    case 'flag':
+      if (typeof entry.default !== 'boolean') return `${entry.key}: a flag's default is on or off`;
+      break;
+    case 'text':
+      if (typeof entry.default !== 'string') return `${entry.key}: a text's default is text`;
+      break;
+    case 'choice':
+      if (!entry.choices?.length) return `${entry.key}: a choice needs at least one option`;
+      if (typeof entry.default !== 'number' || entry.default < 0 || entry.default >= entry.choices.length) return `${entry.key}: default is not one of the options`;
+      break;
+    case 'reference':
+      if (!entry.refKind) return `${entry.key}: say what the reference points to`;
+      if (typeof entry.default !== 'number') return `${entry.key}: a reference's default is an id`;
+      break;
+    case 'number':
+      if (typeof entry.default !== 'number') return `${entry.key}: a number's default is a number`;
+      if (entry.min !== undefined && entry.max !== undefined && entry.min > entry.max) return `${entry.key}: min is above max`;
+      if (entry.min !== undefined && entry.default < entry.min) return `${entry.key}: default is below min`;
+      if (entry.max !== undefined && entry.default > entry.max) return `${entry.key}: default is above max`;
+      break;
+  }
+  return undefined;
+};
+
+/** Namespace authors see: the path with dots, or the dbSymbol when the path is empty (same rule as the runtime). */
+export const stateGroupNamespace = (group: Pick<StudioStateGroup, 'path' | 'dbSymbol'>) => (group.path.trim() ? group.path.replaceAll('/', '.') : group.dbSymbol);
+/** Full name, e.g. verdale.bridge.repaired */
+export const worldStateFullName = (group: Pick<StudioStateGroup, 'path' | 'dbSymbol'>, entry: Pick<StudioWorldStateEntry, 'key'>) =>
+  `${stateGroupNamespace(group)}.${entry.key}`;
+
+/** Turns any text (an RMXP switch name, a story value) into a valid key */
+export const toWorldStateKey = (text: string) => {
+  const key = text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .replace(/_+/g, '_');
+  if (!key) return 'unnamed';
+  return /^[a-z_]/.test(key) ? key : `n_${key}`;
+};
+
+/** Default value for a type */
+export const defaultForType = (type: StudioWorldStateType): boolean | number | string => (type === 'flag' ? false : type === 'text' ? '' : 0);
+
+/** Counters computed from the data (used when worldStateIds.json is missing or behind the data) */
+export const computeWorldStateIds = (groups: StudioStateGroup[], known?: StudioWorldStateIds): StudioWorldStateIds => {
+  const ids = { nextUid: 1, nextSwitch: FIRST_FREE_SWITCH, nextVariable: FIRST_FREE_VARIABLE, ...known };
+  groups.forEach((group) =>
+    group.entries.forEach((entry) => {
+      ids.nextUid = Math.max(ids.nextUid, entry.uid + 1);
+      if (entry.switchId !== undefined) ids.nextSwitch = Math.max(ids.nextSwitch, entry.switchId + 1);
+      if (entry.variableId !== undefined) ids.nextVariable = Math.max(ids.nextVariable, entry.variableId + 1);
+    }),
+  );
+  return ids;
+};

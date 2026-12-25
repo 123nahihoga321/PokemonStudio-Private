@@ -1,0 +1,163 @@
+import React, { useId } from 'react';
+import type { z } from 'zod';
+import type { StudioWorldStateEntry, StudioWorldStateScope } from '@modelEntities/worldState';
+
+type StateValue = boolean | number | string | (boolean | number | string)[];
+
+/** Value of a world state entry, shaped by its type (on/off, number, one of the choices, text) */
+export const StateValueInput = ({
+  entry,
+  value,
+  onChange,
+  multiple,
+}: {
+  entry: StudioWorldStateEntry;
+  value: StateValue;
+  onChange: (value: StateValue) => void;
+  multiple?: boolean;
+}) => {
+  if (entry.type === 'flag') {
+    return (
+      <select aria-label="Value" value={value === true ? 'on' : 'off'} onChange={(e) => onChange(e.target.value === 'on')}>
+        <option value="on">on</option>
+        <option value="off">off</option>
+      </select>
+    );
+  }
+  if (entry.type === 'choice') {
+    const choices = entry.choices ?? [];
+    if (multiple) {
+      const picked = Array.isArray(value) ? value.map(String) : [];
+      return (
+        <>
+          {choices.map((choice) => (
+            <label key={choice}>
+              <input
+                type="checkbox"
+                checked={picked.includes(choice)}
+                onChange={(e) => onChange(e.target.checked ? [...picked, choice] : picked.filter((c) => c !== choice))}
+              />
+              {choice}
+            </label>
+          ))}
+        </>
+      );
+    }
+    const name = typeof value === 'number' ? choices[value] : String(value);
+    return (
+      <select aria-label="Value" value={name} onChange={(e) => onChange(e.target.value)}>
+        {choices.map((choice) => (
+          <option key={choice} value={choice}>
+            {choice}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  if (entry.type === 'text') return <input aria-label="Value" value={String(value)} onChange={(e) => onChange(e.target.value)} />;
+  return (
+    <NumberField
+      label={entry.type === 'reference' ? `${entry.refKind} id` : 'Value'}
+      value={typeof value === 'number' ? value : 0}
+      min={entry.min}
+      max={entry.max}
+      onChange={(n) => onChange(n ?? 0)}
+    />
+  );
+};
+
+const OWNER_HINT: Record<StudioWorldStateScope, string> = {
+  global: '',
+  event: 'this event, or map_id,event_id',
+  character: 'this character, or a character db_symbol',
+  map: 'this map, or a map id',
+  quest: 'this quest, or a quest db_symbol',
+};
+
+/** Whose value a scoped entry reads or writes: "this" (the running event / map / character / quest) or a named owner */
+export const OwnerInput = ({
+  scope,
+  value,
+  onChange,
+}: {
+  scope: StudioWorldStateScope;
+  value: string | number | number[] | undefined;
+  onChange: (owner: string | number | number[] | undefined) => void;
+}) => {
+  const text = value === undefined ? 'this' : Array.isArray(value) ? value.join(',') : String(value);
+  const parse = (raw: string) => {
+    const t = raw.trim();
+    if (!t || t === 'this') return undefined;
+    if (scope === 'event' && /^\d+\s*,\s*\d+$/.test(t)) return t.split(',').map((n) => Number(n));
+    if (scope === 'map' && /^\d+$/.test(t)) return Number(t);
+    return t;
+  };
+  return (
+    <label className="muted" title={OWNER_HINT[scope]}>
+      of <input aria-label="Owner" style={{ width: 120 }} placeholder={OWNER_HINT[scope]} defaultValue={text} key={text} onBlur={(e) => onChange(parse(e.target.value))} />
+    </label>
+  );
+};
+
+/** Text field with suggestions (quests, items, Pokémon); `free` allows names outside the list */
+export const SymbolInput = ({ label, list, value, onChange, free }: { label: string; list: string[]; value: string; onChange: (v: string) => void; free?: boolean }) => {
+  const id = useId();
+  const unknown = !free && value !== '' && !list.includes(value);
+  return (
+    <>
+      <input
+        aria-label={label}
+        placeholder={label}
+        list={id}
+        value={value}
+        title={unknown ? `${value} is not in the project` : label}
+        style={{ width: 150, borderColor: unknown || value === '' ? 'var(--warning)' : undefined }}
+        onChange={(e) => onChange(e.target.value.trim())}
+      />
+      <datalist id={id}>
+        {list.slice(0, 2000).map((symbol) => (
+          <option key={symbol} value={symbol} />
+        ))}
+      </datalist>
+    </>
+  );
+};
+
+/** Whole-number field; `optional` lets it be empty (undefined) */
+export const NumberField = ({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  optional,
+}: {
+  label: string;
+  value: number | undefined;
+  onChange: (value: number | undefined) => void;
+  min?: number;
+  max?: number;
+  optional?: boolean;
+}) => (
+  <input
+    type="number"
+    aria-label={label}
+    title={label}
+    style={{ width: 80 }}
+    value={value ?? ''}
+    min={min}
+    max={max}
+    onChange={(e) => {
+      if (e.target.value === '') return onChange(optional ? undefined : 0);
+      let n = Math.round(Number(e.target.value));
+      if (Number.isNaN(n)) return undefined;
+      if (min !== undefined) n = Math.max(min, n);
+      if (max !== undefined) n = Math.min(max, n);
+      return onChange(n);
+    }}
+  />
+);
+
+/** Readable list of zod issues */
+export const zodProblems = (result: z.SafeParseReturnType<unknown, unknown>): string[] =>
+  result.success ? [] : [...new Set(result.error.issues.map((issue) => `${issue.path.join('.') || 'value'}: ${issue.message}`))];

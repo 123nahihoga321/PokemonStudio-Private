@@ -13,6 +13,7 @@ import { TRAINER_VALIDATOR } from '@modelEntities/trainer';
 import { TRAINER_CLASS_VALIDATOR } from '@modelEntities/trainerClass';
 import { TYPE_VALIDATOR } from '@modelEntities/type';
 import { ZONE_VALIDATOR } from '@modelEntities/zone';
+import { STATE_GROUP_VALIDATOR, WORLD_STATE_IDS_VALIDATOR, computeWorldStateIds } from '@modelEntities/worldState';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import { zodDataToEntries } from '@utils/SerializationUtils';
 import { countZodDataIntegrityFailure, countZodDiscriminatedDataIntegrityFailure } from './helpers';
@@ -37,7 +38,12 @@ export const deserializeProjectData = (state: Extract<ProjectLoadStateObject, { 
     maps: zodDataToEntries(countZodDataIntegrityFailure(state.projectData.maps, MAP_VALIDATOR, integrityFailureCount)),
     natures: zodDataToEntries(countZodDataIntegrityFailure(state.projectData.natures, NATURE_VALIDATOR, integrityFailureCount)),
     events: zodDataToEntries(countZodDataIntegrityFailure(state.projectData.events, EVENT_VALIDATOR, integrityFailureCount)),
+    worldStates: zodDataToEntries(countZodDataIntegrityFailure(state.projectData.worldStates, STATE_GROUP_VALIDATOR, integrityFailureCount)),
   };
+  // Counters file; if it is missing or behind the data (copied files, manual edits), move it past every id in use
+  const savedIds = state.projectData.worldStateIds ? WORLD_STATE_IDS_VALIDATOR.safeParse(state.projectData.worldStateIds) : undefined;
+  if (savedIds && !savedIds.success) integrityFailureCount.count++;
+  const worldStateIds = computeWorldStateIds(Object.values(projectData.worldStates), savedIds?.success ? savedIds.data : undefined);
 
-  return { integrityFailureCount: integrityFailureCount.count, projectText, projectData };
+  return { integrityFailureCount: integrityFailureCount.count, projectText, projectData, worldStateIds };
 };

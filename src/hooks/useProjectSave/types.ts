@@ -7,6 +7,7 @@ export type ProjectSaveStateObject =
   | { state: 'saveMapInfo'; projectPath: string }
   | { state: 'saveRMXPMapInfo'; projectPath: string }
   | { state: 'saveEventTree'; projectPath: string }
+  | { state: 'saveWorldStateIds'; projectPath: string }
   | { state: 'updateStudioFile'; projectPath: string }
   | { state: 'updateProjectList'; projectPath: string }
   | { state: 'resetSaving' };

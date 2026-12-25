@@ -1,5 +1,6 @@
 import { StoryEventsPage } from '../StoryEvents.page';
 import { QuestGraphPage } from '../QuestGraph.page';
+import { WorldStatePage } from '../WorldState.page';
 import React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import styled from 'styled-components';
@@ -54,6 +55,7 @@ const DatabasePageComponent = () => {
         <Route path="quests" element={<QuestPage />} />
         <Route path="story-events" element={<StoryEventsPage />} />
         <Route path="quests/graph" element={<QuestGraphPage />} />
+        <Route path="world-state" element={<WorldStatePage />} />
         <Route path="trainerClasses" element={<TrainerClassPage />} />
         <Route path="trainers" element={<TrainerPage />} />
         <Route path="trainers/resources" element={<TrainerResourcesPage />} />

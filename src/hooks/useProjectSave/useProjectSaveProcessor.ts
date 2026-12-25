@@ -34,7 +34,8 @@ export const useProjectSaveProcessor = () => {
     globalState.savingProjectStudio ||
     globalState.savingTextInfos ||
     globalState.savingMapInfo ||
-    globalState.savingEventTree;
+    globalState.savingEventTree ||
+    globalState.savingWorldStateIds;
 
   const binding = useRef<ProjectSaveFunctionBinding>(DEFAULT_BINDING);
   const processors: SpecialStateProcessors<ProjectSaveStateObject> = useMemo(
@@ -112,10 +113,19 @@ export const useProjectSaveProcessor = () => {
       },
       saveEventTree: (state, setState) => {
         loaderRef.current.setProgress(7, STEPS_TOTAL, t('saving_event_tree'));
-        if (!globalState.savingEventTree) return toAsyncProcess(() => setState({ ...state, state: 'updateStudioFile' }));
+        if (!globalState.savingEventTree) return toAsyncProcess(() => setState({ ...state, state: 'saveWorldStateIds' }));
 
         return window.api.saveEventTree(
           { projectPath: state.projectPath, eventTree: JSON.stringify(globalState.eventTree, null, 2) },
+          () => setState({ ...state, state: 'saveWorldStateIds' }),
+          handleFailure(setState, binding),
+        );
+      },
+      saveWorldStateIds: (state, setState) => {
+        if (!globalState.savingWorldStateIds) return toAsyncProcess(() => setState({ ...state, state: 'updateStudioFile' }));
+
+        return window.api.saveWorldStateIds(
+          { projectPath: state.projectPath, worldStateIds: JSON.stringify(globalState.worldStateIds, null, 2) },
           () => setState({ ...state, state: 'updateStudioFile' }),
           handleFailure(setState, binding),
         );
@@ -156,6 +166,7 @@ export const useProjectSaveProcessor = () => {
             savingTextInfos: false,
             savingMapInfo: false,
             savingEventTree: false,
+            savingWorldStateIds: false,
             textVersion: 0,
           });
           binding.current.onSuccess({});
@@ -171,6 +182,7 @@ export const useProjectSaveProcessor = () => {
       globalState.textInfos,
       globalState.mapInfo,
       globalState.eventTree,
+      globalState.worldStateIds,
       globalState.projectStudio,
       globalState.mapsModified,
     ],

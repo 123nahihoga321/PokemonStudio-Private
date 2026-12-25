@@ -1,0 +1,203 @@
+import React from 'react';
+import { EFFECT_VALIDATOR, newEffect, QUEST_EFFECT_ACTIONS, type StudioEffect, type StudioEffectKind } from '@modelEntities/worldLogic';
+import type { WorldLogicData } from './worldLogicData';
+import { StatePicker } from './StatePicker';
+import { NumberField, OwnerInput, StateValueInput, SymbolInput, zodProblems } from './fields';
+
+export const EFFECT_KIND_LABELS: Record<StudioEffectKind, string> = {
+  set_state: 'Set world state',
+  add_state: 'Add to a number',
+  toggle_state: 'Toggle a flag',
+  give_item: 'Give item',
+  take_item: 'Take item',
+  money: 'Give / take money',
+  give_pokemon: 'Give Pokémon',
+  quest: 'Quest',
+  heal_party: 'Heal the party',
+  emit: 'Send a custom signal',
+  script: 'Ruby script',
+};
+const QUEST_ACTION_LABELS: Record<string, string> = {
+  start: 'start',
+  objective: 'complete objective',
+  reveal: 'reveal objective',
+  finish: 'finish now',
+  fail: 'fail',
+  reward: 'give rewards',
+};
+
+type Props = { value: StudioEffect[]; onChange: (value: StudioEffect[]) => void; data: WorldLogicData };
+
+/** Problems of each effect, numbered like the list */
+export const effectProblems = (effects: StudioEffect[]): string[] =>
+  effects.flatMap((effect, i) => {
+    const label = `effect ${i + 1} (${EFFECT_KIND_LABELS[effect.kind] ?? effect.kind})`;
+    const problems = zodProblems(EFFECT_VALIDATOR.safeParse(effect)).map((problem) => `${label}: ${problem}`);
+    if ((effect.kind === 'give_item' || effect.kind === 'take_item') && !effect.item) problems.push(`${label}: pick an item`);
+    if (effect.kind === 'give_pokemon' && !effect.pokemon) problems.push(`${label}: pick a Pokémon`);
+    if (effect.kind === 'quest' && !effect.quest) problems.push(`${label}: pick a quest`);
+    return problems;
+  });
+
+/** An ordered list of changes to the world (state, items, money, Pokémon, quests, signals) */
+export const EffectEditor = ({ value, onChange, data }: Props) => {
+  const set = (i: number, effect: StudioEffect) => onChange(value.map((e, j) => (j === i ? effect : e)));
+  const move = (i: number, by: number) => {
+    const list = [...value];
+    const [effect] = list.splice(i, 1);
+    list.splice(i + by, 0, effect);
+    onChange(list);
+  };
+  const problems = effectProblems(value);
+  const firstUid = data.rows[0]?.entry.uid ?? 1;
+  return (
+    <div>
+      {!value.length && <div className="muted">No effect yet.</div>}
+      {value.map((effect, i) => (
+        <div key={i} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '3px 0', borderBottom: '1px solid var(--line)' }}>
+          <span className="muted">{i + 1}.</span>
+          <select aria-label="Effect kind" value={effect.kind} onChange={(e) => set(i, newEffect(e.target.value as StudioEffectKind, firstUid))}>
+            {Object.entries(EFFECT_KIND_LABELS).map(([kind, label]) => (
+              <option key={kind} value={kind}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <EffectFields value={effect} onChange={(next) => set(i, next)} data={data} />
+          <span style={{ marginLeft: 'auto' }}>
+            <button type="button" title="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
+              ↑
+            </button>
+            <button type="button" title="Move down" disabled={i === value.length - 1} onClick={() => move(i, 1)}>
+              ↓
+            </button>
+            <button type="button" className="danger" title="Remove" onClick={() => onChange(value.filter((_, j) => j !== i))}>
+              ✕
+            </button>
+          </span>
+        </div>
+      ))}
+      <select
+        aria-label="Add effect"
+        value=""
+        style={{ marginTop: 6 }}
+        onChange={(e) => e.target.value && onChange([...value, newEffect(e.target.value as StudioEffectKind, firstUid)])}
+      >
+        <option value="">＋ Add effect…</option>
+        {Object.entries(EFFECT_KIND_LABELS).map(([kind, label]) => (
+          <option key={kind} value={kind}>
+            {label}
+          </option>
+        ))}
+      </select>
+      {problems.length > 0 && (
+        <div className="warn" style={{ marginTop: 6 }}>
+          {problems.slice(0, 5).map((problem) => (
+            <div key={problem}>⚠ {problem}</div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const EffectFields = ({ value, onChange, data }: { value: StudioEffect; onChange: (v: StudioEffect) => void; data: WorldLogicData }) => {
+  switch (value.kind) {
+    case 'set_state': {
+      const row = data.rows.find((r) => r.entry.uid === value.uid);
+      return (
+        <>
+          <StatePicker
+            rows={data.rows}
+            value={value.uid}
+            onChange={(uid) => {
+              const entry = data.rows.find((r) => r.entry.uid === uid)?.entry;
+              const fresh = entry?.type === 'flag' ? true : entry?.type === 'text' ? '' : entry?.type === 'choice' ? entry.choices?.[0] ?? '' : 0;
+              onChange({ kind: 'set_state', uid, value: fresh });
+            }}
+          />
+          to
+          {row && <StateValueInput entry={row.entry} value={value.value} onChange={(v) => !Array.isArray(v) && onChange({ ...value, value: v })} />}
+          {row && row.entry.scope !== 'global' && <OwnerInput scope={row.entry.scope} value={value.owner} onChange={(owner) => onChange({ ...value, owner })} />}
+        </>
+      );
+    }
+    case 'add_state': {
+      const row = data.rows.find((r) => r.entry.uid === value.uid);
+      return (
+        <>
+          <StatePicker rows={data.rows} types={['number']} value={value.uid} onChange={(uid) => onChange({ ...value, uid })} />
+          <NumberField label="Amount (negative removes)" value={value.amount} onChange={(amount) => onChange({ ...value, amount: amount ?? 0 })} />
+          {row && row.entry.scope !== 'global' && <OwnerInput scope={row.entry.scope} value={value.owner} onChange={(owner) => onChange({ ...value, owner })} />}
+          {row && (row.entry.min !== undefined || row.entry.max !== undefined) && (
+            <span className="muted">
+              kept between {row.entry.min ?? '…'} and {row.entry.max ?? '…'}
+            </span>
+          )}
+        </>
+      );
+    }
+    case 'toggle_state': {
+      const row = data.rows.find((r) => r.entry.uid === value.uid);
+      return (
+        <>
+          <StatePicker rows={data.rows} types={['flag']} value={value.uid} onChange={(uid) => onChange({ ...value, uid })} />
+          {row && row.entry.scope !== 'global' && <OwnerInput scope={row.entry.scope} value={value.owner} onChange={(owner) => onChange({ ...value, owner })} />}
+        </>
+      );
+    }
+    case 'give_item':
+    case 'take_item':
+      return (
+        <>
+          <SymbolInput label="Item" list={data.items} value={value.item} onChange={(item) => onChange({ ...value, item })} />×
+          <NumberField label="Count" value={value.count} min={1} onChange={(count) => onChange({ ...value, count: count ?? 1 })} />
+        </>
+      );
+    case 'money':
+      return <NumberField label="Amount (negative takes)" value={value.amount} onChange={(amount) => onChange({ ...value, amount: amount ?? 0 })} />;
+    case 'give_pokemon':
+      return (
+        <>
+          <SymbolInput label="Pokémon" list={data.creatures} value={value.pokemon} onChange={(pokemon) => onChange({ ...value, pokemon })} />
+          level <NumberField label="Level" value={value.level} min={1} max={1000} onChange={(level) => onChange({ ...value, level: level ?? 1 })} />
+          <label>
+            <input type="checkbox" checked={!!value.shiny} onChange={(e) => onChange({ ...value, shiny: e.target.checked || undefined })} /> shiny
+          </label>
+        </>
+      );
+    case 'quest':
+      return (
+        <>
+          <select aria-label="Quest action" value={value.action} onChange={(e) => onChange({ ...value, action: e.target.value as typeof value.action })}>
+            {QUEST_EFFECT_ACTIONS.map((action) => (
+              <option key={action} value={action}>
+                {QUEST_ACTION_LABELS[action]}
+              </option>
+            ))}
+          </select>
+          <SymbolInput label="Quest" list={data.quests} value={value.quest} onChange={(quest) => onChange({ ...value, quest })} />
+          {(value.action === 'objective' || value.action === 'reveal') && (
+            <select aria-label="Objective" value={value.index ?? 0} onChange={(e) => onChange({ ...value, index: Number(e.target.value) })}>
+              {Array.from({ length: Math.max(1, data.objectives[value.quest] ?? 0) }, (_, i) => (
+                <option key={i} value={i}>
+                  objective {i + 1}
+                </option>
+              ))}
+            </select>
+          )}
+        </>
+      );
+    case 'heal_party':
+      return <span className="muted">HP, status and PP of every party Pokémon</span>;
+    case 'emit':
+      return (
+        <>
+          <input aria-label="Signal" placeholder="custom.bell_rang" value={value.signal} onChange={(e) => onChange({ ...value, signal: e.target.value.trim() })} />
+          <input aria-label="Subject" placeholder="subject (optional)" value={value.subject ?? ''} onChange={(e) => onChange({ ...value, subject: e.target.value || undefined })} />
+        </>
+      );
+    case 'script':
+      return <textarea aria-label="Ruby code" rows={2} placeholder="Ruby code, runs inside the event" value={value.code} onChange={(e) => onChange({ ...value, code: e.target.value })} />;
+  }
+};

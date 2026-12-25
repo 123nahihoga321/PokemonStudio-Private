@@ -1116,11 +1116,20 @@ const StoryEvents = () => {
     setStatus('Not saved');
   };
   const save = () => {
-    // give every flag/value name a permanent game switch/variable number
+    // give every flag/value name a permanent game switch/variable number: never one used before (even by a deleted
+    // value), never one the World state database owns
     const values = { ...doc.values };
+    const taken = new Set<number>(Object.values(values));
+    Object.values(state.projectData.worldStates ?? {}).forEach((g) => g.entries.forEach((e) => [e.switchId, e.variableId].forEach((id) => id && taken.add(id))));
+    let nextFree = Math.max(900, ...Object.values(values)) + 1;
+    const fresh = () => {
+      while (taken.has(nextFree)) nextFree++;
+      taken.add(nextFree);
+      return nextFree;
+    };
     const visit = (node: any) => {
       if (!node || typeof node !== 'object') return;
-      names(node).forEach((n) => (values[n] ??= 901 + Object.keys(values).length));
+      names(node).forEach((n) => (values[n] ??= fresh()));
       Object.values(node).forEach(visit);
     };
     visit(doc.events);
@@ -1130,7 +1139,7 @@ const StoryEvents = () => {
       let top = Math.max(5000, ...list.map((n) => n.id));
       list.forEach((n) => (n.id ||= ++top));
     });
-    Object.values(npcs).flat().forEach((n) => n.schedule?.forEach((r) => r.flag && (values[r.flag] ??= 901 + Object.keys(values).length)));
+    Object.values(npcs).flat().forEach((n) => n.schedule?.forEach((r) => r.flag && (values[r.flag] ??= fresh())));
     const next = { ...doc, values, npcs };
     window.api.storyEvents(
       { path, content: JSON.stringify(next, null, 1) },
