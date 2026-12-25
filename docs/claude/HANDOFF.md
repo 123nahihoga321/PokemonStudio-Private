@@ -15,10 +15,8 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - One coherent milestone at a time, each tested and committed as a Git checkpoint. Architecture quality before speed.
 - Save the owner's Claude Pro usage: no re-reading the whole codebase, no repeating finished analysis, no regenerating unchanged
   files, no overlapping patches, keep conversations short (start a new one per milestone).
-- When proposing the next task, add a short block: development approach (normal chat or Claude Code, and why), model
-  (current if known, recommended, switch yes/no, why), effort (current if known, recommended, change yes/no, why), usage notes.
-  Say "unknown" for settings Claude cannot see; say "all set" when nothing should change; never name a model that is not verified
-  to be in the owner's selector.
+- Do not add development-approach, model or effort recommendations to replies. Mention usage only when it matters
+  (for example a task that needs a long chat or an expensive model).
 - Ecosystem: no RPG Maker XP for events.
 - Branches: work on `claude/development` and feature branches; never commit to `main`; never push upstream.
 - Delivery: Claude cannot push. Each milestone is one commit, delivered as a `git format-patch` file applied with `git am`.
