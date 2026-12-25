@@ -79,10 +79,20 @@ export const createInsertScriptCommand = (_: StudioEvent, script?: string) => ({
 
 const createStartCommand = (event: StudioEvent) => {
   const priority = findFirstAvailablePriorityEvent(event, 1);
-  return { trigger: 'key_press', priority };
+  return { trigger: 'key_press', priority, state: 'any', signal: '', subject: '' };
 };
 
 const dummy = () => ({});
+
+// Verdia nodes (milestone 2)
+const createConditionCommand = () => ({ condition: { all: [] } });
+const createEffectsCommand = () => ({ effects: [] });
+const createMoveEventCommand = () => ({ target: 'this', route: '', repeat: false, wait: true });
+const createTeleportPlayerCommand = () => ({ mapId: 0, x: 0, y: 0, direction: 0, fade: true });
+const createTeleportEventCommand = () => ({ target: 'this', x: 0, y: 0, direction: 0 });
+const createChangeScreenToneCommand = () => ({ red: 0, green: 0, blue: 0, gray: 0, duration: 1, wait: true });
+const createCallEventCommand = () => ({ event: '' });
+const createEmitSignalCommand = () => ({ signal: 'custom.', subject: '' });
 
 export const EventCommandCreation: Record<StudioEventCommandType, (event: StudioEvent) => Omit<StudioEventCommandData<StudioEventCommand>, 'type'>> =
   {
@@ -99,12 +109,12 @@ export const EventCommandCreation: Record<StudioEventCommandType, (event: Studio
     go_to: dummy,
     wait_for_set_time: createWaitCommand,
     stop_event_execution: createStopEventExecutionCommand,
-    call_event: dummy,
+    call_event: createCallEventCommand,
     trigger_event: dummy,
     change_event_parameters: dummy,
-    move_event: dummy,
-    teleport_event: dummy,
-    teleport_player: dummy,
+    move_event: createMoveEventCommand,
+    teleport_event: createTeleportEventCommand,
+    teleport_player: createTeleportPlayerCommand,
     wait_move_completion: createWaitMovementCompletionCommand,
     manage_event_reappearance: dummy,
     manage_path_finding: dummy,
@@ -147,7 +157,7 @@ export const EventCommandCreation: Record<StudioEventCommandType, (event: Studio
     memorize_background_sounds: createMemorizeBackgroundSoundsCommand,
     restore_background_sounds: createRestoreBackgroundSoundsCommand,
     play_creature_cry: dummy,
-    change_screen_tone: dummy,
+    change_screen_tone: createChangeScreenToneCommand,
     display_animation: dummy,
     show_screen_animation: createShowScreenAnimationCommand,
     display_emotion: dummy,
@@ -160,4 +170,8 @@ export const EventCommandCreation: Record<StudioEventCommandType, (event: Studio
     change_battle_background: dummy,
     insert_script: createInsertScriptCommand,
     start: createStartCommand,
+    condition: createConditionCommand,
+    effects: createEffectsCommand,
+    once: dummy,
+    emit_signal: createEmitSignalCommand,
   };

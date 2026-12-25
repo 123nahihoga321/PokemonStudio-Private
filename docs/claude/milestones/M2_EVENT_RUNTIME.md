@@ -1,6 +1,7 @@
 # Milestone 2 — Event runtime (states, triggers, placement, first commands)
 
-Status: spec, 2026-12-25. Waiting for the owner's answers to section 9, then implementation.
+Status: implemented 2026-12-25 (Studio + fork patches, all tests and benchmarks pass); owner playtest pending.
+Owner's answers to section 9 and the decisions taken while building: section 10.
 Implements ARCHITECTURE.md section 3 on top of milestone 1 (world state, conditions, effects, signals).
 Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`). One patch per repo.
 
@@ -140,3 +141,22 @@ templates library and the 54 placeholder commands (M7), visual click-on-map plac
    maps inside Studio, a large piece of work) come first?
 3. **Story events during the transition:** keep both systems side by side until milestone 7 converts Story events data
    (recommended), or stop adding to Story events now?
+
+## 10. Answers and implementation decisions (2026-12-25)
+Owner: 1. top state wins. 2. typed coordinates now; a map view inside Studio (or something of higher calibre) is wanted
+later and is planned for the tooling milestone. 3. Claude's call: both systems stay side by side until milestone 7 moves
+Story events data into native events; afterwards only the native system remains, and it must be the most complete,
+cohesive and intuitive of the two.
+Decisions taken while building:
+- Multi-output nodes follow Studio's handle numbering, counted from the bottom of the node: choice option i of n is
+  `Sright_(n - i)`, cancel `Sright_0`; condition true `Sright_1` / false `Sright_0`; once first time `Sright_1` / already
+  done `Sright_0`.
+- "Auto" runs once each time its state becomes active (also on each map entry); RPG Maker's endless autorun is not used.
+- Placement direction comes from the placement; a per-placement appearance exists in the data (no editor yet).
+- Placed events' positions are restored when a save is loaded, not across map-linker transfers; placements on linked
+  neighbour maps are not shown yet.
+- Messages: the speaker is the message's narrator text; name colour, portraits, box position and skipping are kept in the
+  data but not applied in game yet.
+- `before_transition` and the bestiary node are shown as "not run by the game yet"; the command library only lists
+  nodes the game runs (the full list stays in Studio's developer mode).
+- World › Events is open to everyone (upstream hid it behind developer mode).

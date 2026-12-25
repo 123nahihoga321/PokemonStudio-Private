@@ -3,6 +3,7 @@ import { POSITIVE_OR_ZERO_INT } from '../common';
 import { DB_SYMBOL_VALIDATOR } from '../dbSymbol';
 import { EVENT_COMMAND_VALIDATOR } from './command';
 import { COMMAND_ID_VALIDATOR } from './globalCommand';
+import { CONDITION_VALIDATOR, type StudioCondition } from '../worldLogic';
 
 const TEMPLATE_PARAMETER_NAME_VALIDATOR = z.string().brand('TemplateParameterName');
 
@@ -51,6 +52,32 @@ const EVENT_TRIGGER_VALIDATOR = z.object({
   commandId: COMMAND_ID_VALIDATOR,
 });
 
+/** How a state moves (PSDK page movement; route words as in the move node) */
+export const EVENT_STATE_MOVEMENT_VALIDATOR = z.object({
+  moveType: z.number().int().min(0).max(3).default(0), // 0 fixed, 1 random, 2 toward player, 3 custom route
+  moveSpeed: z.number().int().min(1).max(6).default(3),
+  moveFrequency: z.number().int().min(1).max(6).default(3),
+  route: z.string().default(''),
+  walkAnime: z.boolean().default(true),
+  stepAnime: z.boolean().default(false),
+  directionFix: z.boolean().default(false),
+  through: z.boolean().default(false),
+  alwaysOnTop: z.boolean().default(false),
+});
+export type StudioEventStateMovement = z.infer<typeof EVENT_STATE_MOVEMENT_VALIDATOR>;
+
+const ALWAYS_TRUE: StudioCondition = { all: [] };
+
+/** A state replaces an RPG Maker page: the first state from the top whose condition holds is active (Verdia milestone 2) */
+export const EVENT_STATE_VALIDATOR = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  condition: CONDITION_VALIDATOR.default(ALWAYS_TRUE),
+  appearance: z.lazy(() => EVENT_APPEARANCE_VALIDATOR),
+  movement: EVENT_STATE_MOVEMENT_VALIDATOR.default({}),
+});
+export type StudioEventState = z.infer<typeof EVENT_STATE_VALIDATOR>;
+
 export const CUSTOM_EVENT_VALIDATOR = z.object({
   dbSymbol: DB_SYMBOL_VALIDATOR,
   id: POSITIVE_OR_ZERO_INT,
@@ -58,6 +85,7 @@ export const CUSTOM_EVENT_VALIDATOR = z.object({
   type: z.literal('custom'),
   commands: z.record(COMMAND_ID_VALIDATOR, EVENT_COMMAND_VALIDATOR),
   triggers: z.array(EVENT_TRIGGER_VALIDATOR),
+  states: z.array(EVENT_STATE_VALIDATOR).default([]),
 });
 export type CustomEvent = z.infer<typeof CUSTOM_EVENT_VALIDATOR>;
 

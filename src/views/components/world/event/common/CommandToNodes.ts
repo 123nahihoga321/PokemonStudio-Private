@@ -23,6 +23,7 @@ import { InsertScriptCommand } from '../commands/nodes/scriptCommands/InsertScri
 import { StartCommand } from '../commands/nodes/startCommands/StartCommand';
 import { ShowScreenAnimationCommand } from '../commands/nodes/visualEffectCommands/ShowScreenAnimationCommand';
 import { ShadowNode } from './ShadowNode';
+import { WorldCommandNode } from '../commands/world/WorldCommandNode';
 
 export const CommandToNodes: Record<StudioEventCommandType | 'shadow_node', (props: CommandNodeProps) => JSX.Element> = {
   show_message: ShowMessageCommand,
@@ -38,12 +39,12 @@ export const CommandToNodes: Record<StudioEventCommandType | 'shadow_node', (pro
   go_to: DefaultCommand,
   wait_for_set_time: WaitCommand,
   stop_event_execution: StopEventExecutionCommand,
-  call_event: DefaultCommand,
+  call_event: WorldCommandNode,
   trigger_event: DefaultCommand,
   change_event_parameters: DefaultCommand,
-  move_event: DefaultCommand,
-  teleport_event: DefaultCommand,
-  teleport_player: DefaultCommand,
+  move_event: WorldCommandNode,
+  teleport_event: WorldCommandNode,
+  teleport_player: WorldCommandNode,
   wait_move_completion: WaitMovementCompletionCommand,
   manage_event_reappearance: DefaultCommand,
   manage_path_finding: DefaultCommand,
@@ -86,7 +87,7 @@ export const CommandToNodes: Record<StudioEventCommandType | 'shadow_node', (pro
   memorize_background_sounds: MemorizeBackgroundSoundsCommand,
   restore_background_sounds: RestoreBackgroundSoundsCommand,
   play_creature_cry: DefaultCommand,
-  change_screen_tone: DefaultCommand,
+  change_screen_tone: WorldCommandNode,
   display_animation: DefaultCommand,
   show_screen_animation: ShowScreenAnimationCommand,
   display_emotion: DefaultCommand,
@@ -99,5 +100,9 @@ export const CommandToNodes: Record<StudioEventCommandType | 'shadow_node', (pro
   change_battle_background: DefaultCommand,
   insert_script: InsertScriptCommand,
   start: StartCommand,
+  condition: WorldCommandNode,
+  effects: WorldCommandNode,
+  once: WorldCommandNode,
+  emit_signal: WorldCommandNode,
   shadow_node: ShadowNode,
 };

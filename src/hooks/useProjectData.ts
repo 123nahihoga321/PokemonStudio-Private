@@ -110,7 +110,7 @@ export const useProjectData = <Key extends keyof ProjectData, SelectedIdentifier
           savingData: new SavingMap(currentState.savingData.set({ key, id }, 'UPDATE')),
           savingText: new SavingTextMap(currentState.savingText.setMultiple(fileIdUpdatedTexts, 'UPDATE')),
         };
-        if (key === 'mapLinks' || key === 'natures' || key === 'worldStates') return newState;
+        if (key === 'mapLinks' || key === 'natures' || key === 'worldStates' || key === 'eventPlacements') return newState;
 
         // Add the new text
         if (key === 'dex') {
@@ -145,7 +145,7 @@ export const useProjectData = <Key extends keyof ProjectData, SelectedIdentifier
         savingData: new SavingMap(currentState.savingData.set({ key, id: String(identifier) }, 'DELETE')),
       };
       // Remove the text
-      if (key !== 'mapLinks' && key !== 'natures' && key !== 'worldStates') removeSelectOption(key === 'pokemon' ? 'creatures' : key, String(identifier), newState);
+      if (key !== 'mapLinks' && key !== 'natures' && key !== 'worldStates' && key !== 'eventPlacements') removeSelectOption(key === 'pokemon' ? 'creatures' : key, String(identifier), newState);
       return newState;
     });
   };

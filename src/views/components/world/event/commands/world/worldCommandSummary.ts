@@ -1,0 +1,102 @@
+import type { StudioEventCommand } from '@modelEntities/event/command';
+import type { StudioCondition, StudioEffect } from '@modelEntities/worldLogic';
+import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
+
+const DIRECTION_NAMES: Record<number, string> = { 0: 'same direction', 2: 'down', 4: 'left', 6: 'right', 8: 'up' };
+
+/** One readable line for a condition, as shown on a node */
+export const describeCondition = (condition: StudioCondition, data: WorldLogicData): string => {
+  if ('all' in condition) return condition.all.length ? condition.all.map((c) => describeCondition(c, data)).join(' and ') : 'always';
+  if ('any' in condition) return condition.any.length ? `(${condition.any.map((c) => describeCondition(c, data)).join(' or ')})` : 'never';
+  if ('not' in condition) return `not ${describeCondition(condition.not, data)}`;
+  switch (condition.kind) {
+    case 'state': {
+      const name = data.rows.find((row) => row.entry.uid === condition.uid)?.fullName ?? `#${condition.uid}`;
+      const value = Array.isArray(condition.value) ? condition.value.join('/') : String(condition.value);
+      return condition.op === 'is' ? `${name} is ${condition.value === true ? 'on' : 'off'}` : `${name} ${condition.op} ${value}`;
+    }
+    case 'quest':
+      return `quest ${condition.quest || '?'} ${condition.is.replace('_', ' ')}`;
+    case 'objective':
+      return `objective ${condition.index + 1} of ${condition.quest || '?'} done`;
+    case 'item':
+      return `has ${condition.count} ${condition.item || '?'}`;
+    case 'pokemon':
+      return `has ${condition.pokemon || '?'}`;
+    case 'badge':
+      return `has badge ${condition.badge}`;
+    case 'money':
+      return `money ${condition.op} ${condition.value}`;
+    case 'time':
+      return `time ${condition.range}`;
+    case 'weekday':
+      return `on ${condition.days.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')}`;
+    case 'chance':
+      return `${condition.percent}% chance`;
+    case 'happened':
+      return `${condition.signal}${condition.subject ? ` ${condition.subject}` : ''} happened`;
+    case 'script':
+      return `script: ${condition.code}`;
+  }
+};
+
+/** One readable line per effect */
+export const describeEffect = (effect: StudioEffect, data: WorldLogicData): string => {
+  const name = (uid: number) => data.rows.find((row) => row.entry.uid === uid)?.fullName ?? `#${uid}`;
+  switch (effect.kind) {
+    case 'set_state':
+      return `${name(effect.uid)} = ${String(effect.value)}`;
+    case 'add_state':
+      return `${name(effect.uid)} ${effect.amount >= 0 ? '+' : '-'} ${Math.abs(effect.amount)}`;
+    case 'toggle_state':
+      return `toggle ${name(effect.uid)}`;
+    case 'give_item':
+      return `give ${effect.count} ${effect.item || '?'}`;
+    case 'take_item':
+      return `take ${effect.count} ${effect.item || '?'}`;
+    case 'money':
+      return `${effect.amount >= 0 ? '+' : '-'}${Math.abs(effect.amount)} money`;
+    case 'give_pokemon':
+      return `give ${effect.pokemon || '?'} lv ${effect.level}`;
+    case 'quest':
+      return `${effect.action} quest ${effect.quest || '?'}`;
+    case 'heal_party':
+      return 'heal the party';
+    case 'emit':
+      return `signal ${effect.signal}`;
+    case 'script':
+      return `script: ${effect.code}`;
+  }
+};
+
+/** Body text of the Verdia nodes */
+export const summarizeWorldCommand = (command: StudioEventCommand, data: WorldLogicData): string => {
+  switch (command.type) {
+    case 'condition':
+      return `If ${describeCondition(command.condition, data)}`;
+    case 'effects':
+      return command.effects.length ? command.effects.map((effect) => describeEffect(effect, data)).join('\n') : 'No effect yet';
+    case 'once':
+      return 'Runs its first output only the first time (per placement)';
+    case 'move_event':
+      return `${command.target}: ${command.route || '(no steps)'}${command.repeat ? ' — repeats' : ''}`;
+    case 'teleport_player':
+      return `Map ${command.mapId} at ${command.x}, ${command.y}${command.direction ? `, facing ${DIRECTION_NAMES[command.direction]}` : ''}`;
+    case 'teleport_event':
+      return `${command.target} to ${command.x}, ${command.y}`;
+    case 'change_screen_tone':
+      return `Tone ${command.red}, ${command.green}, ${command.blue}, gray ${command.gray} over ${command.duration}s`;
+    case 'call_event':
+      return command.event ? `Run ${command.event} (its "called" start)` : 'Pick an event';
+    case 'emit_signal':
+      return `${command.signal}${command.subject ? ` ${command.subject}` : ''}`;
+    default:
+      return '';
+  }
+};
+
+/** Labels of the outputs of nodes with several */
+export const WORLD_COMMAND_OUTPUTS: Partial<Record<StudioEventCommand['type'], string[]>> = {
+  condition: ['true', 'false'],
+  once: ['first time', 'already done'],
+};

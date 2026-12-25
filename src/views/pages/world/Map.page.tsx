@@ -9,7 +9,7 @@ import { useDialogsRef } from '@hooks/useDialogsRef';
 import { useMapPage } from '@hooks/usePage';
 import { MapEditorOverlay } from '@components/world/map/editors';
 import { MapEditorAndDeletionKeys } from '@components/world/map/editors/MapEditorOverlay';
-import { MapBreadcrumb, MapEmptyState, MapFrame, MapMusics } from '@components/world/map';
+import { MapBreadcrumb, MapEmptyState, MapFrame, MapMusics, MapPlacedEvents } from '@components/world/map';
 import { DeleteButtonWithIcon, SecondaryButton } from '@components/buttons';
 import { BaseIcon } from '@components/icons/BaseIcon';
 import theme from '@src/AppTheme';
@@ -54,6 +54,7 @@ export const MapPage = () => {
             <DataBlockWrapper>
               <MapFrame map={map} dialogsRef={dialogsRef} disabled={false} />
               <MapMusics map={map} dialogsRef={dialogsRef} disabled={false} />
+              <MapPlacedEvents map={map} />
             </DataBlockWrapper>
             <DataBlockWrapper>
               <DataBlockWithAction size="full" title={t('edition')} disabled={disabledOpenTiled}>

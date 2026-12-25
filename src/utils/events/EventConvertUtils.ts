@@ -398,6 +398,9 @@ export const convertTrigger = (event: StudioEvent, rmxpEvent: RMXPEvent, page: R
     priority: rmxpEvent.pages.length - pageIndex,
     studioData: { comments: [], x: 0, y: (rmxpEvent.pages.length - pageIndex) * EVENT_GRID_SIZE * 8 },
     trigger: RMXP_TRIGGER_TO_STUDIO_TRIGGER[page.trigger],
+    state: 'any',
+    signal: '',
+    subject: '',
   };
   return { command, commandId };
 };

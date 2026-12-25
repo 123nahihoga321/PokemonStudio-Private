@@ -1,0 +1,81 @@
+import type { StudioEvent } from '@modelEntities/event/event';
+import type { StudioEventCommandType } from '@modelEntities/event/command';
+import { INTERACTION_TRIGGERS, RUNTIME_TRIGGERS } from '@modelEntities/event/startCommands/start';
+import { unknownRouteWords } from '@modelEntities/event/worldCommands/worldCommands';
+import { conditionProblems } from '@components/worldLogic/ConditionEditor';
+import { effectProblems } from '@components/worldLogic/EffectEditor';
+
+/** Node types the game runs (PSDK fork, World::EventCompiler); every other node is skipped there */
+export const RUNTIME_COMMANDS: ReadonlySet<StudioEventCommandType> = new Set<StudioEventCommandType>([
+  'start', 'show_message', 'show_choice', 'wait_for_set_time', 'stop_event_execution', 'play_sound', 'stop_sounds',
+  'memorize_background_sounds', 'restore_background_sounds', 'wait_move_completion', 'start_quest', 'complete_quest', 'fail_quest',
+  'manage_access_save_menu', 'manage_access_main_menu', 'open_save_menu', 'return_to_title_screen', 'show_screen_animation',
+  'insert_script', 'condition', 'effects', 'once', 'move_event', 'teleport_player', 'teleport_event', 'change_screen_tone',
+  'call_event', 'emit_signal',
+]);
+
+export type WorldEventProblem = { text: string; nodeId?: string };
+
+/** What would not work in the game, explained for the author (shown in the event's Problems section) */
+export const worldEventProblems = (event: StudioEvent, knownEvents: string[], mapIds: number[]): WorldEventProblem[] => {
+  const problems: WorldEventProblem[] = [];
+  const states = event.states ?? [];
+  const commands = Object.entries(event.commands).filter((pair): pair is [string, NonNullable<(typeof pair)[1]>] => !!pair[1]);
+  const starts = commands.filter(([, command]) => command.type === 'start');
+  if (!states.length) problems.push({ text: 'No state: the game shows nothing for this event. Add a state.' });
+  if (!starts.length) problems.push({ text: 'No start node: nothing in the graph can run.' });
+
+  const interaction = new Map<string, number>();
+  starts.forEach(([id, command]) => {
+    if (command.type !== 'start') return;
+    if (!RUNTIME_TRIGGERS.includes(command.trigger)) problems.push({ nodeId: id, text: `Start "${command.trigger}" is not run by the game yet.` });
+    if (command.state !== 'any' && !states.some((state) => state.id === command.state)) problems.push({ nodeId: id, text: 'A start belongs to a deleted state.' });
+    if (command.trigger === 'signal' && !command.signal) problems.push({ nodeId: id, text: 'An "on signal" start has no signal.' });
+    if (INTERACTION_TRIGGERS.includes(command.trigger) && command.state !== 'any') interaction.set(command.state, (interaction.get(command.state) ?? 0) + 1);
+  });
+  interaction.forEach((count, stateId) => {
+    if (count > 1) {
+      const name = states.find((state) => state.id === stateId)?.name ?? stateId;
+      problems.push({ text: `State "${name}" has ${count} talk/touch/step on/auto starts; only the first one is used.` });
+    }
+  });
+  states.forEach((state) => conditionProblems(state.condition, `state "${state.name}"`).forEach((text) => problems.push({ text })));
+
+  // nodes the starts never reach
+  const reached = new Set<string>();
+  const queue = starts.map(([id]) => id);
+  while (queue.length) {
+    const id = queue.pop() as string;
+    if (reached.has(id)) continue;
+    reached.add(id);
+    Object.values(event.commands[id as keyof typeof event.commands]?.connections ?? {}).forEach((connection) => connection && queue.push(connection.target));
+  }
+  commands.forEach(([id, command]) => {
+    if (!reached.has(id)) problems.push({ nodeId: id, text: `A "${command.type}" node is not connected to any start.` });
+    if (!RUNTIME_COMMANDS.has(command.type)) problems.push({ nodeId: id, text: `"${command.type}" is not available in the game yet (skipped).` });
+    switch (command.type) {
+      case 'condition':
+        conditionProblems(command.condition).forEach((text) => problems.push({ nodeId: id, text }));
+        break;
+      case 'effects':
+        effectProblems(command.effects).forEach((text) => problems.push({ nodeId: id, text }));
+        break;
+      case 'call_event':
+        if (!command.event) problems.push({ nodeId: id, text: 'A "call an event" node has no event.' });
+        else if (!knownEvents.includes(command.event)) problems.push({ nodeId: id, text: `Calls ${command.event}, which does not exist.` });
+        break;
+      case 'teleport_player':
+        if (!mapIds.includes(command.mapId)) problems.push({ nodeId: id, text: `Teleports to map ${command.mapId}, which does not exist.` });
+        break;
+      case 'move_event': {
+        const unknown = unknownRouteWords(command.route);
+        if (unknown.length) problems.push({ nodeId: id, text: `Unknown route words: ${unknown.join(', ')}` });
+        break;
+      }
+      case 'emit_signal':
+        if (!/^custom\.[a-z0-9_.]+$/.test(command.signal)) problems.push({ nodeId: id, text: 'Signal names start with custom.' });
+        break;
+    }
+  });
+  return problems;
+};

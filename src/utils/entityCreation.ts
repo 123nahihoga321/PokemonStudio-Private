@@ -28,7 +28,7 @@ import type { StudioType } from '@modelEntities/type';
 import type { StudioZone } from '@modelEntities/zone';
 import { ProjectData } from '@src/GlobalStateProvider';
 import { StudioEventCommand } from '../models/entities/event/command';
-import { EVENT_START_CSV_FILE_ID, StudioEvent } from '../models/entities/event/event';
+import { EVENT_START_CSV_FILE_ID, StudioEvent, StudioEventState } from '../models/entities/event/event';
 import { assertUnreachable } from './assertUnreachable';
 import { cloneEntity } from './cloneEntity';
 import { mapInfoFindFirstAvailableId, mapInfoFindFirstAvailableTextId } from './MapInfoUtils';
@@ -639,6 +639,26 @@ export const createNature = (allNatures: ProjectData['natures'], dbSymbol: DbSym
   };
 };
 
+/** A state that is always active, with no sprite yet (Verdia milestone 2) */
+export const createEventState = (id: string, name: string): StudioEventState => ({
+  id,
+  name,
+  condition: { all: [] },
+  appearance: {
+    appearance: { isFromTileset: false, characterName: '', pattern: 0 },
+    direction: 2,
+    hue: 0,
+    opacity: 255,
+    blendType: 0,
+    hasShadow: true,
+    isSurfing: false,
+    isInvisible: false,
+    hasReflection: false,
+    offsets: { x: 0, y: 0 },
+  },
+  movement: { moveType: 0, moveSpeed: 3, moveFrequency: 3, route: '', walkAnime: true, stepAnime: false, directionFix: false, through: false, alwaysOnTop: false },
+});
+
 export const createEvent = (allEvents: ProjectData['events']): StudioEvent => {
   const id = findFirstAvailableId(allEvents, 1);
   const dbSymbol = `event_${id}` as DbSymbol;
@@ -652,5 +672,6 @@ export const createEvent = (allEvents: ProjectData['events']): StudioEvent => {
     type: 'custom',
     triggers: [],
     commands: {} as Record<CommandId, StudioEventCommand>,
+    states: [createEventState('default', 'Default')],
   };
 };

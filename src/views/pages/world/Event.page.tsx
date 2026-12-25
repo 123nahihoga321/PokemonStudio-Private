@@ -4,7 +4,6 @@ import { EventEditor } from '@components/world/event/EventEditor';
 import { useEventPage } from '@src/hooks/usePage';
 import { useDialogsRef } from '@src/hooks/useDialogsRef';
 import { EventEditorAndDeletionKeys, EventEditorOverlay } from '@components/world/event/editors/EventEditorOverlay';
-import { EventV3Placeholder } from '@components/world/event/common/EventV3Placeholder';
 import styled from 'styled-components';
 import React from 'react';
 
@@ -21,20 +20,13 @@ export const EventPageStyle = styled.div`
 export const EventPage = () => {
   const { event, hasEventAvailable } = useEventPage();
   const dialogsRef = useDialogsRef<EventEditorAndDeletionKeys>();
-  const isDev = window.api.isDev;
-
-  return isDev ? (
-    hasEventAvailable ? (
-      <EventEditor event={event} />
-    ) : (
-      <EventPageStyle>
-        <EventEmptyState dialogsRef={dialogsRef} />
-        <EventEditorOverlay ref={dialogsRef} />
-      </EventPageStyle>
-    )
+  // Verdia: the event editor is the engine's event system (milestone 2), not a developer preview
+  return hasEventAvailable ? (
+    <EventEditor event={event} />
   ) : (
     <EventPageStyle>
-      <EventV3Placeholder />
+      <EventEmptyState dialogsRef={dialogsRef} />
+      <EventEditorOverlay ref={dialogsRef} />
     </EventPageStyle>
   );
 };

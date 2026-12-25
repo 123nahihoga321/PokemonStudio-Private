@@ -11,6 +11,7 @@ import { CommandEditorAndDeletionKeys, CommandEditorOverlay } from './commands/e
 import { CommandToNodes } from './common/CommandToNodes';
 import { CustomConnectionLineStyle, edgeTypes } from './common/CustomEdge';
 import { useEventFlow } from './hooks/useEventFlow';
+import { EventWorldPanel } from './world/EventWorldPanel';
 
 const EventEditorContainer = styled.div`
   display: flex;
@@ -55,6 +56,7 @@ const EventFlow = ({ event }: EventFlowProps) => {
 
   return (
     <EventEditorContainer>
+      <EventWorldPanel event={event} />
       <div className="eventflow">
         <ReactFlow
           ref={eventFlowRef}

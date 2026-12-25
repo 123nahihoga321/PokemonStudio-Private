@@ -26,6 +26,7 @@ import { OpenSaveMenuEditor } from './saveCommands/OpenSaveMenuEditor';
 import { InsertScriptEditor } from './scriptCommands/InsertScriptEditor';
 import { StartEditor } from './startCommands/StartEditor';
 import { ShowScreenAnimationEditor } from './visualEffectCommands/ShowScreenAnimationEditor';
+import { WorldCommandEditor } from '../world/WorldCommandEditor';
 
 export type CommandEditorAndDeletionKeys = StudioEventCommandType;
 export type CommandDialogsRef = React.RefObject<DialogRefData<CommandEditorAndDeletionKeys> | null>;
@@ -55,11 +56,17 @@ export const CommandEditorOverlay = defineEditorOverlay<CommandEditorAndDeletion
       case 'wait_for_set_time':
         return <WaitEditor commandId={commandId} event={event} ref={handleCloseRef} />;
       case 'call_event':
-      case 'trigger_event':
-      case 'change_event_parameters':
       case 'move_event':
       case 'teleport_event':
       case 'teleport_player':
+      case 'change_screen_tone':
+      case 'condition':
+      case 'effects':
+      case 'once':
+      case 'emit_signal':
+        return <WorldCommandEditor commandId={commandId} event={event} type={dialogToShow} ref={handleCloseRef} />;
+      case 'trigger_event':
+      case 'change_event_parameters':
         return <DefaultEditor ref={handleCloseRef} />;
       case 'stop_event_execution':
         return <StopEventExecutionEditor commandId={commandId} event={event} ref={handleCloseRef} />;
@@ -119,7 +126,6 @@ export const CommandEditorOverlay = defineEditorOverlay<CommandEditorAndDeletion
       case 'show_screen_animation':
         return <ShowScreenAnimationEditor commandId={commandId} event={event} ref={handleCloseRef} />;
       case 'play_creature_cry':
-      case 'change_screen_tone':
       case 'display_animation':
       case 'display_emotion':
       case 'manage_image':

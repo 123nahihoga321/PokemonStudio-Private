@@ -33,6 +33,7 @@ import type { StudioTrainerClass } from '@modelEntities/trainerClass';
 import type { StudioType } from '@modelEntities/type';
 import type { StudioZone } from '@modelEntities/zone';
 import type { StudioStateGroup, StudioWorldStateIds } from '@modelEntities/worldState';
+import type { StudioEventPlacements } from '@modelEntities/eventPlacements';
 import type { PSDKVersion } from '@services/getPSDKVersion';
 import { SavingConfigMap, SavingMap, SavingTextMap } from '@utils/SavingUtils';
 import { useState } from 'react';
@@ -86,6 +87,9 @@ export interface ProjectData {
   };
   worldStates: {
     [group: string]: StudioStateGroup;
+  };
+  eventPlacements: {
+    [map: string]: StudioEventPlacements;
   };
 }
 

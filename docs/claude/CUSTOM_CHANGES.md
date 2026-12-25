@@ -27,6 +27,10 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_805_World.rb` (new) | `Studio::StateGroup` + `::Entry`, `data_state_group`; `World::Registry`, `State`, `Conditions`, `Effects`, `Signals`, `Context`; `PFM::World` saved as `$world` (`on_player_initialize` / `on_expand_global_variables`); `PFM::Quests#verdia_state?`, `verdia_unlocked?`, `objective_done?`, `verdia_complete_objective`, `verdia_apply`; signals by `alias_method` chaining (never `prepend`) on `PFM::Quests#check_up_signal` (quest.started/finished/failed), `PFM::Bag#add_item` (item.obtained), `Game_Map#setup` (map.entered), `Game_Switches#[]=` / `Game_Variables#[]=` (state.changed, watched ids only); helpers `state`, `set_state`, `condition?`, `emit_signal` (global and `Interpreter`, which also has `run_effects`, `world_context`) |
 | `scripts/script_index.txt` | loads `4_Systems_805_World.rb` after `4_Systems_800_Quest.rb` (file keeps CRLF) |
 | `scripts/tools/Studio2PSDK.rb` | folder `worldStates` -> `:world_states`; empty folder allowed (undef group); `Studio::StateGroup::Entry.try_create` first in `psdk_studio_object_from_hash` (keeps strings) |
+| `scripts/4_Systems_806_World_Events.rb` (new, M2) | `Studio::WorldEvent`, `Studio::EventPlacements`, `World::EventCompiler`, `World::StateCondition`, `World::Events` (install, refresh index, save hooks), `World::PlacedEvent < Game_Event`; `Interpreter#command_9300` (code 9300 in `COMMAND_TRANSLATION`), `#call_event`, `#erase_this_event_forever`, `world_*` node methods |
+| `scripts/4_Systems_805_World.rb` (M2) | `Game_Map#setup` installs placed events (keeping saved positions) before `map.entered` |
+| `scripts/tools/Studio2PSDK.rb` (M2) | folders `events` / `eventPlacements` compiled by `World::EventCompiler` into `:world_events` / `:event_placements` |
+| `scripts/script_index.txt` (M2) | loads `4_Systems_806_World_Events.rb` after the 805 file |
 
 ## A. Story events and quest graph (new Studio pages + a PSDK script)
 | File | Purpose |
@@ -81,6 +85,24 @@ entries are applied on a new game and, on load, only to entries newer than the s
 World switch/variable sets `$game_map.need_refresh` so RPG Maker event pages react as after "Control Switches".
 Benchmarks on the build machine: registry 8 ms, condition 0.7 µs, emit 0.4-0.7 µs, 10,000 flags +1.25 KB of save.
 
+## I. Milestone 2: Studio events in the game (2026-12-25)
+Spec and decisions: `docs/claude/milestones/M2_EVENT_RUNTIME.md` (section 10). Runtime: fork file 806 above.
+| File | Purpose |
+|---|---|
+| `src/models/entities/event/event.ts` | `states` (condition, appearance, movement) on events; `EVENT_STATE_VALIDATOR` |
+| `src/models/entities/event/startCommands/start.ts` | start `state`, trigger `signal` with `signal`/`subject`; `RUNTIME_TRIGGERS`, `INTERACTION_TRIGGERS` |
+| `src/models/entities/event/worldCommands/worldCommands.ts` | condition, effects, once, emit_signal (new); move_event, teleport_player, teleport_event, change_screen_tone, call_event (typed, defaults keep old files loading); route words |
+| `src/models/entities/event/command.ts` | union updated; library `enabled` = what the game runs |
+| `src/models/entities/eventPlacements.ts` | `Data/Studio/eventPlacements/<map>.json` validator (`nextUid`, placements) |
+| `src/views/components/world/event/world/EventWorldPanel.tsx` | States / Placed / Problems panel left of the graph |
+| `src/views/components/world/event/commands/world/*` | `WorldCommandNode`, `WorldCommandEditor`, `StartWorldFields`, summaries |
+| `src/utils/events/worldEventProblems.ts` | Problem checker (`RUNTIME_COMMANDS`) |
+| `src/hooks/useEventPlacements.ts` | Writes placement files (moves between maps) |
+| `src/views/components/world/map/MapPlacedEvents.tsx` | World › Map lists the events placed on the map |
+| Wiring | `GlobalStateProvider.tsx` (`eventPlacements`), `readProjectData.ts`, `deserializeProjectData.ts`, `useProjectData.ts`, `CommandToNodes.ts`, `EventIcon.tsx`, `CommandEditorOverlay.tsx`, `eventCommandCreation.ts`, `entityCreation.ts` (new events get a Default state), `EventConvertUtils.ts`, `StartCommand.tsx`, `EventEditor.tsx`, `Event.page.tsx` (developer-mode gate removed), `Map.page.tsx`, `assets/i18n/en.json` |
+| `custom/tests/world/world_events_test.rb`, `world_roundtrip_test.rb` | Runtime against PSDK's real interpreter, Game_Event and RPG classes (32 + 3 benchmarks); Studio-saved files compiled by the game (8) |
+| `custom/tests/render/event_entry.tsx`, `build_event.mjs`, `i18n_stub.ts` | Event editor render test (16), exports what Studio saves |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -89,7 +111,9 @@ Benchmarks on the build machine: registry 8 ms, condition 0.7 µs, emit 0.4-0.7 
   `00200_story_events.rb` aliases them; Ruby then loops between the two (SystemStackError at the first map).
 - Story events renames are not mirrored into World state entries it imported (re-run Import for new values; renamed ones stay
   under their old name until Story events is migrated in milestone 7).
-- Signal listeners are not cleared between games yet (no in-game subscribers exist before milestone 2).
+- Signal listeners are not cleared between games yet (placed events release theirs on every map setup).
+- Milestone 2 runtime is untested inside the game until the owner's playtest; see the M2 spec section 10 for what is
+  deliberately left for later (portraits, before-transition, map-linker neighbours, visual placement).
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next

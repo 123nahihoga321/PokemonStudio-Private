@@ -10,6 +10,7 @@ import { useEventActions } from '../../../common/EventContext';
 import { useCommandNode } from '../../../hooks/useCommandNode';
 import { CommandNodeProps } from '../../CommandNodeProps';
 import { CommandDialogsRef } from '../../editors/CommandEditorOverlay';
+import { StartWorldFields } from '../../world/StartWorldFields';
 
 const START_EDITOR_SCHEMA = EVENT_COMMAND_START_VALIDATOR.pick({ trigger: true });
 
@@ -76,6 +77,7 @@ export const StartCommand = ({ id, data: { dialogsRef, command, comments }, sele
           defaultValue={undefined}
         />
       </InputFormContainer>
+      <StartWorldFields nodeId={id} command={{ ...commandData, trigger: (trigger ?? commandData.trigger) as StudioEventCommandStart['trigger'] }} />
     </CommandNode>
   );
 };

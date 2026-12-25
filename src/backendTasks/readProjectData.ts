@@ -29,6 +29,7 @@ const projectDataKeys = [
   'natures',
   'events',
   'worldStates',
+  'eventPlacements',
 ] as const;
 type ProjectDataFromBackEndKey = (typeof projectDataKeys)[number];
 export type FilenameWithData = { filename: string; data: string };
@@ -48,7 +49,7 @@ export const readProjectFolder = async (projectPath: string, key: ProjectDataFro
   const entries = fs.readdirSync(folderName).filter((f) => {
     return f.endsWith('.json');
   });
-  if (entries.length === 0 && key !== 'maps' && key !== 'events' && key !== 'worldStates') {
+  if (entries.length === 0 && key !== 'maps' && key !== 'events' && key !== 'worldStates' && key !== 'eventPlacements') {
     throw new Error(`Missing data in ${key}`);
   }
 

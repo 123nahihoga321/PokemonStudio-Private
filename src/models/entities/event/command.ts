@@ -21,6 +21,17 @@ import { EVENT_COMMAND_OPEN_SAVE_MENU_VALIDATOR } from './saveCommands/openSaveM
 import { EVENT_COMMAND_INSERT_SCRIPT_VALIDATOR } from './scriptCommands/insertScript';
 import { EVENT_COMMAND_START_VALIDATOR } from './startCommands/start';
 import { EVENT_COMMAND_SHOW_SCREEN_ANIMATION_VALIDATOR } from './visualEffectCommands/showScreenAnimation';
+import {
+  EVENT_COMMAND_CALL_EVENT_VALIDATOR,
+  EVENT_COMMAND_CHANGE_SCREEN_TONE_VALIDATOR,
+  EVENT_COMMAND_CONDITION_VALIDATOR,
+  EVENT_COMMAND_EFFECTS_VALIDATOR,
+  EVENT_COMMAND_EMIT_SIGNAL_VALIDATOR,
+  EVENT_COMMAND_MOVE_EVENT_VALIDATOR,
+  EVENT_COMMAND_ONCE_VALIDATOR,
+  EVENT_COMMAND_TELEPORT_EVENT_VALIDATOR,
+  EVENT_COMMAND_TELEPORT_PLAYER_VALIDATOR,
+} from './worldCommands/worldCommands';
 
 export type StudioEventCommandConnection = z.infer<typeof EVENT_COMMAND_CONNECTION_VALIDATOR>;
 
@@ -45,12 +56,12 @@ export const EVENT_COMMAND_VALIDATOR = z.discriminatedUnion('type', [
   GENERIC_COMMAND('go_to'),
   EVENT_COMMAND_STOP_EVENT_EXECUTION_VALIDATOR,
   EVENT_COMMAND_WAIT_VALIDATOR,
-  GENERIC_COMMAND('call_event'),
+  EVENT_COMMAND_CALL_EVENT_VALIDATOR,
   GENERIC_COMMAND('trigger_event'),
   GENERIC_COMMAND('change_event_parameters'),
-  GENERIC_COMMAND('move_event'),
-  GENERIC_COMMAND('teleport_event'),
-  GENERIC_COMMAND('teleport_player'),
+  EVENT_COMMAND_MOVE_EVENT_VALIDATOR,
+  EVENT_COMMAND_TELEPORT_EVENT_VALIDATOR,
+  EVENT_COMMAND_TELEPORT_PLAYER_VALIDATOR,
   EVENT_COMMAND_WAIT_MOVEMENT_COMPLETION_VALIDATOR,
   GENERIC_COMMAND('manage_event_reappearance'),
   GENERIC_COMMAND('manage_path_finding'),
@@ -93,7 +104,7 @@ export const EVENT_COMMAND_VALIDATOR = z.discriminatedUnion('type', [
   EVENT_COMMAND_MEMORIZE_BACKGROUND_SOUNDS_VALIDATOR,
   EVENT_COMMAND_RESTORE_BACKGROUND_SOUNDS_VALIDATOR,
   GENERIC_COMMAND('play_creature_cry'),
-  GENERIC_COMMAND('change_screen_tone'),
+  EVENT_COMMAND_CHANGE_SCREEN_TONE_VALIDATOR,
   GENERIC_COMMAND('display_animation'),
   EVENT_COMMAND_SHOW_SCREEN_ANIMATION_VALIDATOR,
   GENERIC_COMMAND('display_emotion'),
@@ -106,6 +117,10 @@ export const EVENT_COMMAND_VALIDATOR = z.discriminatedUnion('type', [
   GENERIC_COMMAND('change_battle_background'),
   EVENT_COMMAND_INSERT_SCRIPT_VALIDATOR,
   EVENT_COMMAND_START_VALIDATOR,
+  EVENT_COMMAND_CONDITION_VALIDATOR,
+  EVENT_COMMAND_EFFECTS_VALIDATOR,
+  EVENT_COMMAND_ONCE_VALIDATOR,
+  EVENT_COMMAND_EMIT_SIGNAL_VALIDATOR,
 ]);
 
 export type StudioEventCommand = z.infer<typeof EVENT_COMMAND_VALIDATOR>;
@@ -119,7 +134,7 @@ export type EventCommandForCategory = {
 };
 
 export const COMMANDS_FROM_CATEGORY: Record<StudioEventCommandCategory, EventCommandForCategory[]> = {
-  messages: [{ commandType: 'show_message', enabled: true }, { commandType: 'show_choice' }],
+  messages: [{ commandType: 'show_message', enabled: true }, { commandType: 'show_choice', enabled: true }],
   player_interactions: [
     { commandType: 'wait_key_press' },
     { commandType: 'record_key_press' },
@@ -130,24 +145,28 @@ export const COMMANDS_FROM_CATEGORY: Record<StudioEventCommandCategory, EventCom
   flow_control: [
     { commandType: 'create_loop' },
     { commandType: 'exit_loop' },
+    { commandType: 'condition', enabled: true },
+    { commandType: 'once', enabled: true },
     { commandType: 'manage_conditions' },
     { commandType: 'go_to' },
     { commandType: 'wait_for_set_time', enabled: true },
-    { commandType: 'stop_event_execution' },
-    { commandType: 'call_event' },
+    { commandType: 'stop_event_execution', enabled: true },
+    { commandType: 'call_event', enabled: true },
+    { commandType: 'emit_signal', enabled: true },
     { commandType: 'trigger_event' },
   ],
   movement: [
     { commandType: 'change_event_parameters' },
-    { commandType: 'move_event' },
-    { commandType: 'teleport_event' },
-    { commandType: 'teleport_player' },
-    { commandType: 'wait_move_completion' },
+    { commandType: 'move_event', enabled: true },
+    { commandType: 'teleport_event', enabled: true },
+    { commandType: 'teleport_player', enabled: true },
+    { commandType: 'wait_move_completion', enabled: true },
     { commandType: 'manage_event_reappearance' },
     { commandType: 'manage_path_finding' },
     { commandType: 'manage_follow_me' },
   ],
   game_data: [
+    { commandType: 'effects', enabled: true },
     { commandType: 'manage_variables' },
     { commandType: 'manage_event_variables' },
     { commandType: 'manage_timer' },
@@ -167,8 +186,8 @@ export const COMMANDS_FROM_CATEGORY: Record<StudioEventCommandCategory, EventCom
     { commandType: 'give_badge' },
   ],
   save: [
-    { commandType: 'manage_access_save_menu' },
-    { commandType: 'open_save_menu' },
+    { commandType: 'manage_access_save_menu', enabled: true },
+    { commandType: 'open_save_menu', enabled: true },
     { commandType: 'manage_autosave' },
     { commandType: 'force_autosave' },
     { commandType: 'force_save' },
@@ -177,30 +196,30 @@ export const COMMANDS_FROM_CATEGORY: Record<StudioEventCommandCategory, EventCom
     { commandType: 'open_scene' },
     { commandType: 'open_shop' },
     { commandType: 'open_creature_shop' },
-    { commandType: 'call_scene_bestiary', enabled: true },
-    { commandType: 'manage_access_main_menu' },
+    { commandType: 'call_scene_bestiary' }, // the game has no dex scene call for it yet
+    { commandType: 'manage_access_main_menu', enabled: true },
     { commandType: 'trigger_game_over' },
-    { commandType: 'return_to_title_screen' },
+    { commandType: 'return_to_title_screen', enabled: true },
     { commandType: 'open_custom_scene' },
   ],
   quests: [
-    { commandType: 'start_quest' },
+    { commandType: 'start_quest', enabled: true },
     { commandType: 'display_hidden_objective' },
     { commandType: 'validate_quest_objectives' },
     { commandType: 'display_quest_progress' },
-    { commandType: 'complete_quest', helper: true },
-    { commandType: 'fail_quest' },
+    { commandType: 'complete_quest', helper: true, enabled: true },
+    { commandType: 'fail_quest', enabled: true },
   ],
   audio: [
-    { commandType: 'play_sound' },
-    { commandType: 'stop_sounds' },
+    { commandType: 'play_sound', enabled: true },
+    { commandType: 'stop_sounds', enabled: true },
     { commandType: 'change_default_sound' },
-    { commandType: 'memorize_background_sounds' },
-    { commandType: 'restore_background_sounds' },
+    { commandType: 'memorize_background_sounds', enabled: true },
+    { commandType: 'restore_background_sounds', enabled: true },
     { commandType: 'play_creature_cry' },
   ],
   visual_effects: [
-    { commandType: 'change_screen_tone' },
+    { commandType: 'change_screen_tone', enabled: true },
     { commandType: 'display_animation' },
     { commandType: 'show_screen_animation', enabled: true },
     { commandType: 'display_emotion' },
