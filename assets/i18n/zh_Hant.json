@@ -2100,5 +2100,11 @@
   "event_command_sound_effect": "Sound effect",
   "event_command_audio_file": "Audio file",
   "event_command_audio_file_placeholder": "Choose an audio file",
-  "event_command_wait_for_set_time_duration": "Duration"
+  "event_command_wait_for_set_time_duration": "Duration",
+  "event_command_condition": "Condition",
+  "event_command_effects": "Effects",
+  "event_command_once": "Only once",
+  "event_command_emit_signal": "Send a signal",
+  "event_command_play_conversation": "Conversation",
+  "event_command_trigger_signal": "On signal"
 }
