@@ -2105,5 +2105,6 @@
   "event_command_effects": "Effects",
   "event_command_once": "Only once",
   "event_command_emit_signal": "Send a signal",
+  "event_command_play_conversation": "Conversation",
   "event_command_trigger_signal": "On signal"
 }

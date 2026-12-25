@@ -7,6 +7,7 @@ import { RouterPageStyle } from '@components/pages';
 import { OverviewPage } from '@pages/world/Overview.page';
 import MapLinkV2Page from './MapLinkV2.page';
 import { EventPage } from './Event.page';
+import { ConversationsPage } from './Conversations.page';
 
 const WorldRouterComponent = () => {
   return (
@@ -16,6 +17,7 @@ const WorldRouterComponent = () => {
         <Route path="maplink" element={<MapLinkPage />} />
         <Route path="maplink2" element={<MapLinkV2Page />} />
         <Route path="events" element={<EventPage />} />
+        <Route path="conversations" element={<ConversationsPage />} />
         <Route path="region" element={<Outlet />} />
         <Route path="map" element={<MapPage />} />
         <Route path="overview" element={<OverviewPage />} />

@@ -104,5 +104,6 @@ export const CommandToNodes: Record<StudioEventCommandType | 'shadow_node', (pro
   effects: WorldCommandNode,
   once: WorldCommandNode,
   emit_signal: WorldCommandNode,
+  play_conversation: WorldCommandNode,
   shadow_node: ShadowNode,
 };

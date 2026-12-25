@@ -463,6 +463,8 @@ export const useEventFlow = (event: StudioEvent, eventFlowRef?: RefObject<HTMLDi
         nds,
       ),
     );
+    // an editor may rewire its node's outputs (Verdia: Conversation node outcomes), so its edges are rebuilt too
+    setEdges((eds) => [...eds.filter((edge) => edge.source !== commandId), ...initEdges(event).filter((edge) => edge.source === commandId)]);
     updatePriorities(nodeEdited);
     setCurrentEditedNode(undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps

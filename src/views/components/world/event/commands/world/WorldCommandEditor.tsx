@@ -12,8 +12,21 @@ import { EffectEditor } from '@components/worldLogic/EffectEditor';
 import { NumberField, SymbolInput } from '@components/worldLogic/fields';
 import { useWorldLogicData } from '@components/worldLogic/worldLogicData';
 import { useCommandNode } from '../../hooks/useCommandNode';
+import type { StudioEventCommandPlayConversation } from '@modelEntities/event/worldCommands/worldCommands';
+import { conversationOutcomes } from '@modelEntities/conversation';
+import { conversationOutputLabels, remapConversationConnections } from '@utils/dialogue/conversationOutputs';
 
-type WorldCommandType = 'condition' | 'effects' | 'once' | 'move_event' | 'teleport_player' | 'teleport_event' | 'change_screen_tone' | 'call_event' | 'emit_signal';
+type WorldCommandType =
+  | 'condition'
+  | 'effects'
+  | 'once'
+  | 'move_event'
+  | 'teleport_player'
+  | 'teleport_event'
+  | 'change_screen_tone'
+  | 'call_event'
+  | 'emit_signal'
+  | 'play_conversation';
 type Props = { commandId?: CommandId; event: StudioEvent; type: WorldCommandType };
 type Command = Extract<StudioEventCommand, { type: WorldCommandType }>;
 
@@ -27,6 +40,7 @@ const TITLES: Record<WorldCommandType, string> = {
   change_screen_tone: 'Change screen tone',
   call_event: 'Call an event',
   emit_signal: 'Send a signal',
+  play_conversation: 'Conversation',
 };
 const DIRECTIONS = [
   { value: 0, label: 'keep direction' },
@@ -68,6 +82,14 @@ export const WorldCommandEditor = forwardRef<EditorHandlingClose, Props>(({ comm
     () => {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { connections, studioData, ...fields } = draft;
+      if (draft.type === 'play_conversation') {
+        // outputs follow the conversation's outcome words; wires stay on the output with the same word
+        const before = event.commands[id] as StudioEventCommandPlayConversation;
+        const outcomes = conversationOutcomes(state.projectData.conversations?.[draft.conversation]);
+        const remapped = remapConversationConnections(id, before.connections, before.outcomes, outcomes);
+        updateCommand({ ...fields, outcomes, connections: remapped.connections } as Partial<Command>);
+        return;
+      }
       updateCommand(fields as Partial<Command>);
     },
     () => true,
@@ -207,6 +229,22 @@ export const WorldCommandEditor = forwardRef<EditorHandlingClose, Props>(({ comm
             <div className="muted">Runs the event's "called" start, then continues here.</div>
           </>
         );
+      case 'play_conversation': {
+        const conversation = state.projectData.conversations?.[draft.conversation];
+        const labels = conversationOutputLabels(conversationOutcomes(conversation)) ?? ['(one output)'];
+        return (
+          <>
+            <Row label="Conversation">
+              <SymbolInput label="Conversation" list={Object.keys(state.projectData.conversations ?? {}).sort()} value={draft.conversation} onChange={(value) => set({ conversation: value })} />
+            </Row>
+            {draft.conversation && !conversation && <div className="warn">{draft.conversation} does not exist.</div>}
+            <div className="muted">
+              Plays the conversation here, then continues on the output named by the outcome its "end" gave. Outputs: {labels.join(', ')}.
+            </div>
+            <div className="muted">Lines and choices are written in World › Conversations.</div>
+          </>
+        );
+      }
       case 'emit_signal':
         return (
           <>

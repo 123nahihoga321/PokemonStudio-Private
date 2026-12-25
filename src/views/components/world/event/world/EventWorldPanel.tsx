@@ -29,8 +29,14 @@ export const EventWorldPanel = ({ event }: { event: StudioEvent }) => {
   const [state] = useGlobalState();
   const { files, maps } = useEventPlacements();
   const problems = useMemo(
-    () => worldEventProblems(event, Object.keys(state.projectData.events ?? {}), Object.values(maps).map((map) => map.id)),
-    [event, state.projectData.events, maps],
+    () =>
+      worldEventProblems(
+        event,
+        Object.keys(state.projectData.events ?? {}),
+        Object.values(maps).map((map) => map.id),
+        { characters: state.projectData.characters ?? {}, conversations: state.projectData.conversations ?? {} },
+      ),
+    [event, state.projectData.events, maps, state.projectData.characters, state.projectData.conversations],
   );
   const placementCount = useMemo(
     () => Object.values(files).reduce((count, file) => count + file.placements.filter((p) => p.event === event.dbSymbol).length, 0),
@@ -58,6 +64,35 @@ export const EventWorldPanel = ({ event }: { event: StudioEvent }) => {
   );
 };
 
+/** "This event is" a character: default sprite and speaker, "this character" in conditions and effects */
+const CharacterPicker = ({ event }: { event: StudioEvent }) => {
+  const { updateEvent } = useEventActions();
+  const [state] = useGlobalState();
+  const characters = useMemo(() => Object.keys(state.projectData.characters ?? {}).sort(), [state.projectData.characters]);
+  const value = 'character' in event ? event.character : '';
+  return (
+    <div style={{ background: 'var(--panel)', borderRadius: 8, padding: 8, marginBottom: 8 }}>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <span>This event is</span>
+        <select aria-label="This event is" value={value} style={{ flex: 1 }} onChange={(e) => updateEvent({ character: e.target.value } as Partial<StudioEvent>)}>
+          <option value="">nobody in particular</option>
+          {value && !characters.includes(value) && <option value={value}>{value} (missing)</option>}
+          {characters.map((symbol) => (
+            <option key={symbol} value={symbol}>
+              {symbol}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="muted" style={{ marginTop: 4 }}>
+        {value
+          ? `States without a sprite show ${value}'s sprite, new messages are spoken by ${value}, and "this character" in conditions and effects means ${value}.`
+          : 'Pick a character from Database › Characters to give this event their sprite, voice and per-character world state.'}
+      </div>
+    </div>
+  );
+};
+
 const StatesTab = ({ event }: { event: StudioEvent }) => {
   const { updateEvent } = useEventActions();
   const data = useWorldLogicData();
@@ -81,6 +116,7 @@ const StatesTab = ({ event }: { event: StudioEvent }) => {
   };
   return (
     <>
+      <CharacterPicker event={event} />
       <div className="muted" style={{ marginBottom: 6 }}>
         The first state from the top whose condition holds is the active one. Start nodes belong to a state, or to every state.
       </div>

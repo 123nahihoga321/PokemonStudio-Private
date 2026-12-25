@@ -1,6 +1,6 @@
 # Milestone 3 — Characters and dialogue
 
-Status: spec, 2026-12-25. Waiting for the owner's answers to section 9, then implementation.
+Status: implemented 2026-12-25 (section 10); waiting for the owner's playtest (section 8).
 Implements ARCHITECTURE.md sections 6 (characters database, barks) and 7 (dialogue) on top of milestones 1 (world state,
 conditions, effects, signals) and 2 (events in the game). Relationships, factions and schedules come in milestone 6;
 this milestone gives them their owners (characters) and their voice (conversations).
@@ -127,3 +127,40 @@ A conversation is an ordered list of blocks; blocks can nest:
    the text at the bottom of the screen (nothing new to draw, less readable)?
 3. **Voice blips:** one sound per line (simple, works today), or a short blip per letter as the text types
    (recommended — the "talking" feel of modern games; needs a small hook in PSDK's message window)?
+
+## 10. Answers and implementation decisions (2026-12-25)
+Owner: 1 writing-first outline + script box; 2 speech bubble; 3 per-letter voice, **toggleable in the options menu**.
+- **Voice sounds option**: Options › "Voice sounds" Off / Quiet / Normal (default Normal), saved with the player's options
+  (`PFM::Options#voice_sounds`, old saves read Normal). Added after "Message speed" to every project's options order at
+  runtime (no config file edits). Quiet = 45 % of the character's volume. A blip every other letter, never on spaces or
+  punctuation, at most one per 3 frames (fast text does not turn into a buzz).
+- Data keys: `Data/Studio/characters` -> `:world_characters`, `Data/Studio/conversations` -> `:conversations` (the name
+  `:characters` is avoided so it is never confused with RPG character sprites). Dialog files: conversations 600000+,
+  characters 700000+ (text 0 name, 1 description, barks from 2). Text ids are never reused (`nextTextId`).
+- Script box: the forms are listed on the Script tab and at the top of `src/utils/dialogue/conversationScript.ts`.
+  Anything the short form cannot say (quest conditions, owners other than "this") is written as JSON inside the brackets,
+  so outline -> script -> outline loses nothing (tested). Applying a script reuses the text ids of unchanged texts, so
+  translations survive re-applying.
+- Choices: the line just above a choice is its question (shown in the same box, as in RPG Maker). Options hide when their
+  condition is false; "cancel" picks one option; with none marked the player cannot cancel.
+- Conversation node outputs: one per outcome word (top first), then "ended" at the bottom (handles numbered from the bottom,
+  as every multi-output node). When the conversation's outcomes change, closing the node's editor moves each wire to the
+  output with the same word (removed words lose their wire); until then the event's Problems tab says so.
+- Event "is" a character: states without a sprite show the character's sprite, new message nodes are spoken by the character,
+  and "this character" in conditions/effects means them. Message speaker: the free speaker text replaces the character's
+  name; the node's own portraits replace the emotion portrait. Studio's hex "name colour" is not used by the game (PSDK
+  colours are indices); the character's name colour is.
+- Portraits are drawn at x = 64 (left) and x = -64 (right, from the screen's right edge). Image names are stored without
+  extension; the game also strips ".png" that Studio's older fields store.
+- Barks: per character only; distance checked every 10 frames; a bark never starts during a message, a running map event,
+  a transfer or a battle; one bubble per character, about 2.5 s; a drawing error disables barks for the session (logged once
+  in debug) instead of crashing the game.
+- `play_conversation(:id)` in a script: inside a graph it returns the outcome word; from an RMXP script command it starts
+  right after the script and returns ''.
+- Deferred: `{rival}` (no rival data yet), barks per event state, a trainer's `character` (battle milestone), "show message
+  box" off, a voice test button in Studio, live text preview.
+
+### Untested (Claude cannot run PSDK or Studio)
+The PSDK message window drawing the name box, portraits, windowskin, city image and box position from the prefix; the voice
+hook in `UI::Message#start_text_animation`; the Options row; the bark bubble's look and position (zoomed map viewport);
+Studio's file pickers on Windows. Everything else is covered by the Ruby and render tests listed in CUSTOM_CHANGES section J.

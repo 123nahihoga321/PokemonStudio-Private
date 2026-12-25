@@ -14,6 +14,8 @@ import { TRAINER_CLASS_VALIDATOR } from '@modelEntities/trainerClass';
 import { TYPE_VALIDATOR } from '@modelEntities/type';
 import { ZONE_VALIDATOR } from '@modelEntities/zone';
 import { EVENT_PLACEMENTS_VALIDATOR } from '@modelEntities/eventPlacements';
+import { CHARACTER_VALIDATOR } from '@modelEntities/character';
+import { CONVERSATION_VALIDATOR } from '@modelEntities/conversation';
 import { STATE_GROUP_VALIDATOR, WORLD_STATE_IDS_VALIDATOR, computeWorldStateIds } from '@modelEntities/worldState';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import { zodDataToEntries } from '@utils/SerializationUtils';
@@ -41,6 +43,8 @@ export const deserializeProjectData = (state: Extract<ProjectLoadStateObject, { 
     events: zodDataToEntries(countZodDataIntegrityFailure(state.projectData.events, EVENT_VALIDATOR, integrityFailureCount)),
     worldStates: zodDataToEntries(countZodDataIntegrityFailure(state.projectData.worldStates, STATE_GROUP_VALIDATOR, integrityFailureCount)),
     eventPlacements: zodDataToEntries(countZodDataIntegrityFailure(state.projectData.eventPlacements, EVENT_PLACEMENTS_VALIDATOR, integrityFailureCount)),
+    characters: zodDataToEntries(countZodDataIntegrityFailure(state.projectData.characters ?? [], CHARACTER_VALIDATOR, integrityFailureCount)),
+    conversations: zodDataToEntries(countZodDataIntegrityFailure(state.projectData.conversations ?? [], CONVERSATION_VALIDATOR, integrityFailureCount)),
   };
   // Counters file; if it is missing or behind the data (copied files, manual edits), move it past every id in use
   const savedIds = state.projectData.worldStateIds ? WORLD_STATE_IDS_VALIDATOR.safeParse(state.projectData.worldStateIds) : undefined;

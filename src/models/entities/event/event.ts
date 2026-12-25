@@ -86,6 +86,8 @@ export const CUSTOM_EVENT_VALIDATOR = z.object({
   commands: z.record(COMMAND_ID_VALIDATOR, EVENT_COMMAND_VALIDATOR),
   triggers: z.array(EVENT_TRIGGER_VALIDATOR),
   states: z.array(EVENT_STATE_VALIDATOR).default([]),
+  /** character this event is (milestone 3): its sprite by default, "this character" in conditions and effects */
+  character: z.string().default(''),
 });
 export type CustomEvent = z.infer<typeof CUSTOM_EVENT_VALIDATOR>;
 

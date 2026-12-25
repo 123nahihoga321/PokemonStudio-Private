@@ -133,3 +133,65 @@ export const CommitInput = ({ value, onCommit, placeholder, title, style, type =
     />
   );
 };
+
+/** Keeps a world page's crash inside the page, with the message and a retry button */
+export class WorldBoundary extends React.Component<{ title: string; children: React.ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    return (
+      <div style={{ padding: 16 }}>
+        <h3>{this.props.title} hit a problem</h3>
+        <pre style={{ whiteSpace: 'pre-wrap' }} className="muted">
+          {error.message}
+        </pre>
+        <button onClick={() => this.setState({ error: null })}>Try again</button>
+      </div>
+    );
+  }
+}
+
+/** A text of a dialog file, saved when the field is left */
+export const TextField = ({
+  value,
+  onCommit,
+  placeholder,
+  multiline,
+  style,
+}: {
+  value: string;
+  onCommit: (text: string) => void;
+  placeholder?: string;
+  multiline?: boolean;
+  style?: React.CSSProperties;
+}) => {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null && draft !== value) onCommit(draft);
+    setDraft(null);
+  };
+  if (multiline)
+    return (
+      <textarea aria-label={placeholder} rows={2} placeholder={placeholder} value={draft ?? value} style={style} onChange={(e) => setDraft(e.target.value)} onBlur={commit} />
+    );
+  return (
+    <input
+      aria-label={placeholder}
+      placeholder={placeholder}
+      value={draft ?? value}
+      style={style}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit();
+        if (e.key === 'Escape') setDraft(null);
+      }}
+    />
+  );
+};

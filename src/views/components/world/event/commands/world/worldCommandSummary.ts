@@ -1,6 +1,7 @@
 import type { StudioEventCommand } from '@modelEntities/event/command';
 import type { StudioCondition, StudioEffect } from '@modelEntities/worldLogic';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
+import { conversationOutputLabels } from '@utils/dialogue/conversationOutputs';
 
 const DIRECTION_NAMES: Record<number, string> = { 0: 'same direction', 2: 'down', 4: 'left', 6: 'right', 8: 'up' };
 
@@ -90,10 +91,16 @@ export const summarizeWorldCommand = (command: StudioEventCommand, data: WorldLo
       return command.event ? `Run ${command.event} (its "called" start)` : 'Pick an event';
     case 'emit_signal':
       return `${command.signal}${command.subject ? ` ${command.subject}` : ''}`;
+    case 'play_conversation':
+      return command.conversation ? `Plays ${command.conversation}` : 'Pick a conversation';
     default:
       return '';
   }
 };
+
+/** Labels of the outputs of a node (undefined = the single default output) */
+export const worldCommandOutputs = (command: StudioEventCommand): string[] | undefined =>
+  command.type === 'play_conversation' ? conversationOutputLabels(command.outcomes) : WORLD_COMMAND_OUTPUTS[command.type];
 
 /** Labels of the outputs of nodes with several */
 export const WORLD_COMMAND_OUTPUTS: Partial<Record<StudioEventCommand['type'], string[]>> = {

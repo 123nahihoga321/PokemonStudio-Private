@@ -3,7 +3,7 @@ import styled from 'styled-components';
 import { useWorldLogicData } from '@components/worldLogic/worldLogicData';
 import { useCommandNode } from '../../hooks/useCommandNode';
 import type { CommandNodeProps } from '../CommandNodeProps';
-import { summarizeWorldCommand, WORLD_COMMAND_OUTPUTS } from './worldCommandSummary';
+import { summarizeWorldCommand, worldCommandOutputs } from './worldCommandSummary';
 
 const Summary = styled.div`
   padding: 6px 10px 10px;
@@ -25,8 +25,8 @@ const OutputLabel = styled.div`
 export const WorldCommandNode = ({ id, data: { dialogsRef, command, comments }, selected }: CommandNodeProps) => {
   const { CommandNode } = useCommandNode(id);
   const data = useWorldLogicData();
-  const outputs = WORLD_COMMAND_OUTPUTS[command.type];
   const full = command as Parameters<typeof summarizeWorldCommand>[0];
+  const outputs = worldCommandOutputs(full);
   return (
     <CommandNode
       commandType={command.type}

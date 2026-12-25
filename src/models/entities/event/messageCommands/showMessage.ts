@@ -26,6 +26,9 @@ export const EVENT_COMMAND_SHOW_MESSAGE_VALIDATOR = z.object({
   lookToOtherEvent: z.string().default('__undef__'),
   minimap: z.string().default(''),
   portraits: z.array(PORTRAIT_VALIDATOR).default([]),
+  /** speaker from the Characters database (milestone 3): name box, colour, emotion portrait, voice; '' = none */
+  character: z.string().default(''),
+  emotion: z.string().default(''),
   connections: z.record(COMMAND_CONNECTION_ID_VALIDATOR, EVENT_COMMAND_CONNECTION_VALIDATOR),
   studioData: EVENT_COMMAND_STUDIO_DATA_VALIDATOR,
 });

@@ -30,7 +30,11 @@ const projectDataKeys = [
   'events',
   'worldStates',
   'eventPlacements',
+  'characters',
+  'conversations',
 ] as const;
+/** Verdia folders and folders a new project may leave empty */
+const OPTIONAL_DATA_KEYS: readonly ProjectDataFromBackEndKey[] = ['maps', 'events', 'worldStates', 'eventPlacements', 'characters', 'conversations'];
 type ProjectDataFromBackEndKey = (typeof projectDataKeys)[number];
 export type FilenameWithData = { filename: string; data: string };
 export type ProjectDataFromBackEnd = Record<ProjectDataFromBackEndKey, FilenameWithData[]> & {
@@ -49,7 +53,7 @@ export const readProjectFolder = async (projectPath: string, key: ProjectDataFro
   const entries = fs.readdirSync(folderName).filter((f) => {
     return f.endsWith('.json');
   });
-  if (entries.length === 0 && key !== 'maps' && key !== 'events' && key !== 'worldStates' && key !== 'eventPlacements') {
+  if (entries.length === 0 && !OPTIONAL_DATA_KEYS.includes(key)) {
     throw new Error(`Missing data in ${key}`);
   }
 

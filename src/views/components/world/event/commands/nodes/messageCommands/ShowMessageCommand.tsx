@@ -91,7 +91,11 @@ export const ShowMessageCommand = ({ id, data: { dialogsRef: commandDialogsRef, 
               <TranslateInput
                 name="narrator"
                 defaultValue={narratorText}
-                placeholder={t('event_command_narrator_placeholder')}
+                placeholder={
+                  showMessageCommand.character
+                    ? `${showMessageCommand.character}${showMessageCommand.emotion ? ` (${showMessageCommand.emotion})` : ''}`
+                    : t('event_command_narrator_placeholder')
+                }
                 ref={narratorRef}
                 className="nodrag"
                 onDoubleClick={(e) => e.stopPropagation()}

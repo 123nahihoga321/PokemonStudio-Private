@@ -104,5 +104,7 @@ export const generateSelectedIdentifier = (preState: PreGlobalState): SelectedDa
     nature: getSelectedIdentifier(preState, selectedFromStorage, 'nature', 'natures') || firstByName(projectData.natures, preState),
     event: getSelectedIdentifier(preState, selectedFromStorage, 'event', 'events') || firstById(projectData.events),
     worldState: getSelectedIdentifier(preState, selectedFromStorage, 'worldState', 'worldStates') || firstById(projectData.worldStates),
+    character: getSelectedIdentifier(preState, selectedFromStorage, 'character', 'characters') || firstById(projectData.characters ?? {}),
+    conversation: getSelectedIdentifier(preState, selectedFromStorage, 'conversation', 'conversations') || firstById(projectData.conversations ?? {}),
   };
 };

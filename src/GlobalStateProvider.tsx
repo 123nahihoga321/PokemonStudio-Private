@@ -34,6 +34,8 @@ import type { StudioType } from '@modelEntities/type';
 import type { StudioZone } from '@modelEntities/zone';
 import type { StudioStateGroup, StudioWorldStateIds } from '@modelEntities/worldState';
 import type { StudioEventPlacements } from '@modelEntities/eventPlacements';
+import type { StudioCharacter } from '@modelEntities/character';
+import type { StudioConversation } from '@modelEntities/conversation';
 import type { PSDKVersion } from '@services/getPSDKVersion';
 import { SavingConfigMap, SavingMap, SavingTextMap } from '@utils/SavingUtils';
 import { useState } from 'react';
@@ -90,6 +92,12 @@ export interface ProjectData {
   };
   eventPlacements: {
     [map: string]: StudioEventPlacements;
+  };
+  characters: {
+    [character: string]: StudioCharacter;
+  };
+  conversations: {
+    [conversation: string]: StudioConversation;
   };
 }
 
@@ -148,6 +156,8 @@ export type SelectedDataIdentifier = {
   nature: string;
   event: string;
   worldState: string;
+  character: string;
+  conversation: string;
 };
 
 export interface State {
@@ -198,6 +208,8 @@ const initialState = {
     nature: 'adamant',
     event: 'event_0',
     worldState: '__undef__',
+    character: '__undef__',
+    conversation: '__undef__',
   },
   savingData: new SavingMap(),
   savingConfig: new SavingConfigMap(),

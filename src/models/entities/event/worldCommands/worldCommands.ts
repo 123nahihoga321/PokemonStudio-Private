@@ -78,6 +78,16 @@ export const EVENT_COMMAND_EMIT_SIGNAL_VALIDATOR = z.object({
 });
 export type StudioEventCommandEmitSignal = z.infer<typeof EVENT_COMMAND_EMIT_SIGNAL_VALIDATOR>;
 
+/** Plays a conversation (milestone 3). Outputs: one per outcome word (top first), then "ended" at the bottom. */
+export const EVENT_COMMAND_PLAY_CONVERSATION_VALIDATOR = z.object({
+  type: z.literal('play_conversation'),
+  conversation: z.string().default(''),
+  /** outcome words of the conversation when the node was last edited (its outputs) */
+  outcomes: z.array(z.string()).default([]),
+  ...BASE,
+});
+export type StudioEventCommandPlayConversation = z.infer<typeof EVENT_COMMAND_PLAY_CONVERSATION_VALIDATOR>;
+
 /** Route words understood by the game (same vocabulary as Story events) */
 export const ROUTE_WORDS = [
   'down', 'left', 'right', 'up', 'random', 'toward_player', 'away_from_player', 'forward', 'backward', 'jump', 'wait',

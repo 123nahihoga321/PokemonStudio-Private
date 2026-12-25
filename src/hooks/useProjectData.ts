@@ -6,6 +6,11 @@ import { SavingMap, SavingTextMap } from '@utils/SavingUtils';
 import { buildTextUpdate, TextUpdate } from './updateProjectText';
 import { addSelectOption, removeSelectOption } from './useSelectOptions';
 
+/** Data with no select options (no name text in the database lists): links, natures and Verdia's world data */
+const NO_SELECT_OPTION_KEYS = ['mapLinks', 'natures', 'worldStates', 'eventPlacements', 'characters', 'conversations'] as const;
+const hasSelectOptions = (key: keyof ProjectData): key is Exclude<keyof ProjectData, (typeof NO_SELECT_OPTION_KEYS)[number]> =>
+  !(NO_SELECT_OPTION_KEYS as readonly string[]).includes(key);
+
 const getPreviousDbSymbolById = (values: { id: number; dbSymbol: DbSymbol }[], currentId: number) => {
   const sortedValues = values.sort((a, b) => b.id - a.id);
   return sortedValues.find(({ id }) => id < currentId)?.dbSymbol || sortedValues[0].dbSymbol;
@@ -110,7 +115,7 @@ export const useProjectData = <Key extends keyof ProjectData, SelectedIdentifier
           savingData: new SavingMap(currentState.savingData.set({ key, id }, 'UPDATE')),
           savingText: new SavingTextMap(currentState.savingText.setMultiple(fileIdUpdatedTexts, 'UPDATE')),
         };
-        if (key === 'mapLinks' || key === 'natures' || key === 'worldStates' || key === 'eventPlacements') return newState;
+        if (!hasSelectOptions(key)) return newState;
 
         // Add the new text
         if (key === 'dex') {
@@ -145,7 +150,7 @@ export const useProjectData = <Key extends keyof ProjectData, SelectedIdentifier
         savingData: new SavingMap(currentState.savingData.set({ key, id: String(identifier) }, 'DELETE')),
       };
       // Remove the text
-      if (key !== 'mapLinks' && key !== 'natures' && key !== 'worldStates' && key !== 'eventPlacements') removeSelectOption(key === 'pokemon' ? 'creatures' : key, String(identifier), newState);
+      if (hasSelectOptions(key)) removeSelectOption(key === 'pokemon' ? 'creatures' : key, String(identifier), newState);
       return newState;
     });
   };

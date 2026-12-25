@@ -673,5 +673,6 @@ export const createEvent = (allEvents: ProjectData['events']): StudioEvent => {
     triggers: [],
     commands: {} as Record<CommandId, StudioEventCommand>,
     states: [createEventState('default', 'Default')],
+    character: '',
   };
 };

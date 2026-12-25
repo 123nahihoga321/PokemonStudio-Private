@@ -1,0 +1,405 @@
+import type { StudioChoiceOption, StudioConversationBlock, StudioConversationSpeaker } from '@modelEntities/conversation';
+import type { StudioCondition, StudioEffect, StudioStateOp } from '@modelEntities/worldLogic';
+import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR } from '@modelEntities/worldLogic';
+
+// "Script" text of a conversation, in the way the owner already writes dialogue, and back.
+//
+//   Lyra (happy): The bridge is fixed, {player}!        a line (speaker, optional emotion)
+//   Player: Finally.                                    the player speaks
+//   Guard: Halt!                                        any other name: a free speaker name
+//   The wind howls.                                     no "Name:" = narrator (or write "Narrator: ...")
+//   Lyra: Want to cross first?                          a line right before options is the choice's question
+//   > Yes [effects: verdale.bridge.crossed = true]      options; indented lines below an option are what follows it
+//     Lyra: After you!
+//     end crossed                                       ends the conversation with an outcome word
+//   > Not yet [if: lyra.trust >= 5] [cancel]            option shown only when...; [cancel] = picked by the cancel key
+//   if lyra.trust >= 5                                  branch; "else if ..." and "else" below it, children indented
+//     Lyra: Friends now. [effects: lyra.trust + 1]
+//   else
+//     Lyra: Strangers.
+//   [effects: verdale.coins + 1]                        effects on their own
+//   #again                                              label of the next block;  -> again  jumps to it
+//
+// Conditions: `name`, `not name`, `name = 3`, `name != x`, `>=`, `<=`, `>`, `<`, joined with `and`.
+// Effects: `name = value`, `name + 2`, `name - 2`, `toggle name`, separated by commas.
+// Anything the short form cannot say is written as JSON inside the brackets, so script <-> blocks loses nothing.
+
+export type ScriptStateRow = { uid: number; fullName: string; type: string };
+export type ScriptCharacter = { dbSymbol: string; name: string };
+export type ScriptContext = {
+  characters: ScriptCharacter[];
+  states: ScriptStateRow[];
+  /** text id for a text of this conversation's file (reuses an id holding the same text, else hands out a new one) */
+  textId: (text: string) => number;
+  /** next block id */
+  blockId: () => string;
+};
+export type ScriptProblem = { line: number; text: string };
+
+type Line = { no: number; indent: number; content: string };
+const OP_WORDS: Record<string, StudioStateOp> = { '=': 'eq', '==': 'eq', '!=': 'ne', '>=': 'ge', '<=': 'le', '>': 'gt', '<': 'lt' };
+const OP_SYMBOLS: Partial<Record<StudioStateOp, string>> = { eq: '=', ne: '!=', ge: '>=', le: '<=', gt: '>', lt: '<' };
+
+const literal = (raw: string): boolean | number | string => {
+  const text = raw.trim();
+  if (text === 'true' || text === 'on') return true;
+  if (text === 'false' || text === 'off') return false;
+  if (/^-?\d+(\.\d+)?$/.test(text)) return Number(text);
+  return text.replace(/^"(.*)"$/, '$1');
+};
+
+/** Splits "text [if: …] [effects: …] [cancel]" into the text and its bracket modifiers (read from the end) */
+const peelModifiers = (content: string) => {
+  const modifiers: { key: string; value: string }[] = [];
+  let text = content.trimEnd();
+  while (text.endsWith(']')) {
+    let depth = 0;
+    let start = -1;
+    for (let i = text.length - 1; i >= 0; i--) {
+      if (text[i] === ']') depth++;
+      if (text[i] === '[') depth--;
+      if (depth === 0) {
+        start = i;
+        break;
+      }
+    }
+    if (start < 0) break;
+    const inside = text.slice(start + 1, -1);
+    const match = /^(if|effects|side|cancel)\s*(?::\s*([\s\S]*))?$/.exec(inside.trim());
+    if (!match) break;
+    modifiers.unshift({ key: match[1], value: (match[2] ?? '').trim() });
+    text = text.slice(0, start).trimEnd();
+  }
+  return { text, modifiers };
+};
+
+export class ConversationScriptParser {
+  problems: ScriptProblem[] = [];
+  private lines: Line[] = [];
+  private index = 0;
+  private stateByName: Map<string, ScriptStateRow>;
+  private characterByName: Map<string, ScriptCharacter>;
+
+  constructor(private context: ScriptContext) {
+    this.stateByName = new Map(context.states.map((row) => [row.fullName.toLowerCase(), row]));
+    this.characterByName = new Map();
+    context.characters.forEach((c) => {
+      this.characterByName.set(c.dbSymbol.toLowerCase(), c);
+      if (c.name) this.characterByName.set(c.name.toLowerCase(), c);
+    });
+  }
+
+  parse(script: string): StudioConversationBlock[] {
+    this.lines = script
+      .replace(/\t/g, '  ')
+      .split(/\r?\n/)
+      .map((raw, i) => ({ no: i + 1, indent: raw.length - raw.trimStart().length, content: raw.trim() }))
+      .filter((line) => line.content && !line.content.startsWith('//'));
+    this.index = 0;
+    const blocks = this.lines.length ? this.parseList(this.lines[0].indent) : [];
+    while (this.index < this.lines.length) {
+      // a line less indented than the first one: keep reading at its level
+      this.problem(this.lines[this.index].no, 'is less indented than the first line; read as if it were not');
+      blocks.push(...this.parseList(this.lines[this.index].indent));
+    }
+    return blocks;
+  }
+
+  private problem(line: number, text: string) {
+    this.problems.push({ line, text });
+  }
+
+  private parseList(level: number): StudioConversationBlock[] {
+    const blocks: StudioConversationBlock[] = [];
+    let label: string | undefined;
+    const push = (block: StudioConversationBlock) => {
+      if (label) block.label = label;
+      label = undefined;
+      blocks.push(block);
+    };
+    while (this.index < this.lines.length) {
+      const line = this.lines[this.index];
+      if (line.indent < level) break;
+      if (line.indent > level) this.problem(line.no, 'is indented but nothing above it opens a block (option, if, else); read as not indented');
+      const { content } = line;
+      if (content.startsWith('>')) {
+        push(this.parseChoice(line.indent));
+        continue;
+      }
+      this.index++;
+      if (content.startsWith('#')) {
+        label = this.labelWord(content.slice(1), line.no);
+      } else if (content.startsWith('->')) {
+        push({ id: this.context.blockId(), kind: 'jump', target: this.labelWord(content.slice(2), line.no) });
+      } else if (/^end(\s|$)/.test(content)) {
+        push({ id: this.context.blockId(), kind: 'end', outcome: this.labelWord(content.slice(3), line.no) });
+      } else if (/^if\s/.test(content)) {
+        push(this.parseBranch(line, content.replace(/^if\s+/, '')));
+      } else if (/^else\b/.test(content)) {
+        this.problem(line.no, '"else" without an "if" right above it; ignored');
+        this.parseChildren(line.indent);
+      } else if (/^\[effects\s*:/.test(content)) {
+        const { modifiers } = peelModifiers(content);
+        push({ id: this.context.blockId(), kind: 'effects', effects: this.effects(modifiers[0]?.value ?? '', line.no) });
+      } else {
+        push(this.parseLine(line));
+      }
+    }
+    if (label) blocks.push({ id: this.context.blockId(), kind: 'effects', effects: [], label });
+    return blocks;
+  }
+
+  private parseChildren(parentIndent: number) {
+    const next = this.lines[this.index];
+    if (!next || next.indent <= parentIndent) return [];
+    return this.parseList(next.indent);
+  }
+
+  private parseBranch(line: Line, conditionText: string): StudioConversationBlock {
+    const condition = this.condition(conditionText.replace(/:$/, ''), line.no);
+    const then = this.parseChildren(line.indent);
+    let otherwise: StudioConversationBlock[] = [];
+    const next = this.lines[this.index];
+    if (next && next.indent === line.indent && /^else\b/.test(next.content)) {
+      this.index++;
+      const rest = next.content.replace(/^else\s*/, '').replace(/:$/, '');
+      if (/^if\s/.test(rest)) otherwise = [this.parseBranch(next, rest.replace(/^if\s+/, ''))];
+      else otherwise = this.parseChildren(next.indent);
+    }
+    return { id: this.context.blockId(), kind: 'branch', condition, then, else: otherwise };
+  }
+
+  private parseChoice(indent: number): StudioConversationBlock {
+    const options: StudioChoiceOption[] = [];
+    let cancel: number | undefined;
+    while (this.index < this.lines.length && this.lines[this.index].indent === indent && this.lines[this.index].content.startsWith('>')) {
+      const line = this.lines[this.index++];
+      const { text, modifiers } = peelModifiers(line.content.slice(1).trim());
+      const option: StudioChoiceOption = { text: this.context.textId(decodeText(text)), effects: [], blocks: [] };
+      modifiers.forEach(({ key, value }) => {
+        if (key === 'if') option.condition = this.condition(value, line.no);
+        else if (key === 'effects') option.effects = this.effects(value, line.no);
+        else if (key === 'cancel') cancel = options.length;
+        else this.problem(line.no, `[${key}] does not apply to an option`);
+      });
+      if (!text) this.problem(line.no, 'an option has no text');
+      option.blocks = this.parseChildren(line.indent);
+      options.push(option);
+    }
+    const block: StudioConversationBlock = { id: this.context.blockId(), kind: 'choice', options };
+    if (cancel !== undefined) block.cancel = cancel;
+    return block;
+  }
+
+  private parseLine(line: Line): StudioConversationBlock {
+    const { text: body, modifiers } = peelModifiers(line.content);
+    const match = /^([^:]{1,40}?)\s*(?:\(([a-z0-9_]+)\))?\s*:\s+([\s\S]*)$/.exec(body) ?? /^([^:]{1,40}?)\s*(?:\(([a-z0-9_]+)\))?\s*:$/.exec(body);
+    let speaker: StudioConversationSpeaker = { type: 'narrator' };
+    let emotion = '';
+    let text = body;
+    if (match && !/[.!?]$/.test(match[1])) {
+      const name = match[1].trim();
+      emotion = match[2] ?? '';
+      text = match[3] ?? '';
+      const lower = name.toLowerCase();
+      const character = this.characterByName.get(lower);
+      if (character) speaker = { type: 'character', character: character.dbSymbol };
+      else if (lower === 'player') speaker = { type: 'player' };
+      else if (lower !== 'narrator') speaker = { type: 'name', nameText: this.context.textId(name) };
+      if (emotion && speaker.type !== 'character') this.problem(line.no, `only characters have emotions; (${emotion}) ignored`);
+      if (speaker.type !== 'character') emotion = '';
+    }
+    if (!text.trim()) this.problem(line.no, 'a line has no text');
+    const block: StudioConversationBlock = { id: this.context.blockId(), kind: 'line', speaker, emotion, text: this.context.textId(decodeText(text)), side: '', effects: [] };
+    modifiers.forEach(({ key, value }) => {
+      if (key === 'if') block.condition = this.condition(value, line.no);
+      else if (key === 'effects') block.effects = this.effects(value, line.no);
+      else if (key === 'side' && (value === 'left' || value === 'right')) block.side = value;
+      else this.problem(line.no, `[${key}${value ? `: ${value}` : ''}] does not apply to a line`);
+    });
+    return block;
+  }
+
+  private labelWord(raw: string, no: number) {
+    const word = raw.trim();
+    if (word && !/^[a-z0-9_]+$/.test(word)) this.problem(no, `"${word}": labels and outcomes use lowercase letters, digits and _`);
+    return word.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+  }
+
+  private state(name: string, no: number) {
+    const row = this.stateByName.get(name.trim().toLowerCase());
+    if (!row) this.problem(no, `unknown world state "${name.trim()}"`);
+    return row;
+  }
+
+  condition(text: string, no: number): StudioCondition {
+    const raw = text.trim();
+    if (raw.startsWith('{')) {
+      try {
+        const parsed = CONDITION_VALIDATOR.safeParse(JSON.parse(raw));
+        if (parsed.success) return parsed.data;
+      } catch {
+        // reported below
+      }
+      this.problem(no, 'the condition written as JSON is not valid');
+      return { all: [] };
+    }
+    const parts = raw.split(/\s+and\s+/).map((part) => part.trim()).filter(Boolean);
+    const leaves: StudioCondition[] = [];
+    parts.forEach((part) => {
+      const negated = /^not\s+/.test(part);
+      const body = part.replace(/^not\s+/, '');
+      const match = /^([a-z0-9_.]+)\s*(==|!=|>=|<=|=|>|<)\s*(.+)$/.exec(body);
+      const row = this.state(match ? match[1] : body, no);
+      if (!row) return;
+      const leaf: StudioCondition = match
+        ? { kind: 'state', uid: row.uid, op: OP_WORDS[match[2]], value: literal(match[3]) }
+        : { kind: 'state', uid: row.uid, op: 'is', value: true };
+      leaves.push(negated ? { not: leaf } : leaf);
+    });
+    return leaves.length === 1 ? leaves[0] : { all: leaves };
+  }
+
+  effects(text: string, no: number): StudioEffect[] {
+    const raw = text.trim();
+    if (raw.startsWith('[')) {
+      try {
+        const parsed = EFFECT_LIST_VALIDATOR.safeParse(JSON.parse(raw));
+        if (parsed.success) return parsed.data;
+      } catch {
+        // reported below
+      }
+      this.problem(no, 'the effects written as JSON are not valid');
+      return [];
+    }
+    return raw
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .flatMap((part): StudioEffect[] => {
+        const toggle = /^toggle\s+([a-z0-9_.]+)$/.exec(part);
+        if (toggle) {
+          const row = this.state(toggle[1], no);
+          return row ? [{ kind: 'toggle_state', uid: row.uid }] : [];
+        }
+        const match = /^([a-z0-9_.]+)\s*(\+=|-=|\+|-|=)\s*(.+)$/.exec(part);
+        if (!match) {
+          this.problem(no, `cannot read the effect "${part}"`);
+          return [];
+        }
+        const row = this.state(match[1], no);
+        if (!row) return [];
+        if (match[2] === '=') return [{ kind: 'set_state', uid: row.uid, value: literal(match[3]) }];
+        const amount = Number(match[3]);
+        if (!Number.isInteger(amount)) {
+          this.problem(no, `"${part}": add or remove a whole number`);
+          return [];
+        }
+        return [{ kind: 'add_state', uid: row.uid, amount: match[2].startsWith('-') ? -amount : amount }];
+      });
+  }
+}
+
+export type ScriptWriterContext = {
+  /** default-language text of a text id */
+  text: (id: number) => string;
+  characterName: (dbSymbol: string) => string;
+  stateName: (uid: number) => string | undefined;
+};
+
+/** A narration that the parser would read as a speaker, a command or a comment */
+const looksLikeSyntax = (text: string) =>
+  /^[^:]{1,40}?\s*(\([a-z0-9_]+\))?\s*:(\s|$)/.test(text) || /^(if\s|else\b|end(\s|$)|>|#|->|\[effects|\/\/)/.test(text);
+/** Line breaks inside a text are written \n in the script */
+const encodeText = (text: string) => text.replace(/\r?\n/g, '\\n');
+const decodeText = (text: string) => text.replace(/\\n/g, '\n');
+
+/** Blocks as script text (the reverse of the parser) */
+export const conversationToScript = (blocks: StudioConversationBlock[], context: ScriptWriterContext): string => {
+  const out: string[] = [];
+  const conditionText = (condition: StudioCondition): string => {
+    const simple = (c: StudioCondition): string | undefined => {
+      if ('not' in c) {
+        const inner = simple(c.not);
+        return inner && !inner.includes(' ') ? `not ${inner}` : undefined;
+      }
+      if ('all' in c || 'any' in c || c.kind !== 'state' || c.owner !== undefined || Array.isArray(c.value)) return undefined;
+      const name = context.stateName(c.uid);
+      if (!name) return undefined;
+      if (c.op === 'is') return c.value === true ? name : c.value === false ? `not ${name}` : undefined;
+      const symbol = OP_SYMBOLS[c.op];
+      return symbol && (typeof c.value !== 'string' || /^[a-z0-9_]+$/i.test(c.value)) ? `${name} ${symbol} ${String(c.value)}` : undefined;
+    };
+    const parts = 'all' in condition ? condition.all.map(simple) : [simple(condition)];
+    if ('all' in condition && condition.all.length === 0) return JSON.stringify(condition);
+    return parts.every((p) => p !== undefined) ? parts.join(' and ') : JSON.stringify(condition);
+  };
+  const effectsText = (effects: StudioEffect[]): string => {
+    const parts = effects.map((e) => {
+      if ((e.kind !== 'set_state' && e.kind !== 'add_state' && e.kind !== 'toggle_state') || e.owner !== undefined) return undefined;
+      const name = context.stateName(e.uid);
+      if (!name) return undefined;
+      if (e.kind === 'toggle_state') return `toggle ${name}`;
+      if (e.kind === 'add_state') return `${name} ${e.amount < 0 ? '-' : '+'} ${Math.abs(e.amount)}`;
+      return typeof e.value === 'string' && !/^[a-z0-9_]+$/i.test(e.value) ? undefined : `${name} = ${String(e.value)}`;
+    });
+    return parts.every((p) => p !== undefined) ? parts.join(', ') : JSON.stringify(effects);
+  };
+  const write = (list: StudioConversationBlock[], indent: string) => {
+    list.forEach((block) => {
+      if (block.label) out.push(`${indent}#${block.label}`);
+      switch (block.kind) {
+        case 'line': {
+          const { speaker } = block;
+          const name =
+            speaker.type === 'character'
+              ? context.characterName(speaker.character ?? '')
+              : speaker.type === 'player'
+                ? 'Player'
+                : speaker.type === 'name'
+                  ? context.text(speaker.nameText ?? 0)
+                  : '';
+          const text = encodeText(context.text(block.text));
+          // narration that would read back as something else is written with an explicit narrator
+          const narration = looksLikeSyntax(text) ? `Narrator: ${text}` : text;
+          let line = name ? `${indent}${name}${block.emotion ? ` (${block.emotion})` : ''}: ${text}` : `${indent}${narration}`;
+          if (block.side) line += ` [side: ${block.side}]`;
+          if (block.condition) line += ` [if: ${conditionText(block.condition)}]`;
+          if (block.effects.length) line += ` [effects: ${effectsText(block.effects)}]`;
+          out.push(line);
+          break;
+        }
+        case 'choice':
+          block.options.forEach((option, i) => {
+            let line = `${indent}> ${encodeText(context.text(option.text))}`;
+            if (option.condition) line += ` [if: ${conditionText(option.condition)}]`;
+            if (option.effects.length) line += ` [effects: ${effectsText(option.effects)}]`;
+            if (block.cancel === i) line += ' [cancel]';
+            out.push(line);
+            write(option.blocks, `${indent}  `);
+          });
+          break;
+        case 'branch': {
+          out.push(`${indent}if ${conditionText(block.condition)}`);
+          write(block.then, `${indent}  `);
+          if (block.else.length) {
+            out.push(`${indent}else`);
+            write(block.else, `${indent}  `);
+          }
+          break;
+        }
+        case 'effects':
+          if (block.effects.length) out.push(`${indent}[effects: ${effectsText(block.effects)}]`);
+          break;
+        case 'jump':
+          out.push(`${indent}-> ${block.target}`);
+          break;
+        case 'end':
+          out.push(`${indent}end${block.outcome ? ` ${block.outcome}` : ''}`);
+          break;
+      }
+    });
+  };
+  write(blocks, '');
+  return out.join('\n');
+};

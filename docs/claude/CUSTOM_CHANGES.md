@@ -31,6 +31,11 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_805_World.rb` (M2) | `Game_Map#setup` installs placed events (keeping saved positions) before `map.entered` |
 | `scripts/tools/Studio2PSDK.rb` (M2) | folders `events` / `eventPlacements` compiled by `World::EventCompiler` into `:world_events` / `:event_placements` |
 | `scripts/script_index.txt` (M2) | loads `4_Systems_806_World_Events.rb` after the 805 file |
+| `scripts/4_Systems_807_World_Dialogue.rb` (new, M3) | `Studio::Character`, `Studio::Conversation`, `data_character`, `data_conversation`; `World::DialogueCompiler`, `World::Dialogue` (message prefix, text variables), `World::Voice`, `World::Barks` (+ `Bubble`); `Interpreter#world_context` sets "this character" (alias chain), `#play_conversation`, `#command_9301` (code 9301), conversation ops via `world_extra_node` (alias chain), `#world_show_message`; `PFM::Options#voice_sounds`; `GamePlay::Options::PREDEFINED_OPTIONS[:voice_sounds]` + `#initialize` alias adding it to the options order; `Spriteset_Map#update` alias runs barks |
+| `scripts/4_Systems_806_World_Events.rb` (M3) | events have `character` (default sprite); `show_message` compiles every Studio field; `world_message` delegates to the dialogue file; node `play_conversation`; unknown ops go to `world_extra_node` |
+| `scripts/4_Systems_004_Message.rb` (M3, **PSDK core**) | `UI::Message#start_text_animation`: the letter-reveal proc also calls `World::Voice.typed(text, count)` when the count changes (guarded by `defined?(World::Voice)`) |
+| `scripts/tools/Studio2PSDK.rb` (M3) | `WORLD_FOLDERS` table: `characters` -> `:world_characters`, `conversations` -> `:conversations` (`World::DialogueCompiler`) |
+| `scripts/script_index.txt` (M3) | loads `4_Systems_807_World_Dialogue.rb` after the 806 file |
 
 ## A. Story events and quest graph (new Studio pages + a PSDK script)
 | File | Purpose |
@@ -103,6 +108,24 @@ Spec and decisions: `docs/claude/milestones/M2_EVENT_RUNTIME.md` (section 10). R
 | `custom/tests/world/world_events_test.rb`, `world_roundtrip_test.rb` | Runtime against PSDK's real interpreter, Game_Event and RPG classes (32 + 3 benchmarks); Studio-saved files compiled by the game (8) |
 | `custom/tests/render/event_entry.tsx`, `build_event.mjs`, `i18n_stub.ts` | Event editor render test (16), exports what Studio saves |
 
+## J. Milestone 3: characters and dialogue (2026-12-25)
+Spec + decisions: `docs/claude/milestones/M3_CHARACTERS_DIALOGUE.md` (section 10).
+| File | Purpose |
+|---|---|
+| `src/models/entities/character.ts` | Character validator (portraits, voice, barks, nextTextId), `characterPortrait` (emotion -> neutral -> none) |
+| `src/models/entities/conversation.ts` | Recursive block validator (line, choice, branch, effects, jump, end), `walkConversationBlocks`, `conversationOutcomes` |
+| `src/utils/dialogue/conversationScript.ts` | Script box parser and writer (lossless: JSON for what the short form cannot say) |
+| `src/utils/dialogue/blockTree.ts`, `conversationOutputs.ts`, `conversationProblems.ts` | Block edits by id; Conversation node handles and wire remapping; problems |
+| `src/hooks/useDialogueData.ts` | Characters/conversations with their dialog files in one state update; safe text read/write |
+| `src/views/pages/database/Characters.page.tsx` | Database › Characters (list, name/description texts, sprite, portraits, voice, barks with conditions, used by) |
+| `src/views/pages/world/Conversations.page.tsx` | World › Conversations (outline editor with marker buttons, Script tab, Problems) |
+| `src/views/components/worldLogic/ProjectFileField.tsx`, `WorldShell.tsx` | Project file picker (stores names without extension); `WorldBoundary`, `TextField` |
+| Event side | `event.ts` (`character`), `showMessage.ts` (`character`, `emotion`), `worldCommands.ts` (`play_conversation`), `command.ts` (union + library), `eventCommandCreation.ts` (messages default to the event's character), `entityCreation.ts`, `CommandToNodes.ts`, `EventIcon.tsx`, `CommandEditorOverlay.tsx`, `WorldCommandEditor.tsx`, `WorldCommandNode.tsx` + `worldCommandSummary.ts` (outputs per outcome), `worldEventProblems.ts` (dialogue checks), `EventWorldPanel.tsx` ("This event is"), `ShowMessageEditor.tsx` (Speaker section), `ShowMessageCommand.tsx` (placeholder shows the character) |
+| Upstream file touched | `src/views/components/world/event/hooks/useEventFlow.tsx`: after a node editor closes, that node's edges are rebuilt too (outputs can be rewired) |
+| Wiring | `GlobalStateProvider.tsx` (`characters`, `conversations`, selected ids), `readProjectData.ts` (keys; `OPTIONAL_DATA_KEYS`), `deserializeProjectData.ts`, `useProjectData.ts` (`NO_SELECT_OPTION_KEYS`), `generateSelectedIdentifier.ts`, `Database.page.tsx`, `NavigationDatabase.tsx`, `World.Router.page.tsx`, `WorldNavigation.tsx`, `assets/i18n/en.json` |
+| `custom/tests/world/world_dialogue_test.rb`, `event_harness.rb` | Dialogue runtime against PSDK's real interpreter (31 + 3 benchmarks + 5 Studio-export playthrough checks); the headless game is now shared with `world_events_test.rb` (which takes the best of 3 map loads for its setup benchmark) |
+| `custom/tests/render/dialogue_entry.tsx` | Characters, Conversations, script round trip, Conversation node (36); exports what Studio saves (JSON + CSV) |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -114,6 +137,8 @@ Spec and decisions: `docs/claude/milestones/M2_EVENT_RUNTIME.md` (section 10). R
 - Signal listeners are not cleared between games yet (placed events release theirs on every map setup).
 - Milestone 2 playtest passed 2026-12-25; see the M2 spec section 10 for what is
   deliberately left for later (portraits, before-transition, map-linker neighbours, visual placement).
+- Milestone 3 is not playtested yet: see the M3 spec section 10 "Untested" (message window drawing, voice hook, options
+  row, bark bubble) and "Deferred".
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next

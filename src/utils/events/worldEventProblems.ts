@@ -4,6 +4,12 @@ import { INTERACTION_TRIGGERS, RUNTIME_TRIGGERS } from '@modelEntities/event/sta
 import { unknownRouteWords } from '@modelEntities/event/worldCommands/worldCommands';
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
+import type { StudioCharacter } from '@modelEntities/character';
+import { conversationOutcomes, type StudioConversation } from '@modelEntities/conversation';
+import { sameOutcomes } from '@utils/dialogue/conversationOutputs';
+
+/** Characters and conversations of the project (milestone 3), for the checks that need them */
+export type DialogueData = { characters: Record<string, StudioCharacter>; conversations: Record<string, StudioConversation> };
 
 /** Node types the game runs (PSDK fork, World::EventCompiler); every other node is skipped there */
 export const RUNTIME_COMMANDS: ReadonlySet<StudioEventCommandType> = new Set<StudioEventCommandType>([
@@ -11,14 +17,16 @@ export const RUNTIME_COMMANDS: ReadonlySet<StudioEventCommandType> = new Set<Stu
   'memorize_background_sounds', 'restore_background_sounds', 'wait_move_completion', 'start_quest', 'complete_quest', 'fail_quest',
   'manage_access_save_menu', 'manage_access_main_menu', 'open_save_menu', 'return_to_title_screen', 'show_screen_animation',
   'insert_script', 'condition', 'effects', 'once', 'move_event', 'teleport_player', 'teleport_event', 'change_screen_tone',
-  'call_event', 'emit_signal',
+  'call_event', 'emit_signal', 'play_conversation',
 ]);
 
 export type WorldEventProblem = { text: string; nodeId?: string };
 
 /** What would not work in the game, explained for the author (shown in the event's Problems section) */
-export const worldEventProblems = (event: StudioEvent, knownEvents: string[], mapIds: number[]): WorldEventProblem[] => {
+export const worldEventProblems = (event: StudioEvent, knownEvents: string[], mapIds: number[], dialogue?: DialogueData): WorldEventProblem[] => {
   const problems: WorldEventProblem[] = [];
+  const character = 'character' in event ? event.character : '';
+  if (dialogue && character && !dialogue.characters[character]) problems.push({ text: `This event is ${character}, who is not in the Characters database.` });
   const states = event.states ?? [];
   const commands = Object.entries(event.commands).filter((pair): pair is [string, NonNullable<(typeof pair)[1]>] => !!pair[1]);
   const starts = commands.filter(([, command]) => command.type === 'start');
@@ -70,6 +78,22 @@ export const worldEventProblems = (event: StudioEvent, knownEvents: string[], ma
       case 'move_event': {
         const unknown = unknownRouteWords(command.route);
         if (unknown.length) problems.push({ nodeId: id, text: `Unknown route words: ${unknown.join(', ')}` });
+        break;
+      }
+      case 'show_message':
+        if (dialogue && command.character && !dialogue.characters[command.character])
+          problems.push({ nodeId: id, text: `A message is spoken by ${command.character}, who is not in the Characters database.` });
+        break;
+      case 'play_conversation': {
+        if (!command.conversation) {
+          problems.push({ nodeId: id, text: 'A "conversation" node has no conversation.' });
+          break;
+        }
+        if (!dialogue) break;
+        const conversation = dialogue.conversations[command.conversation];
+        if (!conversation) problems.push({ nodeId: id, text: `Plays ${command.conversation}, which does not exist.` });
+        else if (!sameOutcomes(conversationOutcomes(conversation), command.outcomes))
+          problems.push({ nodeId: id, text: `The outcomes of ${command.conversation} changed: open the node and close it to update its outputs.` });
         break;
       }
       case 'emit_signal':

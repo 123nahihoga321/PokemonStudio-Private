@@ -26,9 +26,12 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   Claude can clone the repository (public) to read it at the start of a chat.
 - Event system (milestone 2, done and playtested 2026-12-25): World › Events (states, placements, problems) runs in game
   through fork `scripts/4_Systems_806_World_Events.rb`. Spec + decisions: `docs/claude/milestones/M2_EVENT_RUNTIME.md`.
-  Next: milestone 3 (characters and dialogue), spec `docs/claude/milestones/M3_CHARACTERS_DIALOGUE.md`; implement after
-  the owner answers its section 9. Story events stays until milestone 7 converts it; then
-  only the native event system remains.
+- Characters and dialogue (milestone 3, implemented 2026-12-25, waiting for playtest): Database › Characters, World ›
+  Conversations, Conversation node, Voice sounds option, barks; fork `scripts/4_Systems_807_World_Dialogue.rb` plus a
+  small hook in `4_Systems_004_Message.rb`. Spec + decisions: `docs/claude/milestones/M3_CHARACTERS_DIALOGUE.md`.
+  After the playtest: fix what it finds, then write the milestone 4 spec (see ARCHITECTURE.md milestone list).
+  Story events stays until milestone 7 converts it; then only the native event system remains.
+- Owner wishes for later: a map view inside Studio (or something better) for placing events (tooling milestone).
 - Render tests need `npm i --no-save esbuild jsdom` once; run `custom/tests/render/run.sh` before `custom/tests/world/run.sh`
   (it exports the editor's files for the Studio -> game round trip).
 - World system (milestone 1, done and playtested 2026-12-25): fork `scripts/4_Systems_805_World.rb`, Studio Database › World state.
@@ -47,4 +50,4 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - `npx eslint src/views/pages/database/StoryEvents.page.tsx` (0 errors)
 - `npm i --no-save esbuild jsdom && sh custom/tests/render/run.sh` (every line PASS, no THROWN)
 - `sh custom/tests/runtime/run.sh <PSDK scripts folder>` (runs the runtime against PSDK's real quest code; needs Ruby 3.x)
-- `sh custom/tests/world/run.sh <PSDK fork scripts folder>` (world system tests + 10,000-entry benchmarks; every line PASS)
+- `sh custom/tests/world/run.sh <PSDK fork scripts folder>` (world, event and dialogue tests + benchmarks + Studio -> game round trips; every line PASS)

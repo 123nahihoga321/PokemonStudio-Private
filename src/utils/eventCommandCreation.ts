@@ -18,6 +18,9 @@ export const createShowMessageCommand = (event: StudioEvent) => {
     lookToOtherEvent: '__undef__',
     minimap: '',
     portraits: [],
+    // an event that is a character speaks as that character by default
+    character: event.character ?? '',
+    emotion: '',
   };
 };
 
@@ -93,6 +96,7 @@ const createTeleportEventCommand = () => ({ target: 'this', x: 0, y: 0, directio
 const createChangeScreenToneCommand = () => ({ red: 0, green: 0, blue: 0, gray: 0, duration: 1, wait: true });
 const createCallEventCommand = () => ({ event: '' });
 const createEmitSignalCommand = () => ({ signal: 'custom.', subject: '' });
+const createPlayConversationCommand = () => ({ conversation: '', outcomes: [] });
 
 export const EventCommandCreation: Record<StudioEventCommandType, (event: StudioEvent) => Omit<StudioEventCommandData<StudioEventCommand>, 'type'>> =
   {
@@ -174,4 +178,5 @@ export const EventCommandCreation: Record<StudioEventCommandType, (event: Studio
     effects: createEffectsCommand,
     once: dummy,
     emit_signal: createEmitSignalCommand,
+    play_conversation: createPlayConversationCommand,
   };

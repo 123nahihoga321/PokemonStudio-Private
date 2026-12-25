@@ -10,6 +10,8 @@ import { EVENT_COMMAND_SHOW_MESSAGE_VALIDATOR, StudioEventCommandShowMessage } f
 import { useInputAttrsWithLabel } from '@src/hooks/useInputAttrs';
 import { useZodForm } from '@src/hooks/useZodForm';
 import { useGetProjectText, useSetProjectText } from '@utils/ReadingProjectText';
+import { useGlobalState } from '@src/GlobalStateProvider';
+import { SUGGESTED_EMOTIONS } from '@modelEntities/character';
 import React, { forwardRef, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styled from 'styled-components';
@@ -27,6 +29,8 @@ const SHOW_MESSAGE_EDITOR_SCHEMA = EVENT_COMMAND_SHOW_MESSAGE_VALIDATOR.pick({
   lookToOtherEvent: true,
   minimap: true,
   portraits: true,
+  character: true,
+  emotion: true,
 });
 
 const InfoContainer = styled.span`
@@ -58,6 +62,25 @@ export const ShowMessageEditor = forwardRef<EditorHandlingClose, EventEditorProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+  // Verdia milestone 3: speaker from the Characters database (name box, colour, emotion portrait, voice)
+  const [{ projectData }] = useGlobalState();
+  const characterOptions = useMemo(
+    () => [
+      { value: '', label: 'Nobody (free name below)' },
+      ...Object.keys(projectData.characters ?? {})
+        .sort()
+        .map((symbol) => ({ value: symbol, label: symbol })),
+      ...(command.character && !projectData.characters?.[command.character] ? [{ value: command.character, label: `${command.character} (missing)` }] : []),
+    ],
+    [projectData.characters, command.character],
+  );
+  const emotionOptions = useMemo(() => {
+    const words = new Set<string>(SUGGESTED_EMOTIONS);
+    Object.values(projectData.characters ?? {}).forEach((c) => c.portraits.forEach((p) => p.emotion && words.add(p.emotion)));
+    if (command.emotion) words.add(command.emotion);
+    words.delete('neutral');
+    return [{ value: '', label: 'neutral' }, ...[...words].sort().map((word) => ({ value: word, label: word }))];
+  }, [projectData.characters, command.emotion]);
   const lookToEventOptions = useMemo(
     () => [{ value: '__undef__', label: t('none') }],
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -125,6 +148,14 @@ export const ShowMessageEditor = forwardRef<EditorHandlingClose, EventEditorProp
           </InputContainer>
           <Toggle name="allowSkipping" label={t('event_command_allow_skipping')} />
         </PaddedInputContainer>
+        <InputGroupCollapse title="Speaker (character)" gap="24px" noMargin>
+          <Select name="character" label="Character" options={characterOptions} />
+          <Select name="emotion" label="Emotion" options={emotionOptions} />
+          <InfoContainer>
+            The character's name box, colour, voice and emotion portrait. A free name below replaces the name; portraits set here replace the
+            emotion portrait.
+          </InfoContainer>
+        </InputGroupCollapse>
         <DarkButtonEditResponsive onClick={() => dialogsRef.current?.openDialog('portraits')}>
           {t('event_command_edit_portraits')}
         </DarkButtonEditResponsive>
