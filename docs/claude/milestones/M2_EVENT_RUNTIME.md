@@ -1,6 +1,6 @@
 # Milestone 2 — Event runtime (states, triggers, placement, first commands)
 
-Status: implemented 2026-12-25 (Studio + fork patches, all tests and benchmarks pass); owner playtest pending.
+Status: done. Implemented 2026-12-25; owner playtest passed 2026-12-25.
 Owner's answers to section 9 and the decisions taken while building: section 10.
 Implements ARCHITECTURE.md section 3 on top of milestone 1 (world state, conditions, effects, signals).
 Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`). One patch per repo.

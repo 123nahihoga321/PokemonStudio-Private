@@ -24,9 +24,10 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - Delivery: each milestone is one commit per repo, delivered as a `git format-patch` file applied with `git am --keep-cr`
   (`--keep-cr` is needed: PSDK's `script_index.txt` uses CRLF line endings).
   Claude can clone the repository (public) to read it at the start of a chat.
-- Event system (milestone 2, done 2026-12-25, playtest pending): World › Events (states, placements, problems) runs in game
+- Event system (milestone 2, done and playtested 2026-12-25): World › Events (states, placements, problems) runs in game
   through fork `scripts/4_Systems_806_World_Events.rb`. Spec + decisions: `docs/claude/milestones/M2_EVENT_RUNTIME.md`.
-  Next after the playtest: milestone 3 (characters and dialogue). Story events stays until milestone 7 converts it; then
+  Next: milestone 3 (characters and dialogue), spec `docs/claude/milestones/M3_CHARACTERS_DIALOGUE.md`; implement after
+  the owner answers its section 9. Story events stays until milestone 7 converts it; then
   only the native event system remains.
 - Render tests need `npm i --no-save esbuild jsdom` once; run `custom/tests/render/run.sh` before `custom/tests/world/run.sh`
   (it exports the editor's files for the Studio -> game round trip).

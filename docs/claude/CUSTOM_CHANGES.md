@@ -112,7 +112,7 @@ Spec and decisions: `docs/claude/milestones/M2_EVENT_RUNTIME.md` (section 10). R
 - Story events renames are not mirrored into World state entries it imported (re-run Import for new values; renamed ones stay
   under their old name until Story events is migrated in milestone 7).
 - Signal listeners are not cleared between games yet (placed events release theirs on every map setup).
-- Milestone 2 runtime is untested inside the game until the owner's playtest; see the M2 spec section 10 for what is
+- Milestone 2 playtest passed 2026-12-25; see the M2 spec section 10 for what is
   deliberately left for later (portraits, before-transition, map-linker neighbours, visual placement).
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
