@@ -34,7 +34,8 @@ Owner: creative director. Claude: architect and lead developer. Decided 2026-12-
 | New databases: characters, factions, conversations, cutscenes, world state | One JSON per entity in `Data/Studio/<folder>/`, with `dbSymbol` and `id`, like quests or items | `Studio::Character`, `Studio::Faction`... compiled by `Studio2PSDK` into `psdk.dat`; read with `data_character(:sym)` etc., like `data_quest`, `data_item` |
 | Names and descriptions, dialogue lines | Text IDs into PSDK's CSV files (`csvFileId`), like every Studio name | PSDK's text system (`text_get`, CSV), so everything stays translatable |
 | On/off flags | Named flags in the world state database | `$game_switches` (each flag owns a stable switch ID) |
-| Numbers, choices, text | Named values | `$game_variables` (each value owns a stable variable ID) |
+| Numbers, choices, references | Named values | `$game_variables` (each value owns a stable variable ID; PSDK variables hold integers only) |
+| Text values | Named text | `$game_self_variables` under a world-state key (PSDK's store for non-numbers) |
 | Per-event, per-character, per-map, per-quest state | Scoped state | `$game_self_switches` / `$game_self_variables` (hash keyed by scope; only values that were set use memory) |
 | Native events | Studio's event files and tree (`Data/Studio/events/`) | `Game_Event` instances whose pages are the event's states; graphs run by PSDK's `Interpreter`, extended in the fork |
 | Quests | Studio's quest database, extended | `PFM::Quests` and `Studio::Quest`, extended |

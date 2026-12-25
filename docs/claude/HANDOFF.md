@@ -1,7 +1,7 @@
 # Working agreements (read first in a new conversation)
 
 Read this file, `ARCHITECTURE.md` (the design every milestone builds toward) and `CUSTOM_CHANGES.md` (what exists today)
-instead of re-auditing the codebase. PSDK source: clone the fork from GitLab (reachable since 2026-12-25).
+instead of re-auditing the codebase. The current milestone's spec is in `docs/claude/milestones/`. PSDK source: clone the fork from GitLab (reachable since 2026-12-25).
 
 ## What we are building
 A professional-quality, extensible Pokémon RPG development platform on Pokémon Studio (editor) + PSDK (runtime) + Tiled (maps),
