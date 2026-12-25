@@ -226,7 +226,8 @@ $options.language = 'en'
 # ---- barks ----------------------------------------------------------------------------------------------------------
 class FakeBubble
   attr_reader :text
-  def initialize(_viewport, _character, text) = (@text = text; @frames = 3)
+  attr_reader :sprite
+  def initialize(_viewport, _character, text, sprite = nil) = (@text = text; @frames = 3; @sprite = sprite)
   def update = (@frames -= 1)
   def done? = @frames <= 0
   def dispose = nil
@@ -250,6 +251,27 @@ check('barks: the bubble goes away and the cooldown holds the next one', World::
 Graphics.frame_count += 6 * 60
 tick.call
 check('barks: after the cooldown it speaks again', World::Barks.bubbles.size == 1)
+# the bubble sits on the character's sprite as drawn (PSDK scales positions by the tile zoom, sprites anchor bottom centre)
+FakeSprite = Struct.new(:character, :x, :y, :src_rect, :zoom_y) do
+  def disposed? = false
+end
+lyra_sprite = FakeSprite.new($game_map.events[20_001], 80, 120, Struct.new(:height).new(32), 0.5)
+spriteset = Spriteset_Map.new
+spriteset.instance_variable_set(:@character_sprites, [FakeSprite.new($game_player, 0, 0, nil, 1), lyra_sprite])
+World::Barks.clear
+Graphics.frame_count += 600
+Graphics.frame_count = (Graphics.frame_count / 10 + 1) * 10
+World::Barks.update(:vp, spriteset)
+check('barks: the bubble gets the sprite that draws the character', World::Barks.bubbles[20_001]&.sprite.equal?(lyra_sprite))
+bubble = World::Barks::Bubble.allocate
+bubble.instance_variable_set(:@sprite, lyra_sprite)
+check('barks: bubble anchor is the top centre of the drawn sprite (zoom applied)', bubble.send(:anchor) == [80, 104.0])
+module Configs
+  def self.display = Struct.new(:tilemap_settings).new(Struct.new(:character_tile_zoom).new(0.5))
+end
+bubble.instance_variable_set(:@sprite, nil)
+bubble.instance_variable_set(:@character, Struct.new(:screen_x, :screen_y).new(100, 200))
+check('barks: without a sprite, the character position is scaled by the tile zoom like PSDK does', bubble.send(:anchor) == [50.0, 84.0])
 World::Barks.bubble_class = Class.new { def initialize(*) = raise('no window') }
 World::Barks.clear
 out = capture { World.trace = true; Graphics.frame_count += 600; tick.call; tick.call; World.trace = false }

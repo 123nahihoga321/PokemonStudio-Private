@@ -137,8 +137,9 @@ Spec + decisions: `docs/claude/milestones/M3_CHARACTERS_DIALOGUE.md` (section 10
 - Signal listeners are not cleared between games yet (placed events release theirs on every map setup).
 - Milestone 2 playtest passed 2026-12-25; see the M2 spec section 10 for what is
   deliberately left for later (portraits, before-transition, map-linker neighbours, visual placement).
-- Milestone 3 is not playtested yet: see the M3 spec section 10 "Untested" (message window drawing, voice hook, options
-  row, bark bubble) and "Deferred".
+- Milestone 3 playtest passed 2026-12-25 except the bark bubble position (PSDK draws characters at screen position x tile
+  zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
+  Deferred items: M3 spec section 10.
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next

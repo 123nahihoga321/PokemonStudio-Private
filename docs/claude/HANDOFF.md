@@ -26,10 +26,11 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   Claude can clone the repository (public) to read it at the start of a chat.
 - Event system (milestone 2, done and playtested 2026-12-25): World › Events (states, placements, problems) runs in game
   through fork `scripts/4_Systems_806_World_Events.rb`. Spec + decisions: `docs/claude/milestones/M2_EVENT_RUNTIME.md`.
-- Characters and dialogue (milestone 3, implemented 2026-12-25, waiting for playtest): Database › Characters, World ›
+- Characters and dialogue (milestone 3, done and playtested 2026-12-25): Database › Characters, World ›
   Conversations, Conversation node, Voice sounds option, barks; fork `scripts/4_Systems_807_World_Dialogue.rb` plus a
   small hook in `4_Systems_004_Message.rb`. Spec + decisions: `docs/claude/milestones/M3_CHARACTERS_DIALOGUE.md`.
-  After the playtest: fix what it finds, then write the milestone 4 spec (see ARCHITECTURE.md milestone list).
+  Next: milestone 4 spec (see ARCHITECTURE.md milestone list and the roadmap agreed after M3).
+- New i18n keys go into every `assets/i18n/*.json` (the owner synced M3's by hand), not only `en.json`.
   Story events stays until milestone 7 converts it; then only the native event system remains.
 - Owner wishes for later: a map view inside Studio (or something better) for placing events (tooling milestone).
 - Render tests need `npm i --no-save esbuild jsdom` once; run `custom/tests/render/run.sh` before `custom/tests/world/run.sh`

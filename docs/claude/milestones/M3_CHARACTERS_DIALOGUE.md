@@ -1,6 +1,7 @@
 # Milestone 3 — Characters and dialogue
 
-Status: implemented 2026-12-25 (section 10); waiting for the owner's playtest (section 8).
+Status: done. Implemented and playtested 2026-12-25; the bark bubble floated away from its character and was fixed the same day
+(it now sits on the character's drawn sprite).
 Implements ARCHITECTURE.md sections 6 (characters database, barks) and 7 (dialogue) on top of milestones 1 (world state,
 conditions, effects, signals) and 2 (events in the game). Relationships, factions and schedules come in milestone 6;
 this milestone gives them their owners (characters) and their voice (conversations).
