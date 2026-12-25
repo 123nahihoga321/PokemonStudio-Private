@@ -27,6 +27,8 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - World system (milestone 1, done 2026-12-25, playtest pending): fork `scripts/4_Systems_805_World.rb`, Studio Database › World state.
   New code uses world state by uid, conditions/effects JSON (`worldLogic.ts`) and signals; never raw switch numbers.
   Fork Ruby must stay Ruby 3.0-compatible (PSDK ships Ruby 3.0.1).
+  Hook PSDK methods with `alias_method` chaining (guarded by `unless method_defined?`), never `prepend`: project scripts
+  alias the same methods and alias + prepend loops forever. Test new hooks with `world_compat_test.rb`.
 - Story events: editor `src/views/pages/database/StoryEvents.page.tsx`; runtime `custom/psdk-scripts/00200_story_events.rb`.
   After editing the Ruby file run `node scripts/syncStoryScript.cjs` (Studio bundles it and installs it into
   `<game>/scripts/` when the Story events page opens). PSDK only loads project scripts named `NNNNN_name.rb`.

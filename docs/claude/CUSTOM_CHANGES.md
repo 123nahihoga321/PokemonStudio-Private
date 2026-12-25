@@ -24,7 +24,7 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 ### PSDK core changes (fork only)
 | File | Change (milestone 1, 2026-12-25) |
 |---|---|
-| `scripts/4_Systems_805_World.rb` (new) | `Studio::StateGroup` + `::Entry`, `data_state_group`; `World::Registry`, `State`, `Conditions`, `Effects`, `Signals`, `Context`; `PFM::World` saved as `$world` (`on_player_initialize` / `on_expand_global_variables`); `PFM::Quests#verdia_state?`, `verdia_unlocked?`, `objective_done?`, `verdia_complete_objective`, `verdia_apply`; signals by `prepend` on `PFM::Quests#check_up_signal` (quest.started/finished/failed), `PFM::Bag#add_item` (item.obtained), `Game_Map#setup` (map.entered), `Game_Switches#[]=` / `Game_Variables#[]=` (state.changed, watched ids only); helpers `state`, `set_state`, `condition?`, `emit_signal` (global and `Interpreter`, which also has `run_effects`, `world_context`) |
+| `scripts/4_Systems_805_World.rb` (new) | `Studio::StateGroup` + `::Entry`, `data_state_group`; `World::Registry`, `State`, `Conditions`, `Effects`, `Signals`, `Context`; `PFM::World` saved as `$world` (`on_player_initialize` / `on_expand_global_variables`); `PFM::Quests#verdia_state?`, `verdia_unlocked?`, `objective_done?`, `verdia_complete_objective`, `verdia_apply`; signals by `alias_method` chaining (never `prepend`) on `PFM::Quests#check_up_signal` (quest.started/finished/failed), `PFM::Bag#add_item` (item.obtained), `Game_Map#setup` (map.entered), `Game_Switches#[]=` / `Game_Variables#[]=` (state.changed, watched ids only); helpers `state`, `set_state`, `condition?`, `emit_signal` (global and `Interpreter`, which also has `run_effects`, `world_context`) |
 | `scripts/script_index.txt` | loads `4_Systems_805_World.rb` after `4_Systems_800_Quest.rb` (file keeps CRLF) |
 | `scripts/tools/Studio2PSDK.rb` | folder `worldStates` -> `:world_states`; empty folder allowed (undef group); `Studio::StateGroup::Entry.try_create` first in `psdk_studio_object_from_hash` (keeps strings) |
 
@@ -71,7 +71,7 @@ Spec: `docs/claude/milestones/M1_FOUNDATIONS.md`. Runtime: fork file above.
 | `src/views/components/worldLogic/*` | `WorldShell`, `VirtualList`, `CommitInput`, `StatePicker`, `ConditionEditor`, `EffectEditor`, field inputs, `worldLogicData` |
 | Wiring | `GlobalStateProvider.tsx` (`worldStates`, `worldStateIds`, `savingWorldStateIds`, `selectedDataIdentifier.worldState`), `readProjectData.ts` (key, empty folder, counters file), `deserializeProjectData.ts`, `useProjectLoadProcessor.ts`, `useProjectLoad/types.ts`, `useProjectSave/*` (step `saveWorldStateIds`), `useProjectData.ts` (`useProjectWorldStates`), `generateSelectedIdentifier.ts`, `preload.ts`, `main/index.ts`, `Database.page.tsx`, `NavigationDatabase.tsx` |
 | `src/views/pages/database/StoryEvents.page.tsx` | Save now gives new values a number above every number it used before and skips ids owned by World state (it used `901 + count`, which could repeat a deleted value's number) |
-| `custom/tests/world/*` | Ruby tests (97) and 10,000-entry benchmarks against the fork's real files |
+| `custom/tests/world/*` | Ruby tests (97) and 10,000-entry benchmarks against the fork's real files; `world_compat_test.rb` loads the world file with `custom/psdk-scripts` in game order |
 | `custom/tests/render/world_entry.tsx`, `world_stub.tsx`, `run.sh` | World state page render test with 10,000 entries |
 
 Decisions taken while implementing (spec deviations): psdk.dat key is `:world_states` (Ruby naming, like `:trainer_classes`);
@@ -85,6 +85,8 @@ Benchmarks on the build machine: registry 8 ms, condition 0.7 µs, emit 0.4-0.7 
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
 - Milestone 1 runtime is untested inside the game until the owner's playtest; benchmarks ran on a faster CPU than the target.
+- Fixed after the first playtest (2026-12-25): the fork hooked `Game_Map#setup` and `check_up_signal` with `prepend` while
+  `00200_story_events.rb` aliases them; Ruby then loops between the two (SystemStackError at the first map).
 - Story events renames are not mirrored into World state entries it imported (re-run Import for new values; renamed ones stay
   under their old name until Story events is migrated in milestone 7).
 - Signal listeners are not cleared between games yet (no in-game subscribers exist before milestone 2).

@@ -5,5 +5,6 @@ set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 WORK="$(mktemp -d)"
 ruby "$DIR/world_test.rb" "$1" "$WORK"
+ruby -W0 "$DIR/world_compat_test.rb" "$1" "$DIR/../../psdk-scripts"
 WORK="$(mktemp -d)"
 ruby "$DIR/world_bench.rb" "$1" "$WORK"
