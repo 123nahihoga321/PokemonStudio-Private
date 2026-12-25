@@ -245,9 +245,14 @@ Each milestone is one coherent, tested commit set; later ones depend on earlier 
    debug trace; first real commands (message, choice, wait, conditions, state, move, teleport, sound, screen effects).
 3. **Characters and dialogue**: characters database, conversation editor, portraits, barks.
 4. **Quests 2.0**: stages, automatic objectives, branches, fail conditions, outcomes, two-way references.
-5. **Cutscenes**: timeline editor and runtime, actors, camera, skipping, pre-loading.
+5. **Cutscenes**: timeline editor and runtime, actors, camera, skipping, pre-loading; a basic **map view inside Studio**
+   (click a tile to place events and characters, see what is where; cutscenes pick spots on it) — moved here from
+   Tooling by the owner, 2026-12-25.
 6. **Living world**: schedules, relationships, factions, memory.
 7. **Migration**: convert Story events data, retire the Story events page; complete every remaining command; templates library.
+   Then a **consolidation and polish milestone**: the owner playtests the whole story toolkit (events, quests, characters,
+   dialogue, cutscenes, living world) and sends all notes at once (including notes held back from M1-M3, e.g. on barks);
+   done before milestone 8.
 8. **Weave**: encounters, battle hooks, item effects, time and calendar, regions, codex, achievements.
 9. **Tooling**: problem checker, in-game debug console, cutscene preview.
 Then: UI editor, trainer and NPC AI.

@@ -29,7 +29,11 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - Characters and dialogue (milestone 3, done and playtested 2026-12-25): Database › Characters, World ›
   Conversations, Conversation node, Voice sounds option, barks; fork `scripts/4_Systems_807_World_Dialogue.rb` plus a
   small hook in `4_Systems_004_Message.rb`. Spec + decisions: `docs/claude/milestones/M3_CHARACTERS_DIALOGUE.md`.
-  Next: milestone 4 spec (see ARCHITECTURE.md milestone list and the roadmap agreed after M3).
+  Bark bubble position fix playtested OK. Next: write the milestone 4 spec (Quests 2.0) in a new chat.
+- Roadmap agreed 2026-12-25 (ARCHITECTURE.md milestone list): M4 Quests 2.0, M5 Cutscenes + basic map view in Studio,
+  M6 Living world (also `{rival}`, barks per state), M7 Migration, then a consolidation/polish milestone with all of the
+  owner's notes, then M8 Weave (also a trainer's character), M9 Tooling. Small annoyances found before then are folded
+  into the next milestone, not patched separately.
 - New i18n keys go into every `assets/i18n/*.json` (the owner synced M3's by hand), not only `en.json`.
   Story events stays until milestone 7 converts it; then only the native event system remains.
 - Owner wishes for later: a map view inside Studio (or something better) for placing events (tooling milestone).
