@@ -84,7 +84,7 @@ Benchmarks on the build machine: registry 8 ms, condition 0.7 µs, emit 0.4-0.7 
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
-- Milestone 1 runtime is untested inside the game until the owner's playtest; benchmarks ran on a faster CPU than the target.
+- Milestone 1 playtest passed 2026-12-25; benchmarks ran on a faster CPU than the target.
 - Fixed after the first playtest (2026-12-25): the fork hooked `Game_Map#setup` and `check_up_signal` with `prepend` while
   `00200_story_events.rb` aliases them; Ruby then loops between the two (SystemStackError at the first map).
 - Story events renames are not mirrored into World state entries it imported (re-run Import for new values; renamed ones stay

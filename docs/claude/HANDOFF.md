@@ -24,7 +24,9 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - Delivery: each milestone is one commit per repo, delivered as a `git format-patch` file applied with `git am --keep-cr`
   (`--keep-cr` is needed: PSDK's `script_index.txt` uses CRLF line endings).
   Claude can clone the repository (public) to read it at the start of a chat.
-- World system (milestone 1, done 2026-12-25, playtest pending): fork `scripts/4_Systems_805_World.rb`, Studio Database › World state.
+- Next: milestone 2, event runtime. Spec `docs/claude/milestones/M2_EVENT_RUNTIME.md`; implement after the owner answers
+  its section 9.
+- World system (milestone 1, done and playtested 2026-12-25): fork `scripts/4_Systems_805_World.rb`, Studio Database › World state.
   New code uses world state by uid, conditions/effects JSON (`worldLogic.ts`) and signals; never raw switch numbers.
   Fork Ruby must stay Ruby 3.0-compatible (PSDK ships Ruby 3.0.1).
   Hook PSDK methods with `alias_method` chaining (guarded by `unless method_defined?`), never `prepend`: project scripts

@@ -1,6 +1,6 @@
 # Milestone 1 — Foundations (world state, conditions, effects, signals, saves)
 
-Status: implemented 2026-12-25 (Studio + fork patches, all tests and benchmarks pass); owner playtest pending.
+Status: done. Implemented 2026-12-25; owner playtest passed 2026-12-25 (after the alias/prepend startup fix).
 What was built and the decisions taken while building it: `CUSTOM_CHANGES.md` section H.
 
 Implements ARCHITECTURE.md sections 1A, 1B, 2 and 9. Everything later (events, quests 2.0, cutscenes) depends on it.
