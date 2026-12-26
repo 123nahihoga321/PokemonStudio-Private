@@ -222,7 +222,7 @@ Spec: `docs/claude/milestones/H1_MEMORY_AND_LINES.md`, section 18. Fork: `4_Syst
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-Owner playtest of Habitat H1.1 (steps in `docs/claude/milestones/H1_MEMORY_AND_LINES.md`, section 18), then the H2 spec (map view).
+Build Habitat H2.1 (map view: spec `docs/claude/milestones/H2_MAP_VIEW.md`, section 15 first). H1.1 playtest passed 2026-12-26.
 
 ## D. Story Debug Toolkit (branch claude/story-debug-toolkit)
 Debug mode only (`debug?`): the game prints which story steps run and which way each condition went

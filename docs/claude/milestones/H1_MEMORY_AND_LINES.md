@@ -1,6 +1,6 @@
 # Habitat H1 — Memory and lines
 
-Status: built 2026-12-26 (sections 16, 17); playtested by the owner, then roles and taking turns added (section 18, H1.1).
+Status: built 2026-12-26 (sections 16, 17); playtested by the owner, then roles and taking turns added (section 18, H1.1). Done: H1.1 playtested OK 2026-12-26.
 **Sections 15 to 18 override the earlier sections; section 18 replaces "importance" everywhere.**
 Implements the first two parts of Habitat (`claude/habitat-plan.md`: Memory, Lines) and the **rules** kind of ARCHITECTURE.md
 section 1C, on top of M1 (world state, conditions, effects, signals), M2 (events), M3 (characters, conversations, barks)
