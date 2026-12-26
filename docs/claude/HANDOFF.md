@@ -38,6 +38,9 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **H0 Graph fixes: implemented 2026-12-26, waiting for the owner's playtest.** Studio only, no PSDK change. Spec, decisions and
   playtest: `docs/claude/milestones/H0_GRAPH_FIXES.md`. Next: fix what the playtest finds, then write the H1 spec
   (memory and lines).
+- **Story model (decided 2026-12-26): three kinds of logic, state, rules and scenes**, on one base; conversations and
+  cutscenes are one Scenes library with script, timeline and graph views; quest stages own their lines and scenes, written on
+  the quest page. ARCHITECTURE.md section 1C. The H1 spec must follow it (a line's result plays any scene).
 - Every graph uses `src/views/components/graph/*` and `useGraphHistory`; a new graph page uses them too, never its own keys,
   menu or arrows.
 - New i18n keys go into every `assets/i18n/*.json` (the owner synced M3's by hand), not only `en.json`.

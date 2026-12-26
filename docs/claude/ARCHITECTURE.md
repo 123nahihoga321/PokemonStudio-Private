@@ -4,8 +4,9 @@ The design every milestone builds toward. Read with `HANDOFF.md` (how we work) a
 Owner: creative director. Claude: architect and lead developer. Decided 2026-12-25.
 
 ## 0. Decisions already taken
-- **One event system**, built on Studio's native event editor (World > Events, "Event V3"). The separate Story events page is
-  migrated into it and then retired. Old RPG Maker XP / Tiled events keep running beside it, untouched.
+- **One story model** (section 1C): state, rules and scenes on shared memory, conditions, effects and signals. Studio's
+  native event editor (World > Events, "Event V3") is its graph view. The separate Story events page is converted into it
+  and then retired. Old RPG Maker XP / Tiled events keep running beside it, untouched.
 - **We own the engine.** PSDK is our fork (`DoranVale/pokemonsdk-verdia`). Official PSDK and Studio updates are optional and
   will not be relied on. Engine changes are as large as the design needs; each is listed in `CUSTOM_CHANGES.md`.
 - **One with PSDK.** Every new concept follows PSDK's and Studio's existing design (section 1A). We extend PSDK's own classes
@@ -31,7 +32,7 @@ Owner: creative director. Claude: architect and lead developer. Decided 2026-12-
 ## 1A. One with PSDK: how new concepts map onto existing design
 | Concept | Studio (editor side) | PSDK (runtime side) |
 |---|---|---|
-| New databases: characters, factions, conversations, cutscenes, world state | One JSON per entity in `Data/Studio/<folder>/`, with `dbSymbol` and `id`, like quests or items | `Studio::Character`, `Studio::Faction`... compiled by `Studio2PSDK` into `psdk.dat`; read with `data_character(:sym)` etc., like `data_quest`, `data_item` |
+| New databases: characters, factions, scenes, world state | One JSON per entity in `Data/Studio/<folder>/`, with `dbSymbol` and `id`, like quests or items | `Studio::Character`, `Studio::Faction`... compiled by `Studio2PSDK` into `psdk.dat`; read with `data_character(:sym)` etc., like `data_quest`, `data_item` |
 | Names and descriptions, dialogue lines | Text IDs into PSDK's CSV files (`csvFileId`), like every Studio name | PSDK's text system (`text_get`, CSV), so everything stays translatable |
 | On/off flags | Named flags in the world state database | `$game_switches` (each flag owns a stable switch ID) |
 | Numbers, choices, references | Named values | `$game_variables` (each value owns a stable variable ID; PSDK variables hold integers only) |
@@ -56,12 +57,52 @@ Designed and benchmarked for at least: 10,000 flags and values, 5,000 events, 1,
 - **Saves**: flags are bit-packed by PSDK (10,000 flags ≈ 1.25 KB); scoped state stores only values that were set.
 - **Tooling**: the problem checker and reference index update incrementally in the background, never by re-reading the project.
 
+## 1C. Three kinds of logic (decided with the owner 2026-12-26)
+Conversations, cutscenes, quests and world events are not separate systems, and they are not one generic event either
+(the RPG Maker way: no journal, no safe skipping, no checks, switch spaghetti). Every piece of story logic has one of
+three shapes, on the shared base of section 2 and with the same tools (Used by, Problems, Why?):
+
+| Kind | What it is | Covers | Saved |
+|---|---|---|---|
+| **State** | Facts and progress that last | Memory (world state + automatic records), quest stages and objectives; later friendship levels, faction ranks, chapter | Yes |
+| **Rules** | "When this happens, the best matching thing happens" | Event states, lines, barks, greetings, schedule entries; later storylets | Only "heard" and "once" marks |
+| **Scenes** | Things that happen over time | Conversations, cutscenes, event graphs | Never halfway |
+
+- **The loop.** A rule's result changes state, plays a scene, or both. A scene changes the world only through effects.
+  Every change emits a signal, which moves quests on and decides which rules match next.
+- **Nothing waits across a save inside a scene.** PSDK saves with Marshal, which cannot store a running fiber, and an edit
+  between two saves would invalidate the position anyway. Anything that spans time ("come back in three days") is state
+  plus a rule.
+- **Scenes: one model, one runner, three views.** The runner is the M2/M3 node runner inside PSDK's `Interpreter`. Views:
+  script (lines and choices: today's conversation editor and script box), timeline (actor, camera and audio tracks: H5),
+  graph (branching: today's event editor). Each scene has a home view; the others show what they can. A scene is written
+  inline where it is used (a line's result, a stage start, an event) and becomes a named scene in the Scenes library with
+  one action ("Make reusable"). Each step is marked "presentation" or "changes the world", so skipping applies the changes
+  and places the actors (5.4); skipping stops at choices and battles.
+- **Rules: one selection engine, two orders.** "First true in order" (event states: what a placement looks like and does)
+  and "most specific, then unheard, then random" (lines, barks, greetings). Evaluated when something happens (talk, map
+  entry, signal, state change), indexed by trigger and by what the condition reads; never every frame.
+- **State: quests are stage machines with stable keys** (M4). The same machine can later run friendship levels and faction
+  ranks (stages with effects on entry) instead of new systems.
+- **Ownership and windows.** Every rule and scene has an owner: a quest stage, a character, a background type, a map or an
+  event. A quest's stages own the lines and scenes they cause; those are written on the quest page, stored as rules on the
+  character or type, shown on the character page ("from The Old Rod") and on the map view. One copy, several windows.
+  Renaming, moving or deleting an owner lists what it owns.
+- **A ladder, not a rewrite.** One line → several lines → a line with effects → a line that plays a scene → choices, actors,
+  camera → owned by a quest stage. Each step adds to the previous one.
+- **Who drives an actor.** A scene borrows a character; priority scene > schedule > idle behaviour; barks are muted during
+  scenes; the character goes back to its schedule afterwards.
+- **Words in Studio:** Map, Characters, Lines, Scenes, Quests, Memory. "Event" stays for old events and one-off graph moments.
+- Owner decisions: the three kinds instead of one event form; one Scenes library for conversations and cutscenes. Claude's
+  calls (asked to decide): the quest page is where each stage's lines and scenes are written; the quest page UI is part of
+  the H1 spec.
+
 ## 2. The loom: how the systems flow through each other
 Four shared building blocks connect every system. They are built first (milestone 1) because everything else stands on them.
 
 ```
                  ┌──────────── Studio (authoring) ────────────┐
-   Databases:  Characters · Factions · World state · Quests · Conversations · Cutscenes · Events · Items · Pokémon · Maps
+   Databases:  Characters · Factions · Memory · Quests · Scenes · Events · Items · Pokémon · Maps
                  └───────────────┬────────────────────────────┘
                                  │ compile (Studio2PSDK, extended)
                  ┌───────────────▼────────────────────────────┐
@@ -148,7 +189,8 @@ Extend PSDK's own quest system (`PFM::Quests`, Studio quest database) in the for
 - Giver and turn-in characters, rewards, categories (main / side / character / faction), repeatable quests.
 
 ### 4.2 The relationship
-- **Quests never contain scripts.** They describe goals and outcomes; events do the acting.
+- **Quests never run scripts; they own the content that does** (section 1C). A quest describes goals and outcomes; the lines
+  and scenes of its stages are rules and scenes owned by the quest and written on its page.
 - Events change quests through effects (start, advance stage, complete objective, fail).
 - Quests talk back through signals and conditions: an event state can be "while quest X is at stage 2", and an event can
   trigger "when quest X finishes".
@@ -157,13 +199,14 @@ Extend PSDK's own quest system (`PFM::Quests`, Studio quest database) in the for
 
 ## 5. Cutscenes
 ### 5.1 Authoring
-A cutscene is a timeline with tracks, edited in Studio, with a sequential "story list" view of the same data for simple scenes:
+A cutscene is a scene (section 1C) with actors, camera and audio, edited in the timeline view; the script view shows the same
+data as a list. There is no separate cutscene database:
 - **Actors**: roles bound to characters, the player, the follower Pokémon, or temporary actors spawned for the scene.
   Move (path-found or exact), face, run/walk, jump, animate, emote, change sprite, appear/disappear.
 - **Camera**: pan to tile/actor, follow actor, hold, return to player; easing; shake. Zoom only if it holds 60 FPS on the target PC.
 - **Screen**: fade, tone, flash, letterbox bars, weather, dynamic light, pictures and overlays, particles.
 - **Audio**: music cross-fade, sound effects, Pokémon cries, ambience, music ducking under dialogue.
-- **Dialogue**: conversations (section 7) on the timeline, with portraits and emotions.
+- **Dialogue**: lines and choices are steps of the same scene, with portraits and emotions.
 - **Flow**: wait/sync points, parallel blocks, choices that branch the scene, battles inside the scene that resume after.
 
 ### 5.2 Running
@@ -192,9 +235,11 @@ launching the game.
 - **Memory**: characters can remember facts ("player helped me", "player lied") as character-scoped state.
 
 ## 7. Dialogue
-- Conversations as data: lines with speaker (a character), portrait and emotion, text effects, variables in text,
+- A conversation is a scene (section 1C) with lines and choices, edited in the script view, inline where it is used or
+  named in the Scenes library.
+- Lines with speaker (a character), portrait and emotion, text effects, variables in text,
   conditions per line, choices with conditions and effects, branches and jumps.
-- One conversation can be reused by many events and cutscenes.
+- One named scene can be played by many rules, events, quest stages and other scenes.
 - Every line lives in PSDK's CSV text files (the JSON holds only text IDs), so tens of thousands of lines stay fast to load
   and the game stays translatable.
 - Relationship- and faction-aware lines without extra events.
@@ -249,11 +294,13 @@ Each milestone is one coherent, tested commit set; later ones depend on earlier 
 Milestones 1 to 4 are finished and playtested. **Habitat**, the living-world system, replaces everything that followed
 (agreed with the owner 2026-12-26; full plan in the Claude project: `claude/habitat-plan.md`):
 - **H0 Graph fixes**: one set of graph tools (delete, move arrows, right-click, undo) for the event and quest graphs.
-- **H1 Memory and lines**: the game records what happens; characters and background types have pools of reactive lines.
+- **H1 Memory and lines**: the game records what happens; characters and background types have pools of reactive lines
+  (rules) whose result can play any scene; quest stages own lines, written on the quest page.
 - **H2 Map view**: Studio's home screen; place and edit characters, doors, items, spots and areas on the map.
 - **H3 Schedules and walking**: starts with a speed check on the target PC; then schedules, map network, crowds.
-- **H4 Consolidation** with the owner's notes: one dialogue editor, one event system, fewer pages; Story events converted.
-- **H5 Timeline cutscenes.** **H6 Live link, "Why?" in the game, writer's room, health checks.**
+- **H4 Consolidation** with the owner's notes: Conversations become the Scenes library, event message/choice blocks become
+  inline scenes, event states join the rule engine, fewer pages; Story events converted.
+- **H5 Timeline view of scenes** (cutscenes). **H6 Live link, "Why?" in the game, writer's room, health checks.**
 - **H7 Storylets, factions, Pokémon reactivity**, then the remaining event commands and templates.
 Old events keep working throughout: nothing is removed before its replacement and a conversion work.
 Then: UI editor, trainer and NPC AI.
