@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { POSITIVE_OR_ZERO_INT } from './common';
 import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
 import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR, type StudioCondition, type StudioEffect } from './worldLogic';
-import { EMOTION_VALIDATOR } from './character';
+import { EMOTION_VALIDATOR } from './emotion';
 
 // Conversations (Verdia milestone 3): Data/Studio/conversations/<dbSymbol>.json. The JSON holds the structure and text
 // ids; every line lives in the conversation's dialog file (csvFileId, from 600000 up), so it is translatable.

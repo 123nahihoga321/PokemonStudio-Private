@@ -18,6 +18,7 @@ const { QuestGraphPage } = require('../../../src/views/pages/database/QuestGraph
 const { createEvent, createQuest } = require('../../../src/utils/entityCreation');
 const { newQuestDesign, newStage } = require('../../../src/utils/quests/questDesign');
 const { EVENT_VALIDATOR } = require('../../../src/models/entities/event/event');
+const { CHARACTER_VALIDATOR } = require('../../../src/models/entities/character');
 const { QUEST_VALIDATOR } = require('../../../src/models/entities/quest');
 
 const at = (x: number, y: number) => ({ x, y, comments: [] });
@@ -53,7 +54,7 @@ setTestState({
   projectData: {
     events: { sign: event },
     quests: { bridge: quest(1, 'bridge', { verdia: design }), second: quest(2, 'second', { requires: ['bridge'] }), third: quest(3, 'third'), fourth: quest(4, 'fourth', { requires: ['third'] }), old: older },
-    characters: {}, conversations: {}, eventPlacements: {}, worldStates: {}, maps: {}, items: { plank: { klass: 'Item', id: 1, dbSymbol: 'plank' } }, pokemon: {}, trainers: {}, types: {}, natures: {},
+    characters: { lyra: CHARACTER_VALIDATOR.parse({ klass: 'Character', id: 1, dbSymbol: 'lyra', csvFileId: 700000 }) }, characterTypes: {}, conversations: {}, eventPlacements: {}, worldStates: {}, maps: {}, items: { plank: { klass: 'Item', id: 1, dbSymbol: 'plank' } }, pokemon: {}, trainers: {}, types: {}, natures: {},
   },
   projectText: { 600001: [['en'], ['Hello there'], ['Sign']], 100045: names, 100046: names },
   textVersion: 0,

@@ -88,6 +88,8 @@ export const CUSTOM_EVENT_VALIDATOR = z.object({
   states: z.array(EVENT_STATE_VALIDATOR).default([]),
   /** character this event is (milestone 3): its sprite by default, "this character" in conditions and effects */
   character: z.string().default(''),
+  /** background type this event is (H1), when it is not a character: shared sprites and lines */
+  characterType: z.string().default(''),
 });
 export type CustomEvent = z.infer<typeof CUSTOM_EVENT_VALIDATOR>;
 

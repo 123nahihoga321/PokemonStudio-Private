@@ -11,6 +11,7 @@ import { ConditionEditor } from '@components/worldLogic/ConditionEditor';
 import { EffectEditor } from '@components/worldLogic/EffectEditor';
 import { NumberField, SymbolInput } from '@components/worldLogic/fields';
 import { useWorldLogicData } from '@components/worldLogic/worldLogicData';
+import { LINE_KIND_LABELS } from '@components/lines/LineCard';
 import { useCommandNode } from '../../hooks/useCommandNode';
 import type { StudioEventCommandPlayConversation } from '@modelEntities/event/worldCommands/worldCommands';
 import { conversationOutcomes } from '@modelEntities/conversation';
@@ -26,7 +27,8 @@ type WorldCommandType =
   | 'change_screen_tone'
   | 'call_event'
   | 'emit_signal'
-  | 'play_conversation';
+  | 'play_conversation'
+  | 'say_line';
 type Props = { commandId?: CommandId; event: StudioEvent; type: WorldCommandType };
 type Command = Extract<StudioEventCommand, { type: WorldCommandType }>;
 
@@ -41,6 +43,7 @@ const TITLES: Record<WorldCommandType, string> = {
   call_event: 'Call an event',
   emit_signal: 'Send a signal',
   play_conversation: 'Conversation',
+  say_line: 'Say a line',
 };
 const DIRECTIONS = [
   { value: 0, label: 'keep direction' },
@@ -245,6 +248,33 @@ export const WorldCommandEditor = forwardRef<EditorHandlingClose, Props>(({ comm
           </>
         );
       }
+      case 'say_line': {
+        const who = 'character' in event ? event.character || (event.characterType && `@${event.characterType}`) : '';
+        const count = who ? data.lines(who).length : 0;
+        return (
+          <>
+            <Row label="Kind of line">
+              <select aria-label="Kind of line" value={draft.kind} onChange={(e) => set({ kind: e.target.value as typeof draft.kind })}>
+                {Object.entries(LINE_KIND_LABELS).map(([kind, label]) => (
+                  <option key={kind} value={kind}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Row>
+            <div className="muted">
+              Says the best line that fits, in a message box, then continues on “said”. When nothing fits it continues on “nothing to say”.
+            </div>
+            {who ? (
+              <div className="muted">
+                {data.speakerName(who)} has {count} line{count === 1 ? '' : 's'} (Database › Characters › Lines).
+              </div>
+            ) : (
+              <div className="warn">This event is nobody: choose a character or a background type in its States panel.</div>
+            )}
+          </>
+        );
+      }
       case 'emit_signal':
         return (
           <>
@@ -255,7 +285,7 @@ export const WorldCommandEditor = forwardRef<EditorHandlingClose, Props>(({ comm
             <Row label="Subject">
               <input aria-label="Subject" value={draft.subject} placeholder="optional, e.g. north_gate" onChange={(e) => set({ subject: e.target.value.trim() })} />
             </Row>
-            <div className="muted">Events with an "on signal" start, and "has happened" conditions, react to it.</div>
+            <div className="muted">Events with an "on signal" start, and "memory" conditions, react to it.</div>
           </>
         );
     }

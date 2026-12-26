@@ -2,18 +2,23 @@ import React from 'react';
 import {
   COMPARE_OPS,
   CONDITION_LEAF_VALIDATOR,
-  KNOWN_SIGNALS,
   newConditionLeaf,
+  PERIODS,
+  WEATHERS,
   QUEST_CONDITION_STATES,
   type StudioCondition,
   type StudioConditionLeaf,
   type StudioConditionLeafKind,
 } from '@modelEntities/worldLogic';
+import { memoryThing } from '@utils/memory/memoryThings';
+import { MemoryFields } from './MemoryFields';
+import { PickSelect } from './PickSelect';
 import type { WorldLogicData } from './worldLogicData';
 import { StatePicker } from './StatePicker';
 import { StateValueInput, ObjectiveSelect, OwnerInput, QuestWordSelect, SymbolInput, NumberField, zodProblems } from './fields';
 
 export const CONDITION_KIND_LABELS: Record<StudioConditionLeafKind, string> = {
+  happened: 'Memory (what the player did)',
   state: 'World state',
   quest: 'Quest is…',
   objective: 'Quest objective done',
@@ -21,10 +26,12 @@ export const CONDITION_KIND_LABELS: Record<StudioConditionLeafKind, string> = {
   pokemon: 'Has Pokémon in party',
   badge: 'Has badge',
   money: 'Money',
-  time: 'Time of day',
+  period: 'Morning, day, evening, night',
+  time: 'Between two hours',
   weekday: 'Day of the week',
+  weather: 'Weather',
+  map: 'The player is on the map',
   chance: 'Random chance',
-  happened: 'Has happened',
   script: 'Ruby script',
 };
 const OP_LABELS: Record<string, string> = { is: 'is', eq: '=', ne: '≠', gt: '>', ge: '≥', lt: '<', le: '≤', in: 'is one of' };
@@ -56,6 +63,13 @@ export const conditionProblems = (value: StudioCondition, where = 'condition'): 
   if (value.kind === 'quest' && value.quest && value.is === 'ended_with' && !value.ending) problems.push(`${label}: pick an ending`);
   if (value.kind === 'item' && !value.item) problems.push(`${label}: pick an item`);
   if (value.kind === 'pokemon' && !value.pokemon) problems.push(`${label}: pick a Pokémon`);
+  if (value.kind === 'happened' && value.op !== undefined && value.op !== 'never' && value.op !== 'ge' && value.window && 'days' in value.window && value.window.days > 0)
+    problems.push(`${label}: over several days the game only knows "at least once" or "never"`);
+  if (value.kind === 'happened' && value.detail && !value.subject) problems.push(`${label}: pick who or what it was about first`);
+  if (value.kind === 'happened' && memoryThing(value.signal)?.subject === 'line' && value.subject && !/\.-?\d+$/.test(value.subject)) problems.push(`${label}: pick a line`);
+  if (value.kind === 'period' && !value.periods.length) problems.push(`${label}: pick at least one`);
+  if (value.kind === 'weather' && !value.weathers.length) problems.push(`${label}: pick at least one`);
+  if (value.kind === 'map' && !value.maps.length) problems.push(`${label}: pick a map`);
   return problems;
 };
 
@@ -286,13 +300,27 @@ const LeafFields = ({ value, onChange, data }: { value: StudioConditionLeaf; onC
         </>
       );
     case 'happened':
+      return <MemoryFields value={value} onChange={onChange} data={data} />;
+    case 'period':
+      return <WordChecks words={PERIODS} picked={value.periods} onChange={(periods) => onChange({ ...value, periods })} />;
+    case 'weather':
+      return <WordChecks words={WEATHERS} picked={value.weathers} onChange={(weathers) => onChange({ ...value, weathers })} />;
+    case 'map':
       return (
         <>
-          <SymbolInput label="Signal" list={[...KNOWN_SIGNALS]} value={value.signal} onChange={(signal) => onChange({ ...value, signal })} free />
-          <input aria-label="Subject" placeholder="subject (optional)" value={value.subject ?? ''} onChange={(e) => onChange({ ...value, subject: e.target.value || undefined })} />
-          <label className="muted">
-            at least <NumberField label="Times" value={value.count ?? 1} min={1} onChange={(count) => onChange({ ...value, count })} /> times
-          </label>
+          {value.maps.map((id) => (
+            <button key={id} type="button" title="Remove this map" onClick={() => onChange({ ...value, maps: value.maps.filter((map) => map !== id) })}>
+              {data.maps.find((map) => map.id === id)?.label ?? `${id} (missing)`} ✕
+            </button>
+          ))}
+          <PickSelect
+            label="Add a map"
+            none={value.maps.length ? '＋ or…' : 'pick a map…'}
+            required={!value.maps.length}
+            options={data.maps.filter((map) => !value.maps.includes(map.id)).map((map) => ({ id: String(map.id), label: map.label }))}
+            value=""
+            onChange={(id) => id && onChange({ ...value, maps: [...value.maps, Number(id)] })}
+          />
         </>
       );
     case 'script':
@@ -301,3 +329,15 @@ const LeafFields = ({ value, onChange, data }: { value: StudioConditionLeaf; onC
       );
   }
 };
+
+/** One or more words of a short list */
+const WordChecks = <T extends string>({ words, picked, onChange }: { words: readonly T[]; picked: T[]; onChange: (picked: T[]) => void }) => (
+  <>
+    {words.map((word) => (
+      <label key={word}>
+        <input type="checkbox" aria-label={word} checked={picked.includes(word)} onChange={(e) => onChange(words.filter((w) => (w === word ? e.target.checked : picked.includes(w))))} />
+        {word}
+      </label>
+    ))}
+  </>
+);

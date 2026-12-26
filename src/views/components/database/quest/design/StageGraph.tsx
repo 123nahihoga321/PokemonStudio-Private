@@ -6,7 +6,7 @@ import { useGraphMenu, type GraphMenuItem } from '@components/graph/GraphMenu';
 import { GraphToolbar, historyMenuItems } from '@components/graph/GraphToolbar';
 import { NodeRemoveButton } from '@components/graph/RemoveButton';
 import { selectedOnTop, useArrowDrag, type ArrowData } from '@components/graph/useArrowDrag';
-import { useGraphHistory } from '@hooks/useGraphHistory';
+import { useCompanions, useGraphHistory } from '@hooks/useGraphHistory';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { describeCondition } from '@components/world/event/commands/world/worldCommandSummary';
 import type { QuestDesignApi } from '@hooks/useQuestDesign';
@@ -165,6 +165,8 @@ const Graph = ({ api, data, problems, selected, onSelect, stageName, objectiveNa
     entities: useMemo(() => ({ [source.dbSymbol]: source }), [source]),
     scope: source.dbSymbol,
     textFile: design.textFile,
+    // the lines of its stages are in the speakers' files
+    also: useCompanions(),
     // an older quest got its stages and keys at the first change; events may name those keys by now, so they stay
     normalize: ensureQuestDesign,
   });

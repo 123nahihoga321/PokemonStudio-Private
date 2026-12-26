@@ -98,7 +98,7 @@ export const QuestPage = () => {
                 />
               )}
               {tab === 'used' && <QuestUsedBy uses={uses} />}
-              {tab === 'problems' && <QuestProblems problems={problems} storyEvents={storyEvents} onOpen={openNode} />}
+              {tab === 'problems' && <QuestProblems quest={quest.dbSymbol} problems={problems} storyEvents={storyEvents} onOpen={openNode} />}
             </WorldBoundary>
           </WorldShell>
         )}

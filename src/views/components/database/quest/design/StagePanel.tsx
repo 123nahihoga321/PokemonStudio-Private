@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import type { StudioQuestObjectiveType, StudioQuestRule, StudioQuestStage, StudioQuestTrackKind } from '@modelEntities/quest';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { TextField, WorldSection } from '@components/worldLogic/WorldShell';
+import { OwnedLines } from '@components/lines/OwnedLines';
 import type { QuestDesignApi } from '@hooks/useQuestDesign';
 import { createQuestObjective } from '@utils/entityCreation';
 import { addRule, isOtherwise, keyFromText, newStoryObjective, objectiveDesign, removeStage, stageObjectives, uniqueQuestKey } from '@utils/quests/questDesign';
@@ -23,6 +24,7 @@ type Props = {
 export const StagePanel = ({ api, stage, data, stageName, onEditGoal, onSelect }: Props) => {
   const design = api.quest.verdia;
   const objectives = stageObjectives(api.quest, stage.key);
+  const owner = useMemo(() => ({ quest: api.quest.dbSymbol, stage: stage.key }), [api.quest.dbSymbol, stage.key]);
   const [created, setCreated] = useState<string | undefined>();
   const change = (mutate: (stage: StudioQuestStage, write: (text: string) => number) => void) =>
     api.change((quest, write) => {
@@ -125,6 +127,15 @@ export const StagePanel = ({ api, stage, data, stageName, onEditGoal, onSelect }
       <WorldSection title="When it starts">
         <EffectsFold title="Effects" value={stage.effects} onChange={(effects) => change((s) => void (s.effects = effects))} data={data} />
       </WorldSection>
+
+      <OwnedLines
+        title="Lines during this stage"
+        hint="Said only while the quest is here, before their other lines."
+        owner={owner}
+        data={data}
+        suggested={design.giver}
+        onBeforeAdd={() => !api.source.verdia && api.change(() => undefined)}
+      />
 
       <WorldSection title="It fails" hint="Looked at whenever something in the condition changes.">
         <OptionalCondition label="When" none="No condition." value={stage.failWhen} data={data} onChange={(failWhen) => change((s) => void (s.failWhen = failWhen))} />

@@ -14,6 +14,19 @@ export const QUEST_EFFECT_ACTIONS = ['start', 'stage', 'objective', 'count', 're
 
 const STATE_VALUE = z.union([z.boolean(), z.number(), z.string()]);
 const OWNER = z.union([z.literal('this'), z.string(), z.number(), z.array(z.number())]).optional();
+/** Times of day (PSDK's day/night switches), weather and memory words (Habitat H1); runtime: World::Memory */
+export const PERIODS = ['morning', 'day', 'evening', 'night'] as const;
+export type StudioPeriod = (typeof PERIODS)[number];
+export const WEATHERS = ['rain', 'sun', 'sandstorm', 'hail', 'snow', 'fog', 'wind'] as const;
+export type StudioWeather = (typeof WEATHERS)[number];
+export const MEMORY_OPS = ['ge', 'eq', 'lt', 'never', 'first'] as const;
+export type StudioMemoryOp = (typeof MEMORY_OPS)[number];
+/** One thing the game remembers: a kind of thing, who or what it was about, and a detail (which needs a subject) */
+const MEMORY_KEY = { signal: z.string().min(1), subject: z.string().optional(), detail: z.string().optional() };
+const MEMORY_WINDOW = z.union([z.object({ since: z.object(MEMORY_KEY) }), z.object({ days: z.number().int().min(0) })]);
+export type StudioMemoryKey = { signal: string; subject?: string; detail?: string };
+export type StudioMemoryWindow = z.infer<typeof MEMORY_WINDOW>;
+
 const TIME_RANGE = z.string().regex(/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/, 'Use HH:MM-HH:MM');
 
 export const CONDITION_LEAF_VALIDATOR = z.discriminatedUnion('kind', [
@@ -28,11 +41,22 @@ export const CONDITION_LEAF_VALIDATOR = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('time'), range: TIME_RANGE }),
   z.object({ kind: z.literal('weekday'), days: z.array(z.number().int().min(0).max(6)) }),
   z.object({ kind: z.literal('chance'), percent: z.number().min(0).max(100) }),
-  z.object({ kind: z.literal('happened'), signal: z.string().min(1), subject: z.string().optional(), count: z.number().int().positive().optional() }),
+  // memory (H1): op ge = at least (default); no window = ever, days 0 = today, days n = the last n days
+  z.object({
+    kind: z.literal('happened'),
+    ...MEMORY_KEY,
+    op: z.enum(MEMORY_OPS).optional(),
+    count: z.number().int().positive().optional(),
+    window: MEMORY_WINDOW.optional(),
+  }),
+  z.object({ kind: z.literal('period'), periods: z.array(z.enum(PERIODS)) }),
+  z.object({ kind: z.literal('weather'), weathers: z.array(z.enum(WEATHERS)) }),
+  z.object({ kind: z.literal('map'), maps: z.array(z.number().int().nonnegative()) }),
   z.object({ kind: z.literal('script'), code: z.string() }),
 ]);
 export type StudioConditionLeaf = z.infer<typeof CONDITION_LEAF_VALIDATOR>;
 export type StudioConditionLeafKind = StudioConditionLeaf['kind'];
+export type StudioMemoryQuestion = Extract<StudioConditionLeaf, { kind: 'happened' }>;
 
 export type StudioCondition = StudioConditionLeaf | { all: StudioCondition[] } | { any: StudioCondition[] } | { not: StudioCondition };
 export const CONDITION_VALIDATOR: z.ZodType<StudioCondition> = z.lazy(() =>
@@ -78,7 +102,7 @@ export const EFFECT_LIST_VALIDATOR = z.array(EFFECT_VALIDATOR);
 export const KNOWN_SIGNALS = [
   'quest.started', 'quest.stage', 'quest.objective', 'quest.finished', 'quest.failed', 'quest.rewarded', 'character.talked', 'battle.won',
   'battle.lost', 'pokemon.caught', 'pokemon.seen', 'pokemon.defeated', 'egg.obtained', 'egg.hatched', 'item.obtained', 'item.lost', 'map.entered',
-  'time.day',
+  'time.day', 'type.talked', 'item.given', 'choice.made', 'line.heard',
 ] as const;
 
 /** A new leaf of a kind with sensible defaults */
@@ -105,7 +129,13 @@ export const newConditionLeaf = (kind: StudioConditionLeafKind, firstUid = 1): S
     case 'chance':
       return { kind, percent: 50 };
     case 'happened':
-      return { kind, signal: 'quest.finished' };
+      return { kind, signal: 'character.talked' };
+    case 'period':
+      return { kind, periods: ['night'] };
+    case 'weather':
+      return { kind, weathers: ['rain'] };
+    case 'map':
+      return { kind, maps: [] };
     case 'script':
       return { kind, code: 'true' };
   }

@@ -1,21 +1,20 @@
 import { z } from 'zod';
 import { POSITIVE_OR_ZERO_INT } from './common';
 import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
+import { EMOTION_VALIDATOR } from './emotion';
+import { LINE_VALIDATOR } from './line';
 import { CONDITION_VALIDATOR } from './worldLogic';
 
 // Characters database (Verdia milestone 3): Data/Studio/characters/<dbSymbol>.json.
-// Each character has its own dialog file (csvFileId, from 700000 up): text 0 name, 1 description, then barks.
+// Each character has its own dialog file (csvFileId, from 700000 up): text 0 name, 1 description, then lines.
 // Runtime: Studio::Character in the PSDK fork (4_Systems_807_World_Dialogue.rb).
 
 export const CHARACTER_START_CSV_FILE_ID = 700000;
 export const CHARACTER_NAME_TEXT_ID = 0;
 export const CHARACTER_DESCRIPTION_TEXT_ID = 1;
-/** First text id handed to barks */
+/** First text id handed to lines */
 export const CHARACTER_FIRST_FREE_TEXT_ID = 2;
-/** Suggested emotions; any lowercase word works */
-export const SUGGESTED_EMOTIONS = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'thinking', 'embarrassed', 'scared'] as const;
-
-export const EMOTION_VALIDATOR = z.string().regex(/^[a-z0-9_]*$/, 'Use lowercase letters, digits and _');
+export { EMOTION_VALIDATOR, SUGGESTED_EMOTIONS } from './emotion';
 
 export const CHARACTER_PORTRAIT_VALIDATOR = z.object({
   emotion: EMOTION_VALIDATOR,
@@ -34,6 +33,7 @@ export const CHARACTER_VOICE_VALIDATOR = z.object({
 });
 export type StudioCharacterVoice = z.infer<typeof CHARACTER_VOICE_VALIDATOR>;
 
+/** Barks of milestone 3. They become bark lines (H1) the first time the character is changed: see withBarkLines */
 export const CHARACTER_BARK_VALIDATOR = z.object({
   /** text id in the character's dialog file */
   text: POSITIVE_OR_ZERO_INT,
@@ -57,6 +57,10 @@ export const CHARACTER_VALIDATOR = z.object({
   portraits: z.array(CHARACTER_PORTRAIT_VALIDATOR).default([]),
   voice: CHARACTER_VOICE_VALIDATOR.default({}),
   barks: z.array(CHARACTER_BARK_VALIDATOR).default([]),
+  /** what they can say (H1): the game picks the best one each time */
+  lines: z.array(LINE_VALIDATOR).default([]),
+  /** next free line key (never reused, so "heard" marks in saves stay right) */
+  nextLineKey: z.number().int().positive().default(1),
   /** tiles from the player within which barks play */
   barkDistance: z.number().int().min(1).max(15).default(3),
   homeMap: POSITIVE_OR_ZERO_INT.default(0),

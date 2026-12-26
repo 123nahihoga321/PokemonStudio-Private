@@ -1,6 +1,7 @@
 # Habitat H1 — Memory and lines
 
-Status: answered 2026-12-26; game side built and tested (section 16), Studio side next. **Sections 15 and 16 override the earlier sections.**
+Status: game side (section 16) and Studio side (section 17) built and tested 2026-12-26; owner playtest next (section 17, last part).
+**Sections 15 to 17 override the earlier sections.**
 Implements the first two parts of Habitat (`claude/habitat-plan.md`: Memory, Lines) and the **rules** kind of ARCHITECTURE.md
 section 1C, on top of M1 (world state, conditions, effects, signals), M2 (events), M3 (characters, conversations, barks)
 and M4 (quests). Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`).
@@ -308,3 +309,40 @@ Tests: `custom/tests/world/world_lines_test.rb` (47 checks + benchmarks), in `ru
 ### Untested (Claude cannot run PSDK)
 PSDK's own talk start (lock, face the player) before command 9302; PSDK's day/night switches during play; `$env` weather
 checks; message window and bubble drawing (same code paths as M3).
+
+## 17. Implementation notes: Studio side (2026-12-26)
+No PSDK change. Built as in section 7; decided while building:
+- **One list, one selection.** Characters and background types share the Characters page. `selectedDataIdentifier.character` holds
+  `tomas` or `@sailor`, the same names as the game's memory (`speakerKey`).
+- **Barks of milestone 3** are shown as bark lines at once and saved as such at the character's first change (`withBarkLines`).
+- **A scene written in a line** is edited by the same outline as World › Conversations (`ConversationOutline.tsx`); the line is
+  presented to it as a conversation (`sceneAsConversation`). The script box stays in World › Conversations: "Make reusable" first.
+  In a background type's scene, "this person" is a speaker (free name, text 0 of the type's file).
+- **Owned lines** are changed in the speaker's file only; the quest is not touched (an older quest without stages gets its
+  design saved first). The quest page's undo now also covers characters, background types and their dialog files (`useCompanions`).
+- **Why?** runs a TypeScript copy of the game's choice (`chooseLine.ts`, `situation.ts`). "Talk to them" plays a talk: marks lines
+  as heard and counts the talk in the memories the lines read. Counts "since" something else are set by hand, and a line's
+  Then is not applied. `lines_studio.rb` compares both sides in 400 random situations with the real quest engine: change one
+  side and this test fails until the other follows.
+- **How often** offers "at least 1 times" rather than a separate "once"; over several days only "at least once" and "never".
+- An event that is someone with lines and has no start node is no longer a problem. Any talk or touch start replaces the lines.
+- Ids need two characters or more (Characters, Conversations): a one-letter id was accepted before but failed to load.
+- Conditions and effects now show quest names instead of symbols.
+
+Not built: jumping from a line straight to its stage on the quest page (the quest opens, not the stage); script view for
+scenes inside lines.
+
+### Untested
+Studio itself was not run (screens were tested in jsdom and Chromium with a stand-in for the project). In the game: see section 16.
+
+### Playtest (replaces section 12)
+1. Characters › new id `old_villager` › ＋ Background type. Add a sprite. Lines: "Nice weather." (filler); "That bridge has been
+   broken for weeks." (When: your bridge flag off); "Thanks to you the bridge is fixed!" (flag on, important). Greetings:
+   "Morning!" (When: morning). Barks: one of your choice.
+2. Tomas › Lines: "Fish aren't biting today."; "You beat Coral? Impressive." (Memory: beat the trainer, only once);
+   "You again? Must like fishing." (Memory: talked to Tomas, at least 3, today).
+3. Quests › The Old Rod › Stages: on the first stage ＋ Line for Tomas, "Then play" a scene written here with a choice, Yes ›
+   Effects › Quest › go to the next stage. A line on the next stage and one on the ending.
+4. Tomas › Lines › Why?: press "Talk to them" four times, then change the quest's place.
+5. World › Events: one event for Tomas, one for the villager placed twice, no start node. Save, start in debug, talk to all of
+   them several times, change the flag, do the quest, save, reload, talk again.

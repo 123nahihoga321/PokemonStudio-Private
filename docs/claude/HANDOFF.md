@@ -36,12 +36,10 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **Roadmap: Habitat** (agreed 2026-12-26) replaces milestones 5 to 9. Plan: `claude/habitat-plan.md` in the Claude project;
   summary in ARCHITECTURE.md section 13.
 - **H0 Graph fixes: done, playtested OK 2026-12-26.** Studio only, no PSDK change. `docs/claude/milestones/H0_GRAPH_FIXES.md`.
-- **H1 Memory and lines: spec answered 2026-12-26; game side built and tested (fork commit "Habitat H1 (game side)");
-  Studio side next.** `docs/claude/milestones/H1_MEMORY_AND_LINES.md`: sections 15 (answers) and 16 (what the game does,
-  data formats Studio must write) override the rest. Studio part to build: validators (lines, `characterTypes`, event
-  `characterType`, condition fields), Characters page tabs + Lines + Why?, background types, quest stage/ending lines,
-  memory sentence in the condition editor, Say a line node, problems, render tests, round trip. Then the owner playtest
-  (section 12, greetings as first box).
+- **H1 Memory and lines: built on both sides 2026-12-26, waiting for the owner's playtest.**
+  `docs/claude/milestones/H1_MEMORY_AND_LINES.md`: sections 15 (answers), 16 (game) and 17 (Studio, playtest steps) override
+  the rest. The choice of a line exists twice (game: `4_Systems_809_World_Lines.rb`; Studio's Why?: `src/utils/lines/`);
+  `custom/tests/world/lines_studio.rb` fails when they differ. Next after the playtest: H2 map view (spec first).
 - **Story model (decided 2026-12-26): three kinds of logic, state, rules and scenes**, on one base; conversations and
   cutscenes are one Scenes library with script, timeline and graph views; quest stages own their lines and scenes, written on
   the quest page. ARCHITECTURE.md section 1C. The H1 spec must follow it (a line's result plays any scene).
@@ -49,6 +47,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   menu or arrows.
 - New i18n keys go into every `assets/i18n/*.json` (the owner synced M3's by hand), not only `en.json`.
   Story events stays until H4 converts it; then only one event system remains.
+- Lines on any page go through `useLineApi` and `LineCard`; memory words live in `src/utils/memory/memoryThings.ts`.
 - Render tests need `npm i --no-save esbuild jsdom` once; run `custom/tests/render/run.sh` before `custom/tests/world/run.sh`
   (it exports the editor's files for the Studio -> game round trip).
 - World system (milestone 1, done and playtested 2026-12-25): fork `scripts/4_Systems_805_World.rb`, Studio Database › World state.

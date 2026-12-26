@@ -5,6 +5,9 @@ import { unknownRouteWords } from '@modelEntities/event/worldCommands/worldComma
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
 import type { StudioCharacter } from '@modelEntities/character';
+import type { StudioCharacterType } from '@modelEntities/characterType';
+import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
+import { memoryReferenceProblems } from '@utils/lines/lineProblems';
 import type { StudioQuest } from '@modelEntities/quest';
 import { questReferenceProblems } from '@utils/quests/questProblems';
 import { conversationOutcomes, type StudioConversation } from '@modelEntities/conversation';
@@ -16,6 +19,9 @@ export type DialogueData = {
   conversations: Record<string, StudioConversation>;
   /** milestone 4: conditions and effects that name a deleted quest, stage, objective or ending */
   quests?: Record<string, StudioQuest>;
+  /** H1: background types, and the names memory questions are checked against */
+  characterTypes?: Record<string, StudioCharacterType>;
+  data?: WorldLogicData;
 };
 
 /** Node types the game runs (PSDK fork, World::EventCompiler); every other node is skipped there */
@@ -24,7 +30,7 @@ export const RUNTIME_COMMANDS: ReadonlySet<StudioEventCommandType> = new Set<Stu
   'memorize_background_sounds', 'restore_background_sounds', 'wait_move_completion', 'start_quest', 'complete_quest', 'fail_quest',
   'manage_access_save_menu', 'manage_access_main_menu', 'open_save_menu', 'return_to_title_screen', 'show_screen_animation',
   'insert_script', 'condition', 'effects', 'once', 'move_event', 'teleport_player', 'teleport_event', 'change_screen_tone',
-  'call_event', 'emit_signal', 'play_conversation',
+  'call_event', 'emit_signal', 'play_conversation', 'say_line',
 ]);
 
 export type WorldEventProblem = { text: string; nodeId?: string };
@@ -34,12 +40,18 @@ export const worldEventProblems = (event: StudioEvent, knownEvents: string[], ma
   const problems: WorldEventProblem[] = [];
   const character = 'character' in event ? event.character : '';
   if (dialogue && character && !dialogue.characters[character]) problems.push({ text: `This event is ${character}, who is not in the Characters database.` });
+  const type = 'characterType' in event ? event.characterType : '';
+  if (dialogue?.characterTypes && type && !dialogue.characterTypes[type]) problems.push({ text: `This event is a ${type}, which is not in the background types.` });
+  const speaker = character ? dialogue?.characters[character] : dialogue?.characterTypes?.[type];
+  const hasLines = !!speaker && (speaker.lines.length > 0 || ('barks' in speaker && speaker.barks.length > 0));
+  if (dialogue?.data) memoryReferenceProblems(event, dialogue.data).forEach((text) => problems.push({ text }));
   if (dialogue?.quests) questReferenceProblems(event, dialogue.quests).forEach((text) => problems.push({ text }));
   const states = event.states ?? [];
   const commands = Object.entries(event.commands).filter((pair): pair is [string, NonNullable<(typeof pair)[1]>] => !!pair[1]);
   const starts = commands.filter(([, command]) => command.type === 'start');
   if (!states.length) problems.push({ text: 'No state: the game shows nothing for this event. Add a state.' });
-  if (!starts.length) problems.push({ text: 'No start node: nothing in the graph can run.' });
+  // someone with lines needs no graph: talking to them says a line
+  if (!starts.length && !hasLines) problems.push({ text: 'No start node: nothing in the graph can run.' });
 
   const interaction = new Map<string, number>();
   starts.forEach(([id, command]) => {
@@ -104,6 +116,11 @@ export const worldEventProblems = (event: StudioEvent, knownEvents: string[], ma
           problems.push({ nodeId: id, text: `The outcomes of ${command.conversation} changed: open the node and close it to update its outputs.` });
         break;
       }
+      case 'say_line':
+        if (!character && !type) problems.push({ nodeId: id, text: '"Say a line" needs to know who speaks: choose who this event is.' });
+        else if (speaker && !speaker.lines.some((line) => line.kind === command.kind))
+          problems.push({ nodeId: id, text: `"Say a line": ${character || type} has no ${command.kind === 'talk' ? 'talk line' : command.kind}.` });
+        break;
       case 'emit_signal':
         if (!/^custom\.[a-z0-9_.]+$/.test(command.signal)) problems.push({ nodeId: id, text: 'Signal names start with custom.' });
         break;

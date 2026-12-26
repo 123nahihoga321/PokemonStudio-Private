@@ -3,6 +3,7 @@
 # Usage: ruby world_quests_test.rb <PSDK scripts folder> <empty work folder> [bench] [Studio export folder]
 require 'benchmark'
 HARNESS_DIR = ARGV[0]
+TESTS_DIR = __dir__
 class Scene_Map
   Informer = Struct.new(:list) { def inform_quest(name, status) = list << [name, status] }
   def spriteset = $banners
@@ -555,6 +556,9 @@ if ARGV[3] && Dir.exist?(File.join(ARGV[3], 'Data/Studio/quests'))
 else
   puts 'SKIP Studio -> game quest play-through (run custom/tests/render/run.sh first)'
 end
+
+# ---- lines, background types and quest-owned lines as Studio saved them (Habitat H1) -------------------------------------------
+Kernel.load(File.join(TESTS_DIR, 'lines_studio.rb'))
 
 # ---- scale ---------------------------------------------------------------------------------------------------------------------
 if ARGV[2] == 'bench'

@@ -174,6 +174,24 @@ Spec and decisions: `docs/claude/milestones/H0_GRAPH_FIXES.md`. No PSDK change, 
 | Quest side | `StageGraph.tsx`, `QuestGraph.page.tsx` (now a ReactFlow graph; a click no longer deletes an arrow), `questDesign.ts` (`removeFromGraph`, `moveArrow`, wider automatic columns), `useQuestDesign.ts` (`source`) |
 | `custom/tests/graph/*` | 53 checks with mouse and keyboard in a real Chromium |
 
+## M. Habitat H1: memory and lines, Studio side (2026-12-26)
+Spec, decisions, playtest: `docs/claude/milestones/H1_MEMORY_AND_LINES.md` (sections 15-17). Runtime: fork files 805-809.
+| File | Purpose |
+|---|---|
+| `src/models/entities/line.ts`, `characterType.ts`, `emotion.ts` | Line validator (kind, When, Then, scene, repeat, importance, owner); background types (`Data/Studio/characterTypes`, dialog files from 720000), `speakerKey` |
+| `src/models/entities/worldLogic.ts` | `happened` with detail / op / window; `period`, `weather`, `map`; new signals |
+| `src/models/entities/character.ts`, `event/event.ts`, `event/worldCommands/worldCommands.ts` | `lines`, `nextLineKey`; `characterType`; node `say_line` |
+| `src/utils/memory/memoryThings.ts` | The things the game remembers, in words; memory keys; sentences |
+| `src/utils/lines/*` | Choice of a line (copy of the game's), made-up situations for Why?, edits, problems, usage |
+| `src/hooks/useLineApi.ts`, `useDialogueData.ts` | Edits of one speaker as one change; "Make reusable"; background types |
+| `src/hooks/useGraphHistory.ts` | `useCompanions`: undo on the quest page covers lines and their texts |
+| `src/views/components/lines/*` | `LinesTab`, `LineCard`, `WhyPanel`, `useSituation`, `OwnedLines` (quest page), `LostLines` (deleted stage or ending) |
+| `src/views/components/dialogue/ConversationOutline.tsx` | The outline editor, moved out of `Conversations.page.tsx` and shared |
+| `src/views/components/worldLogic/*` | `MemoryFields`, `PickSelect` (list, or search from 40 entries), `worldLogicData` (names of people, maps, quests, lines) |
+| Pages | `Characters.page.tsx` (tabs, background types, used by), quest `StagePanel` / `SidePanels` / `QuestReports`, `EventWorldPanel` ("This event is"), `WorldCommandEditor` |
+| Wiring | `GlobalStateProvider.tsx`, `readProjectData.ts`, `deserializeProjectData.ts`, `useProjectData.ts`, `useQuestDesign.ts`, `questUsage.ts`, `questProblems.ts`, `worldEventProblems.ts`, event command tables, `assets/i18n/*.json` (`event_command_say_line`) |
+| `custom/tests/render/lines_entry.tsx`, `custom/tests/world/lines_studio.rb` | The playtest in a simulated browser (61 checks), then played in the game's code from the saved files, plus 400 random situations compared |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -193,8 +211,7 @@ Spec and decisions: `docs/claude/milestones/H0_GRAPH_FIXES.md`. No PSDK change, 
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-Habitat H1 (memory and lines): game side done (fork patch, tests in `custom/tests/world/world_lines_test.rb`); Studio side next.
-Spec: `docs/claude/milestones/H1_MEMORY_AND_LINES.md` (sections 15-16 override the rest).
+Owner playtest of Habitat H1 (steps in `docs/claude/milestones/H1_MEMORY_AND_LINES.md`, section 17), then the H2 spec (map view).
 
 ## D. Story Debug Toolkit (branch claude/story-debug-toolkit)
 Debug mode only (`debug?`): the game prints which story steps run and which way each condition went

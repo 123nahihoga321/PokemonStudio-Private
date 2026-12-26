@@ -3,6 +3,7 @@ import { walkConversationBlocks, type StudioConversation, type StudioConversatio
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
 
+export const EMPTY_CONVERSATION = 'The conversation is empty.';
 export type ConversationProblem = { blockId?: string; text: string };
 
 /** What would not work or show oddly in the game (shown in the conversation's Problems section) */
@@ -17,7 +18,7 @@ export const conversationProblems = (
     if (block.label) labels.set(block.label, (labels.get(block.label) ?? 0) + 1);
   });
   labels.forEach((count, label) => count > 1 && problems.push({ text: `Label #${label} is used ${count} times; jumps go to the first one.` }));
-  if (!conversation.blocks.length) problems.push({ text: 'The conversation is empty.' });
+  if (!conversation.blocks.length) problems.push({ text: EMPTY_CONVERSATION });
   if (conversation.character && !characters[conversation.character]) problems.push({ text: `Main character ${conversation.character} does not exist.` });
 
   const unreachable = (list: StudioConversationBlock[]) => {
@@ -40,7 +41,8 @@ export const conversationProblems = (
           else if (block.emotion && !character.portraits.some((p) => p.emotion === block.emotion) && character.portraits.length)
             add(`${block.speaker.character} has no "${block.emotion}" portrait: the neutral one is shown.`);
         }
-        if (block.speaker.type === 'name' && !text(block.speaker.nameText ?? 0).trim()) add('A speaker name is empty.');
+        // text 0 of a background type's file is its own name, which may be blank on purpose
+        if (block.speaker.type === 'name' && block.speaker.nameText !== 0 && !text(block.speaker.nameText ?? 0).trim()) add('A speaker name is empty.');
         if (block.condition) conditionProblems(block.condition, 'line condition').forEach(add);
         effectProblems(block.effects).forEach(add);
         break;

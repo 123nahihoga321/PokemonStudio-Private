@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import type { StudioEvent, StudioEventState, StudioEventStateMovement } from '@modelEntities/event/event';
 import type { StudioEventPlacement, StudioEventPlacements } from '@modelEntities/eventPlacements';
 import type { DbSymbol } from '@modelEntities/dbSymbol';
+import { INTERACTION_TRIGGERS } from '@modelEntities/event/startCommands/start';
 import { unknownRouteWords } from '@modelEntities/event/worldCommands/worldCommands';
 import { createEventState } from '@utils/entityCreation';
+import { withBarkLines } from '@utils/lines/lineEdits';
 import { worldEventProblems } from '@utils/events/worldEventProblems';
 import { describeUsage, questsUsedBy } from '@utils/quests/questUsage';
 import { useEventPlacements } from '@hooks/useEventPlacements';
@@ -11,6 +14,7 @@ import { useGlobalState } from '@src/GlobalStateProvider';
 import { CommitInput, WorldShell } from '@components/worldLogic/WorldShell';
 import { ConditionEditor } from '@components/worldLogic/ConditionEditor';
 import { NumberField } from '@components/worldLogic/fields';
+import { PickSelect } from '@components/worldLogic/PickSelect';
 import { useWorldLogicData } from '@components/worldLogic/worldLogicData';
 import { useEventActions } from '../common/EventContext';
 import { describeCondition } from '../commands/world/worldCommandSummary';
@@ -29,15 +33,16 @@ export const EventWorldPanel = ({ event }: { event: StudioEvent }) => {
   const [tab, setTab] = useState<Tab>('states');
   const [state] = useGlobalState();
   const { files, maps } = useEventPlacements();
+  const data = useWorldLogicData();
   const problems = useMemo(
     () =>
       worldEventProblems(
         event,
         Object.keys(state.projectData.events ?? {}),
         Object.values(maps).map((map) => map.id),
-        { characters: state.projectData.characters ?? {}, conversations: state.projectData.conversations ?? {}, quests: state.projectData.quests ?? {} },
+        { characters: state.projectData.characters ?? {}, conversations: state.projectData.conversations ?? {}, quests: state.projectData.quests ?? {}, characterTypes: state.projectData.characterTypes ?? {}, data },
       ),
-    [event, state.projectData.events, maps, state.projectData.characters, state.projectData.conversations, state.projectData.quests],
+    [event, data, state.projectData.characterTypes, state.projectData.events, maps, state.projectData.characters, state.projectData.conversations, state.projectData.quests],
   );
   const placementCount = useMemo(
     () => Object.values(files).reduce((count, file) => count + file.placements.filter((p) => p.event === event.dbSymbol).length, 0),
@@ -65,31 +70,58 @@ export const EventWorldPanel = ({ event }: { event: StudioEvent }) => {
   );
 };
 
-/** "This event is" a character: default sprite and speaker, "this character" in conditions and effects */
+/** "This event is" a character or a background type: default sprite, voice and lines; "this character" in conditions and effects */
 const CharacterPicker = ({ event }: { event: StudioEvent }) => {
   const { updateEvent } = useEventActions();
-  const [state] = useGlobalState();
-  const characters = useMemo(() => Object.keys(state.projectData.characters ?? {}).sort(), [state.projectData.characters]);
-  const value = 'character' in event ? event.character : '';
+  const [state, setState] = useGlobalState();
+  const navigate = useNavigate();
+  const { characters, characterTypes } = state.projectData;
+  const data = useWorldLogicData();
+  const isCustom = 'character' in event;
+  const who = !isCustom ? '' : event.character || (event.characterType && `@${event.characterType}`);
+  const speaker = who.startsWith('@') ? characterTypes?.[who.slice(1)] : characters?.[who];
+  const name = who ? data.speakerName(who) : '';
+  const lines = speaker ? withBarkLines(speaker).lines : [];
+  const spoken = lines.filter((line) => line.kind !== 'bark').length;
+  const ownTalk = Object.values(event.commands).some((command) => command?.type === 'start' && INTERACTION_TRIGGERS.includes(command.trigger));
+  const pick = (value: string) =>
+    updateEvent((value.startsWith('@') ? { character: '', characterType: value.slice(1) } : { character: value, characterType: '' }) as Partial<StudioEvent>);
+  const openLines = () => {
+    setState((current) => ({ ...current, selectedDataIdentifier: { ...current.selectedDataIdentifier, character: who } }));
+    navigate('/database/characters');
+  };
   return (
     <div style={{ background: 'var(--panel)', borderRadius: 8, padding: 8, marginBottom: 8 }}>
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <span>This event is</span>
-        <select aria-label="This event is" value={value} style={{ flex: 1 }} onChange={(e) => updateEvent({ character: e.target.value } as Partial<StudioEvent>)}>
-          <option value="">nobody in particular</option>
-          {value && !characters.includes(value) && <option value={value}>{value} (missing)</option>}
-          {characters.map((symbol) => (
-            <option key={symbol} value={symbol}>
-              {symbol}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="muted" style={{ marginTop: 4 }}>
-        {value
-          ? `States without a sprite show ${value}'s sprite, new messages are spoken by ${value}, and "this character" in conditions and effects means ${value}.`
-          : 'Pick a character from Database › Characters to give this event their sprite, voice and per-character world state.'}
+        <PickSelect
+          label="This event is"
+          none="nobody in particular"
+          options={data.speakers.map((entry) => ({ id: entry.key, label: entry.key.startsWith('@') ? `${entry.name} (background)` : entry.name }))}
+          value={who}
+          onChange={pick}
+          style={{ flex: 1 }}
+        />
       </div>
+      <div className="muted" style={{ marginTop: 4 }}>
+        {!who
+          ? 'Pick a character or a background type from Database › Characters to give this event their sprite, voice and lines.'
+          : who.startsWith('@')
+            ? `States without a sprite show one of the sprites of ${name}, and it speaks with their lines.`
+            : `States without a sprite show ${name}'s sprite, new messages are spoken by ${name}, and "this character" in conditions and effects means ${name}.`}
+      </div>
+      {speaker && (
+        <div style={{ marginTop: 6 }}>
+          {!spoken
+            ? 'They have nothing to say yet. '
+            : ownTalk
+              ? `${name} has ${spoken} line${spoken === 1 ? '' : 's'}. A state with a talk or touch start runs its graph instead; use the "Say a line" node there. `
+              : `Talking to them says the best of their ${spoken} line${spoken === 1 ? '' : 's'}: no graph is needed. `}
+          <button type="button" onClick={openLines}>
+            {spoken ? 'Open their lines' : 'Write lines'}
+          </button>
+        </div>
+      )}
     </div>
   );
 };

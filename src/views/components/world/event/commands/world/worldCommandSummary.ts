@@ -1,6 +1,7 @@
 import type { StudioEventCommand } from '@modelEntities/event/command';
 import type { StudioCondition, StudioEffect } from '@modelEntities/worldLogic';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
+import { describeMemory, periodWords } from '@utils/memory/memoryThings';
 import { conversationOutputLabels } from '@utils/dialogue/conversationOutputs';
 
 const DIRECTION_NAMES: Record<number, string> = { 0: 'same direction', 2: 'down', 4: 'left', 6: 'right', 8: 'up' };
@@ -17,11 +18,11 @@ export const describeCondition = (condition: StudioCondition, data: WorldLogicDa
       return condition.op === 'is' ? `${name} is ${condition.value === true ? 'on' : 'off'}` : `${name} ${condition.op} ${value}`;
     }
     case 'quest':
-      if (condition.is === 'at_stage') return `quest ${condition.quest || '?'} at stage ${condition.stage || '?'}`;
-      if (condition.is === 'ended_with') return `quest ${condition.quest || '?'} ended with ${condition.ending || '?'}`;
-      return `quest ${condition.quest || '?'} ${condition.is.replace('_', ' ')}`;
+      if (condition.is === 'at_stage') return `quest ${data.questName(condition.quest)} at stage ${condition.stage || '?'}`;
+      if (condition.is === 'ended_with') return `quest ${data.questName(condition.quest)} ended with ${condition.ending || '?'}`;
+      return `quest ${data.questName(condition.quest)} ${condition.is.replace('_', ' ')}`;
     case 'objective':
-      return `objective ${condition.key || (condition.index ?? 0) + 1} of ${condition.quest || '?'} done`;
+      return `objective ${condition.key || (condition.index ?? 0) + 1} of ${data.questName(condition.quest)} done`;
     case 'item':
       return `has ${condition.count} ${condition.item || '?'}`;
     case 'pokemon':
@@ -37,7 +38,13 @@ export const describeCondition = (condition: StudioCondition, data: WorldLogicDa
     case 'chance':
       return `${condition.percent}% chance`;
     case 'happened':
-      return `${condition.signal}${condition.subject ? ` ${condition.subject}` : ''} happened`;
+      return describeMemory(condition, data);
+    case 'period':
+      return `it is ${condition.periods.map((period) => periodWords(period).replace(/^(in|during) the |^at /, '')).join(' or ') || '?'}`;
+    case 'weather':
+      return `the weather is ${condition.weathers.join(' or ') || '?'}`;
+    case 'map':
+      return `on map ${condition.maps.map((id) => data.maps.find((map) => map.id === id)?.label ?? id).join(' or ') || '?'}`;
     case 'script':
       return `script: ${condition.code}`;
   }
@@ -62,7 +69,7 @@ export const describeEffect = (effect: StudioEffect, data: WorldLogicData): stri
     case 'give_pokemon':
       return `give ${effect.pokemon || '?'} lv ${effect.level}`;
     case 'quest':
-      return describeQuestEffect(effect);
+      return describeQuestEffect(effect, data);
     case 'heal_party':
       return 'heal the party';
     case 'emit':
@@ -72,8 +79,8 @@ export const describeEffect = (effect: StudioEffect, data: WorldLogicData): stri
   }
 };
 
-const describeQuestEffect = (effect: Extract<StudioEffect, { kind: 'quest' }>) => {
-  const quest = effect.quest || '?';
+const describeQuestEffect = (effect: Extract<StudioEffect, { kind: 'quest' }>, data: WorldLogicData) => {
+  const quest = data.questName(effect.quest);
   switch (effect.action) {
     case 'stage':
       return `quest ${quest} to stage ${effect.stage || '?'}`;
@@ -113,6 +120,8 @@ export const summarizeWorldCommand = (command: StudioEventCommand, data: WorldLo
       return `${command.signal}${command.subject ? ` ${command.subject}` : ''}`;
     case 'play_conversation':
       return command.conversation ? `Plays ${command.conversation}` : 'Pick a conversation';
+    case 'say_line':
+      return `The best ${command.kind === 'talk' ? 'talk line' : command.kind} that fits now`;
     default:
       return '';
   }
@@ -126,4 +135,5 @@ export const worldCommandOutputs = (command: StudioEventCommand): string[] | und
 export const WORLD_COMMAND_OUTPUTS: Partial<Record<StudioEventCommand['type'], string[]>> = {
   condition: ['true', 'false'],
   once: ['first time', 'already done'],
+  say_line: ['said', 'nothing to say'],
 };

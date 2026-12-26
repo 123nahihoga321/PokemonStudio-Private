@@ -3,6 +3,8 @@ import type { StudioEffect } from '@modelEntities/worldLogic';
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
 import { isOtherwise, questGraphEdges, stageObjectives, targetKey, walkJson } from './questDesign';
+import type { StudioSpeaker } from '@modelEntities/characterType';
+import { linesOfQuest, missingOwner } from '@utils/lines/lineUsage';
 import type { QuestUsage, QuestUsageIndex } from './questUsage';
 
 export type QuestProblem = {
@@ -15,7 +17,8 @@ export type QuestProblem = {
 export type QuestProblemContext = {
   quests: Record<string, StudioQuest>;
   usage: QuestUsageIndex;
-  characters: Record<string, unknown>;
+  characters: Record<string, StudioSpeaker>;
+  characterTypes?: Record<string, StudioSpeaker>;
   trainers: Record<string, unknown>;
   items: Record<string, unknown>;
   creatures: Record<string, unknown>;
@@ -73,6 +76,11 @@ export const questProblems = (quest: StudioQuest, context: QuestProblemContext):
   if (design.rewards === 'by_event' && (quest.earnings.length || design.endings.some((e) => e.rewards.length)) && !uses.some((u) => u.kind === 'changes' && u.what === 'reward'))
     add('Its rewards wait for an event, and no event gives them (or choose "automatically" in its setup).', 'start');
   checkStages(quest, uses, context, add);
+  const speakers = [...Object.values(context.characters), ...Object.values(context.characterTypes ?? {})];
+  linesOfQuest(quest.dbSymbol, speakers).forEach(({ speaker, lines }) => {
+    const lost = lines.filter((line) => missingOwner(line.owner, context.quests)).length;
+    if (lost) add(`${lost} line${lost > 1 ? 's' : ''} of ${speaker.dbSymbol} belong${lost > 1 ? '' : 's'} to a deleted stage or ending, so nobody hears ${lost > 1 ? 'them' : 'it'} (fix below).`);
+  });
   const timed = design.timeLimit || design.stages.some((s) => s.timeLimit);
   if (timed) add('Days only pass while the game clock runs (it stops while switch 8 is on).', undefined, 'info');
   if (timed && !design.outcomes.fail.length && !design.stages.some((s) => s.timeLimit && s.failTo)) add('Nothing changes in the world when it runs out of time.', 'fail', 'info');

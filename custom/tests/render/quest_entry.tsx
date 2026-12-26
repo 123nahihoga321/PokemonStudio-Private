@@ -204,7 +204,7 @@ const pick = async (symbol: string) => act(async () => { setTestState({ ...getTe
     expect('... and none', quest().verdia.timeLimit === null);
     await click(buttons('⚠ Problems')[0] ?? buttons('Problems')[0]);
     expect('problems left: only that nothing starts it', text().includes('Nothing starts it') && questProblems(quest(), {
-      quests: getTestState().projectData.quests, usage: buildQuestUsage(getTestState().projectData), characters: { lyra: {} }, trainers: {}, items: { plank: {}, potion: {} }, creatures: {}, mapIds: [9],
+      quests: getTestState().projectData.quests, usage: buildQuestUsage(getTestState().projectData), characters: { lyra: getTestState().projectData.characters.lyra }, trainers: {}, items: { plank: {}, potion: {} }, creatures: {}, mapIds: [9],
     }).filter((p: any) => p.level === 'warning').length === 1);
     expect('the finished quest passes the load check, isPrimary in step', QUEST_VALIDATOR.safeParse(quest()).success && quest().isPrimary === false);
 

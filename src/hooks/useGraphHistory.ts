@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useGlobalState, type State } from '@src/GlobalStateProvider';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { SpeakerCollection } from '@modelEntities/characterType';
+import { useGlobalState, type ProjectData, type ProjectText, type State } from '@src/GlobalStateProvider';
 import { SavingMap, SavingTextMap } from '@utils/SavingUtils';
 
 /** Changes closer together than this are one step (an edit and what Studio adjusts right after it, typing) */
 export const HISTORY_MERGE_MS = 250;
 const LIMIT = 100;
+const COMPANIONS = ['characters', 'characterTypes'] as const;
 
 type Entities<T> = Record<string, T>;
-type Snapshot<T> = { entities: Entities<T>; text: string[][] | undefined };
+type Snapshot<T> = { entities: Entities<T>; text: string[][] | undefined; also?: Companions };
 
 const sameEntities = <T>(a: Entities<T>, b: Entities<T>) => {
   if (a === b) return true;
@@ -17,6 +19,16 @@ const sameEntities = <T>(a: Entities<T>, b: Entities<T>) => {
   return keys.every((key) => a[key] === b[key] || (!!b[key] && JSON.stringify(a[key]) === JSON.stringify(b[key])));
 };
 
+/** Collections edited from the same page; their dialog files are undone with them */
+export type Companions = { [K in SpeakerCollection]?: ProjectData[K] } & { texts: ProjectText };
+
+const sameCompanions = (a: Companions | undefined, b: Companions | undefined) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    COMPANIONS.every((collection) => sameEntities((a[collection] ?? {}) as Entities<unknown>, (b[collection] ?? {}) as Entities<unknown>)) &&
+    Object.keys(b.texts).every((file) => a.texts[Number(file)] === b.texts[Number(file)]));
+
 type Options<T> = {
   collection: 'events' | 'quests';
   /** What the graph edits, by dbSymbol. Keep the object stable between renders (useMemo) */
@@ -25,6 +37,8 @@ type Options<T> = {
   scope: string;
   /** Dialog file whose texts belong to the graph: they are undone with it, so a restored message has its words back */
   textFile?: number;
+  /** Characters and background types whose lines the page edits (keep the object stable: useCompanions) */
+  also?: Companions;
   /** Applied to an entity before it is put back */
   normalize?: (entity: T) => T;
   /** For a graph that keeps its own copy of the nodes */
@@ -35,19 +49,19 @@ type Options<T> = {
  * Undo and redo for a graph page. It watches the project data instead of the graph, so every edit of the page counts:
  * blocks, arrows, positions, the node editors and the side panels. The history lives as long as the page is open.
  */
-export const useGraphHistory = <T extends object>({ collection, entities, scope, textFile, normalize, onRestore }: Options<T>) => {
+export const useGraphHistory = <T extends object>({ collection, entities, scope, textFile, also, normalize, onRestore }: Options<T>) => {
   const [state, setState] = useGlobalState();
   const text = textFile === undefined ? undefined : state.projectText[textFile];
   const past = useRef<Snapshot<T>[]>([]);
   const future = useRef<Snapshot<T>[]>([]);
-  const present = useRef<Snapshot<T>>({ entities, text });
+  const present = useRef<Snapshot<T>>({ entities, text, also });
   const currentScope = useRef(scope);
   const lastChange = useRef(0);
   const [, refresh] = useState(0);
 
   useEffect(() => {
     const before = present.current;
-    present.current = { entities, text };
+    present.current = { entities, text, also };
     if (currentScope.current !== scope) {
       currentScope.current = scope;
       past.current = [];
@@ -56,13 +70,13 @@ export const useGraphHistory = <T extends object>({ collection, entities, scope,
       refresh((n) => n + 1);
       return;
     }
-    if (before.text === text && sameEntities(before.entities, entities)) return;
+    if (before.text === text && sameEntities(before.entities, entities) && sameCompanions(before.also, also)) return;
     const now = Date.now();
     if (now - lastChange.current >= HISTORY_MERGE_MS || !past.current.length) past.current = [...past.current.slice(1 - LIMIT), before];
     lastChange.current = now;
     future.current = [];
     refresh((n) => n + 1);
-  }, [entities, text, scope]);
+  }, [entities, text, also, scope]);
 
   const go = (from: Snapshot<T>[], to: Snapshot<T>[]) => {
     const target = from.pop();
@@ -72,6 +86,7 @@ export const useGraphHistory = <T extends object>({ collection, entities, scope,
       entities: normalize ? Object.fromEntries(Object.entries(target.entities).map(([key, entity]) => [key, normalize(entity)])) : target.entities,
       // a dialog file created since then stays: an unused text does no harm
       text: target.text ?? current.text,
+      also: target.also && { ...target.also, texts: { ...current.also?.texts, ...target.also.texts } },
     };
     to.push(current);
     present.current = restored;
@@ -92,15 +107,37 @@ export const useGraphHistory = <T extends object>({ collection, entities, scope,
 };
 export type GraphHistory = ReturnType<typeof useGraphHistory>;
 
-const withSnapshot = <T>(state: State, collection: 'events' | 'quests', { entities, text }: Snapshot<T>, textFile?: number): State => {
-  const all = state.projectData[collection] as unknown as Entities<T>;
-  // only what exists is put back: this never brings back an event or a quest deleted elsewhere
-  const changed = Object.entries(entities).filter(([key, entity]) => all[key] && all[key] !== entity);
+const withSnapshot = <T>(state: State, collection: 'events' | 'quests', { entities, text, also }: Snapshot<T>, textFile?: number): State => {
   const savingData = new SavingMap(state.savingData.map);
-  changed.forEach(([key]) => savingData.set({ key: collection, id: key }, 'UPDATE'));
-  const next = { ...state, projectData: { ...state.projectData, [collection]: { ...all, ...Object.fromEntries(changed) } }, savingData };
-  if (textFile === undefined || !text || state.projectText[textFile] === text) return next;
+  const projectData = { ...state.projectData };
+  const restore = (key: 'events' | 'quests' | SpeakerCollection, wanted: Entities<unknown>) => {
+    const all = (projectData[key] ?? {}) as Entities<unknown>;
+    // only what exists is put back: this never brings back an event or a quest deleted elsewhere
+    const changed = Object.entries(wanted).filter(([symbol, entity]) => all[symbol] && all[symbol] !== entity);
+    if (!changed.length) return;
+    changed.forEach(([symbol]) => savingData.set({ key, id: symbol }, 'UPDATE'));
+    Object.assign(projectData, { [key]: { ...all, ...Object.fromEntries(changed) } });
+  };
+  restore(collection, entities);
+  COMPANIONS.forEach((key) => also?.[key] && restore(key, also[key] as Entities<unknown>));
+  const next = { ...state, projectData, savingData };
+
+  const files = Object.entries({ ...also?.texts, ...(textFile !== undefined && text ? { [textFile]: text } : {}) }).filter(
+    ([file, rows]) => rows && state.projectText[Number(file)] && state.projectText[Number(file)] !== rows,
+  );
+  if (!files.length) return next;
   const savingText = new SavingTextMap(state.savingText.map);
-  savingText.set(textFile, 'UPDATE');
-  return { ...next, projectText: { ...state.projectText, [textFile]: text }, savingText, textVersion: state.textVersion + 1 };
+  files.forEach(([file]) => savingText.set(Number(file), 'UPDATE'));
+  return { ...next, projectText: { ...state.projectText, ...Object.fromEntries(files) }, savingText, textVersion: state.textVersion + 1 };
+};
+
+/** The characters and background types of the project with their dialog files, for a page that edits lines */
+export const useCompanions = (): Companions => {
+  const [state] = useGlobalState();
+  const { characters, characterTypes } = state.projectData;
+  const { projectText } = state;
+  return useMemo(() => {
+    const files = [...Object.values(characters ?? {}), ...Object.values(characterTypes ?? {})].map((speaker) => speaker.csvFileId);
+    return { characters, characterTypes, texts: Object.fromEntries(files.flatMap((file) => (projectText[file] ? [[file, projectText[file]]] : []))) };
+  }, [characters, characterTypes, projectText]);
 };

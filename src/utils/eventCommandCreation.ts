@@ -97,6 +97,7 @@ const createChangeScreenToneCommand = () => ({ red: 0, green: 0, blue: 0, gray: 
 const createCallEventCommand = () => ({ event: '' });
 const createEmitSignalCommand = () => ({ signal: 'custom.', subject: '' });
 const createPlayConversationCommand = () => ({ conversation: '', outcomes: [] });
+const createSayLineCommand = () => ({ kind: 'talk' as const });
 
 export const EventCommandCreation: Record<StudioEventCommandType, (event: StudioEvent) => Omit<StudioEventCommandData<StudioEventCommand>, 'type'>> =
   {
@@ -179,4 +180,5 @@ export const EventCommandCreation: Record<StudioEventCommandType, (event: Studio
     once: dummy,
     emit_signal: createEmitSignalCommand,
     play_conversation: createPlayConversationCommand,
+    say_line: createSayLineCommand,
   };

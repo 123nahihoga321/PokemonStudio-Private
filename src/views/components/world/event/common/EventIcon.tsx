@@ -111,6 +111,7 @@ export const IconsFromCommand: Record<StudioEventCommandType, EventIconData> = {
   once: { icon: <FlowControlIcon />, color: 'magentaDark' },
   emit_signal: { icon: <FlowControlIcon />, color: 'magentaDark' },
   play_conversation: { icon: <MessagesIcon />, color: 'cobaltDark' },
+  say_line: { icon: <MessagesIcon />, color: 'cobaltDark' },
   effects: { icon: <GameDataIcon />, color: 'silverDark' },
   change_event_parameters: { icon: <MovementIcon />, color: 'amethystDark' },
   move_event: { icon: <MovementIcon />, color: 'amethystDark' },

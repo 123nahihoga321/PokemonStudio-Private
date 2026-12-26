@@ -4,6 +4,7 @@ import { useGlobalState } from '@src/GlobalStateProvider';
 import { SavingMap } from '@utils/SavingUtils';
 import { useWorldLogicData } from '@components/worldLogic/worldLogicData';
 import { WorldSection } from '@components/worldLogic/WorldShell';
+import { LostLines } from '@components/lines/OwnedLines';
 import { importStoryOutcomes } from '@utils/quests/importStoryOutcomes';
 import type { QuestProblem } from '@utils/quests/questProblems';
 import { describeUsage, type QuestUsage } from '@utils/quests/questUsage';
@@ -12,6 +13,7 @@ const SOURCES: Record<QuestUsage['source'], { title: string; path: string; selec
   event: { title: 'Events', path: '/world/events', selected: 'event' },
   conversation: { title: 'Conversations', path: '/world/conversations', selected: 'conversation' },
   character: { title: 'Characters', path: '/database/characters', selected: 'character' },
+  type: { title: 'Background types', path: '/database/characters', selected: 'character' },
   quest: { title: 'Quests', path: '/database/quests', selected: 'quest' },
   story: { title: 'Story events (older system)', path: '/database/story-events' },
 };
@@ -22,7 +24,8 @@ export const QuestUsedBy = ({ uses }: { uses: QuestUsage[] }) => {
   const navigate = useNavigate();
   const open = (use: QuestUsage) => {
     const { selected, path } = SOURCES[use.source];
-    if (selected) setState((current) => ({ ...current, selectedDataIdentifier: { ...current.selectedDataIdentifier, [selected]: use.name } }));
+    const name = use.source === 'type' ? `@${use.name}` : use.name;
+    if (selected) setState((current) => ({ ...current, selectedDataIdentifier: { ...current.selectedDataIdentifier, [selected]: name } }));
     navigate(path);
   };
   return (
@@ -49,7 +52,8 @@ export const QuestUsedBy = ({ uses }: { uses: QuestUsage[] }) => {
   );
 };
 
-export const QuestProblems = ({ problems, storyEvents, onOpen }: { problems: QuestProblem[]; storyEvents: string; onOpen: (node: string) => void }) => {
+export const QuestProblems = ({ quest, problems, storyEvents, onOpen }: { quest: string; problems: QuestProblem[]; storyEvents: string; onOpen: (node: string) => void }) => {
+  const data = useWorldLogicData();
   const sorted = [...problems].sort((a, b) => Number(a.level === 'info') - Number(b.level === 'info'));
   return (
     <div style={{ padding: 16, overflowY: 'auto', flex: 1 }}>
@@ -61,6 +65,7 @@ export const QuestProblems = ({ problems, storyEvents, onOpen }: { problems: Que
           </div>
         ))}
       </WorldSection>
+      <LostLines quest={quest} data={data} />
       <StoryImport storyEvents={storyEvents} />
     </div>
   );

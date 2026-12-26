@@ -213,6 +213,19 @@ expect('stages: delete an ending from its menu; the last one stays', (await verd
 await click(await middle(node('ending:finished')));
 await press('Delete');
 expect('stages: the last ending cannot be deleted', (await verdia()).endings.length === 1);
+// lines of a stage (Habitat H1): kept in the speaker's file, undone from the quest page
+const lyra = () => page.evaluate(() => { const s = window.state(); const c = s.projectData.characters.lyra; return c.lines.map((l) => `${l.owner?.stage}: ${s.projectText[700000]?.[l.text + 1]?.[0]}`).join(' | '); });
+await click(await middle(node('stage:gather')));
+await page.getByRole('button', { name: /^＋ Line/ }).click(); await settle();
+await page.locator('[data-line] textarea').first().fill('Bring me planks!'); await page.locator('[data-line] textarea').first().blur(); await settle();
+expect('stages: a line written on a stage is in the character\'s file', (await lyra()) === 'gather: Bring me planks!' && (await page.evaluate(() => window.saved())).includes('characters/lyra'));
+await page.getByRole('button', { name: /undo/i }).first().click(); await settle();
+expect('stages: undo takes back its words', (await lyra()) === 'gather: ');
+await page.getByRole('button', { name: /undo/i }).first().click(); await settle();
+expect('stages: ... then the line', (await lyra()) === '');
+await page.getByRole('button', { name: /redo/i }).first().click(); await page.getByRole('button', { name: /redo/i }).first().click(); await settle();
+expect('stages: redo brings both back', (await lyra()) === 'gather: Bring me planks!');
+await shot('stages-lines');
 expect('stages: what is saved still loads', await page.evaluate(() => window.loads() && window.saved().includes('quests/bridge')));
 
 await page.evaluate(() => window.openQuest('old')); await settle();

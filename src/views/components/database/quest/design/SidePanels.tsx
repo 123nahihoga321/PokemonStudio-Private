@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { QUEST_DESIGN_CATEGORIES, type StudioQuestDesign, type StudioQuestEnding } from '@modelEntities/quest';
 import type { StudioWorldStateType } from '@modelEntities/worldState';
 import { SymbolInput, NumberField } from '@components/worldLogic/fields';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { TextField, WorldSection } from '@components/worldLogic/WorldShell';
+import { OwnedLines } from '@components/lines/OwnedLines';
 import type { QuestDesignApi } from '@hooks/useQuestDesign';
 import { useWorldStates } from '@hooks/useWorldStates';
 import { addTurnInStage, removeEnding } from '@utils/quests/questDesign';
@@ -125,6 +126,7 @@ const QuestValues = ({ symbol, data }: { symbol: string; data: WorldLogicData })
 /** One way the quest can finish */
 export const EndingPanel = ({ api, data, ending, onSelect }: PanelProps & { ending: StudioQuestEnding; onSelect: (node: string) => void }) => {
   const find = (draft: QuestDesignApi['quest']) => draft.verdia.endings.find((e) => e.key === ending.key);
+  const owner = useMemo(() => ({ quest: api.quest.dbSymbol, ending: ending.key }), [api.quest.dbSymbol, ending.key]);
   const single = api.quest.verdia.endings.length <= 1;
   return (
     <>
@@ -159,6 +161,14 @@ export const EndingPanel = ({ api, data, ending, onSelect }: PanelProps & { endi
           }
         />
       </WorldSection>
+      <OwnedLines
+        title="Lines after this ending"
+        hint="Said any time after the quest finished this way, before their other lines."
+        owner={owner}
+        data={data}
+        suggested={api.quest.verdia.giver}
+        onBeforeAdd={() => !api.source.verdia && api.change(() => undefined)}
+      />
       <WorldSection title="Rewards of this ending" hint="Given after the common ones. Hidden from the player unless shown; shown ones appear once the quest is finished.">
         <RewardList
           value={ending.rewards}

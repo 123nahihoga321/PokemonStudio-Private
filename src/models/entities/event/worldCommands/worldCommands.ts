@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LINE_KINDS } from '../../line';
 import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR, type StudioCondition } from '@modelEntities/worldLogic';
 import { COMMAND_CONNECTION_ID_VALIDATOR, EVENT_COMMAND_CONNECTION_VALIDATOR, EVENT_COMMAND_STUDIO_DATA_VALIDATOR } from '../globalCommand';
 
@@ -87,6 +88,10 @@ export const EVENT_COMMAND_PLAY_CONVERSATION_VALIDATOR = z.object({
   ...BASE,
 });
 export type StudioEventCommandPlayConversation = z.infer<typeof EVENT_COMMAND_PLAY_CONVERSATION_VALIDATOR>;
+
+/** The event's character or background type says the best line that fits (H1). Outputs: said (top), nothing to say */
+export const EVENT_COMMAND_SAY_LINE_VALIDATOR = z.object({ type: z.literal('say_line'), kind: z.enum(LINE_KINDS).default('talk'), ...BASE });
+export type StudioEventCommandSayLine = z.infer<typeof EVENT_COMMAND_SAY_LINE_VALIDATOR>;
 
 /** Route words understood by the game (same vocabulary as Story events) */
 export const ROUTE_WORDS = [

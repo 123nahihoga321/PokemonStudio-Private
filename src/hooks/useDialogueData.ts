@@ -1,13 +1,31 @@
 import { useGlobalState, type State } from '@src/GlobalStateProvider';
 import { CHARACTER_START_CSV_FILE_ID, type StudioCharacter } from '@modelEntities/character';
+import {
+  CHARACTER_TYPE_START_CSV_FILE_ID,
+  speakerCollection,
+  speakerSymbol,
+  type SpeakerCollection,
+  type StudioCharacterType,
+  type StudioSpeaker,
+} from '@modelEntities/characterType';
 import { CONVERSATION_START_CSV_FILE_ID, type StudioConversation } from '@modelEntities/conversation';
 import type { DbSymbol } from '@modelEntities/dbSymbol';
+import type { StudioLine } from '@modelEntities/line';
+import { sceneToConversation } from '@utils/lines/lineEdits';
 import { getProjectTextChange } from './updateProjectText';
 import { SavingMap, SavingTextMap } from '@utils/SavingUtils';
 import { findFirstAvailableCsvFileId, findFirstAvailableId } from '@utils/ModelUtils';
 
-type DialogueKey = 'characters' | 'conversations';
-type Entity<K extends DialogueKey> = K extends 'characters' ? StudioCharacter : StudioConversation;
+type DialogueKey = SpeakerCollection | 'conversations';
+type Entity<K extends DialogueKey> = K extends 'characters' ? StudioCharacter : K extends 'characterTypes' ? StudioCharacterType : StudioConversation;
+const FIRST_FILE: Record<DialogueKey, number> = {
+  characters: CHARACTER_START_CSV_FILE_ID,
+  characterTypes: CHARACTER_TYPE_START_CSV_FILE_ID,
+  conversations: CONVERSATION_START_CSV_FILE_ID,
+};
+/** Characters and background types share one list, so they share one selection ("@sailor") */
+const selection = (key: DialogueKey, dbSymbol: string) =>
+  key === 'conversations' ? { conversation: dbSymbol } : { character: key === 'characterTypes' ? `@${dbSymbol}` : dbSymbol };
 
 /** Text changes of one dialog file: [text id, text in the default language] */
 export type TextWrites = { fileId: number; texts: [number, string][] };
@@ -42,19 +60,18 @@ export const useDialogueData = () => {
     setState((current) => {
       const savingData = new SavingMap(current.savingData.map);
       savingData.set({ key, id: entity.dbSymbol }, 'UPDATE');
-      const selected = key === 'characters' ? 'character' : 'conversation';
       return {
         ...current,
         ...applyTexts(current, texts.length ? [{ fileId: entity.csvFileId, texts }] : []),
         projectData: { ...current.projectData, [key]: { ...current.projectData[key], [entity.dbSymbol]: entity } },
         savingData,
-        selectedDataIdentifier: select ? { ...current.selectedDataIdentifier, [selected]: entity.dbSymbol } : current.selectedDataIdentifier,
+        selectedDataIdentifier: select ? { ...current.selectedDataIdentifier, ...selection(key, entity.dbSymbol) } : current.selectedDataIdentifier,
       };
     });
 
   const remove = (key: DialogueKey, dbSymbol: string) =>
     setState((current) => {
-      const entities = { ...current.projectData[key] } as Record<string, StudioCharacter | StudioConversation>;
+      const entities = { ...current.projectData[key] } as Record<string, StudioSpeaker | StudioConversation>;
       const entity = entities[dbSymbol];
       if (!entity) return current;
       delete entities[dbSymbol];
@@ -64,7 +81,6 @@ export const useDialogueData = () => {
       savingText.set(entity.csvFileId, 'DELETE');
       const projectText = { ...current.projectText };
       delete projectText[entity.csvFileId];
-      const selected = key === 'characters' ? 'character' : 'conversation';
       const next = Object.values(entities).sort((a, b) => a.id - b.id)[0]?.dbSymbol ?? '__undef__';
       return {
         ...current,
@@ -73,20 +89,20 @@ export const useDialogueData = () => {
         savingText,
         projectText,
         textVersion: current.textVersion + 1,
-        selectedDataIdentifier: { ...current.selectedDataIdentifier, [selected]: next },
+        selectedDataIdentifier: { ...current.selectedDataIdentifier, ...selection(key, next) },
       };
     });
 
   const select = (key: DialogueKey, dbSymbol: string) =>
     setState((current) => ({
       ...current,
-      selectedDataIdentifier: { ...current.selectedDataIdentifier, [key === 'characters' ? 'character' : 'conversation']: dbSymbol },
+      selectedDataIdentifier: { ...current.selectedDataIdentifier, ...selection(key, dbSymbol) },
     }));
 
   /** id, dbSymbol and dialog file of a new entity */
   const allocate = (key: DialogueKey, dbSymbol: string) => {
     const all = (state.projectData[key] ?? {}) as Record<string, { id: number; csvFileId: number }>;
-    const start = key === 'characters' ? CHARACTER_START_CSV_FILE_ID : CONVERSATION_START_CSV_FILE_ID;
+    const start = FIRST_FILE[key];
     const csvFileIds = Object.values(all).map((e) => e.csvFileId);
     let csvFileId = findFirstAvailableCsvFileId(all, start);
     // a text file can outlive its entity (deleted, not yet saved): never reuse one still in the state
@@ -103,6 +119,54 @@ export const useDialogueData = () => {
   };
   const writeTexts = (fileId: number, texts: [number, string][]) => setState((current) => ({ ...current, ...applyTexts(current, [{ fileId, texts }]) }));
 
+  /** One step: change a character or background type as it is now, with texts of its file */
+  const changeSpeaker = (key: string, change: (speaker: StudioSpeaker) => { speaker: StudioSpeaker; texts?: [number, string][] } | undefined) =>
+    setState((current) => {
+      const collection = speakerCollection(key);
+      const symbol = speakerSymbol(key);
+      const source = current.projectData[collection]?.[symbol];
+      const result = source && change(source);
+      if (!result) return current;
+      const savingData = new SavingMap(current.savingData.map);
+      savingData.set({ key: collection, id: symbol }, 'UPDATE');
+      return {
+        ...current,
+        ...applyTexts(current, result.texts?.length ? [{ fileId: source.csvFileId, texts: result.texts }] : []),
+        projectData: { ...current.projectData, [collection]: { ...current.projectData[collection], [symbol]: result.speaker } },
+        savingData,
+      };
+    });
+
+  /** "Make reusable": the scene of a line becomes a conversation; its texts move in every language */
+  const makeSceneReusable = (key: string, line: StudioLine, dbSymbol: string) => {
+    const target = allocate('conversations', dbSymbol);
+    setState((current) => {
+      const collection = speakerCollection(key);
+      const source = current.projectData[collection]?.[speakerSymbol(key)];
+      const result = source && sceneToConversation(source, line, target);
+      if (!result) return current;
+      const savingData = new SavingMap(current.savingData.map);
+      savingData.set({ key: collection, id: speakerSymbol(key) }, 'UPDATE');
+      savingData.set({ key: 'conversations', id: dbSymbol }, 'UPDATE');
+      const savingText = new SavingTextMap(current.savingText.map);
+      savingText.set(target.csvFileId, 'UPDATE');
+      const rows = current.projectText[source.csvFileId] ?? [['en']];
+      const file = [[...rows[0]], ...result.moved.map((id) => rows[0].map((_, column) => rows[id + 1]?.[column] ?? ''))];
+      return {
+        ...current,
+        projectText: { ...current.projectText, [target.csvFileId]: file },
+        savingText,
+        textVersion: current.textVersion + 1,
+        projectData: {
+          ...current.projectData,
+          [collection]: { ...current.projectData[collection], [speakerSymbol(key)]: result.speaker },
+          conversations: { ...current.projectData.conversations, [dbSymbol]: result.conversation },
+        },
+        savingData,
+      };
+    });
+  };
+
   /** Deletes a dialog file that belongs to something deleted (a quest); nothing happens when it does not exist */
   const removeTextFile = (fileId: number) =>
     setState((current) => {
@@ -118,7 +182,10 @@ export const useDialogueData = () => {
     text,
     writeTexts,
     removeTextFile,
+    changeSpeaker,
+    makeSceneReusable,
     characters: state.projectData.characters ?? {},
+    characterTypes: state.projectData.characterTypes ?? {},
     conversations: state.projectData.conversations ?? {},
     selectedCharacter: state.selectedDataIdentifier.character,
     selectedConversation: state.selectedDataIdentifier.conversation,

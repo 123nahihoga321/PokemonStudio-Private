@@ -65,6 +65,7 @@ export const CommandEditorOverlay = defineEditorOverlay<CommandEditorAndDeletion
       case 'once':
       case 'emit_signal':
       case 'play_conversation':
+      case 'say_line':
         return <WorldCommandEditor commandId={commandId} event={event} type={dialogToShow} ref={handleCloseRef} />;
       case 'trigger_event':
       case 'change_event_parameters':

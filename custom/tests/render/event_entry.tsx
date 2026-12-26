@@ -18,7 +18,7 @@ console.error = (...a: any[]) => { if (!String(a[0]).includes('ReactDOMTestUtils
 console.warn = () => {};
 // eslint-disable-next-line
 const { createRoot } = require('react-dom/client'); const { act } = require('react-dom/test-utils');
-const { ThemeProvider } = require('styled-components'); const theme = require('../../../src/AppTheme').default;
+const { MemoryRouter } = require('react-router-dom'); const { ThemeProvider } = require('styled-components'); const theme = require('../../../src/AppTheme').default;
 const { setTestState, getTestState } = require('./world_stub');
 const { SavingMap, SavingTextMap } = require('../../../src/utils/SavingUtils');
 const { EventEditor } = require('../../../src/views/components/world/event/EventEditor');
@@ -89,7 +89,7 @@ const current = () => getTestState().projectData.events.test_sign;
       const [state] = useGlobalState();
       return <EventEditor event={state.projectData.events.test_sign} />;
     };
-    await act(async () => { reactRoot.render(<ThemeProvider theme={theme}><Live /></ThemeProvider>); });
+    await act(async () => { reactRoot.render(<ThemeProvider theme={theme}><MemoryRouter><Live /></MemoryRouter></ThemeProvider>); });
     void Page;
     expect('event editor opens with the states panel', text().includes('States (2)') && text().includes('Rich') && text().includes('Plain'));
     expect('Verdia nodes show readable summaries', text().includes('If test.coins ge 3') && text().includes('test.coins + 1') && text().includes('first time') && text().includes('already done'));
@@ -134,7 +134,7 @@ const current = () => getTestState().projectData.events.test_sign;
     document.body.appendChild(editorRoot);
     const r2 = createRoot(editorRoot);
     await act(async () => {
-      r2.render(<ThemeProvider theme={theme}><EventProvider event={current()}><WorldCommandEditor ref={ref} commandId="n2" event={current()} type="effects" /></EventProvider></ThemeProvider>);
+      r2.render(<ThemeProvider theme={theme}><MemoryRouter><EventProvider event={current()}><WorldCommandEditor ref={ref} commandId="n2" event={current()} type="effects" /></EventProvider></MemoryRouter></ThemeProvider>);
     });
     const addEffect = editorRoot.querySelector('[aria-label="Add effect"]') as HTMLSelectElement;
     await type(addEffect, 'give_item');

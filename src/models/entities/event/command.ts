@@ -29,6 +29,7 @@ import {
   EVENT_COMMAND_EMIT_SIGNAL_VALIDATOR,
   EVENT_COMMAND_MOVE_EVENT_VALIDATOR,
   EVENT_COMMAND_PLAY_CONVERSATION_VALIDATOR,
+  EVENT_COMMAND_SAY_LINE_VALIDATOR,
   EVENT_COMMAND_ONCE_VALIDATOR,
   EVENT_COMMAND_TELEPORT_EVENT_VALIDATOR,
   EVENT_COMMAND_TELEPORT_PLAYER_VALIDATOR,
@@ -123,6 +124,7 @@ export const EVENT_COMMAND_VALIDATOR = z.discriminatedUnion('type', [
   EVENT_COMMAND_ONCE_VALIDATOR,
   EVENT_COMMAND_EMIT_SIGNAL_VALIDATOR,
   EVENT_COMMAND_PLAY_CONVERSATION_VALIDATOR,
+  EVENT_COMMAND_SAY_LINE_VALIDATOR,
 ]);
 
 export type StudioEventCommand = z.infer<typeof EVENT_COMMAND_VALIDATOR>;
@@ -140,6 +142,7 @@ export const COMMANDS_FROM_CATEGORY: Record<StudioEventCommandCategory, EventCom
     { commandType: 'show_message', enabled: true },
     { commandType: 'show_choice', enabled: true },
     { commandType: 'play_conversation', enabled: true },
+    { commandType: 'say_line', enabled: true },
   ],
   player_interactions: [
     { commandType: 'wait_key_press' },

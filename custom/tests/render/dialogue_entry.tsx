@@ -26,7 +26,7 @@ console.error = (...a: any[]) => { if (!String(a[0]).includes('ReactDOMTestUtils
 console.warn = () => {};
 // eslint-disable-next-line
 const { createRoot } = require('react-dom/client'); const { act } = require('react-dom/test-utils');
-const { ThemeProvider } = require('styled-components'); const theme = require('../../../src/AppTheme').default;
+const { MemoryRouter } = require('react-router-dom'); const { ThemeProvider } = require('styled-components'); const theme = require('../../../src/AppTheme').default;
 const { setTestState, getTestState, useGlobalState } = require('./world_stub');
 const { SavingMap, SavingTextMap } = require('../../../src/utils/SavingUtils');
 const { CharactersPage } = require('../../../src/views/pages/database/Characters.page');
@@ -147,7 +147,7 @@ Lyra: Line with a break\\nhere. [if: {"kind":"quest","quest":"q1","is":"active"}
 
     // ---- Database › Characters ---------------------------------------------------------------------------------------
     const reactRoot = createRoot(root());
-    await act(async () => { reactRoot.render(<ThemeProvider theme={theme}><CharactersPage /></ThemeProvider>); });
+    await act(async () => { reactRoot.render(<ThemeProvider theme={theme}><MemoryRouter><CharactersPage /></MemoryRouter></ThemeProvider>); });
     expect('characters page opens empty', text().includes('No character yet'));
     await type(field('New character id')!, 'lyra');
     await click(button('＋ Character'));
@@ -165,17 +165,12 @@ Lyra: Line with a break\\nhere. [if: {"kind":"quest","quest":"q1","is":"active"}
     expect('portraits get the next free suggested emotion', lyra.portraits.map((p: any) => p.emotion).join() === 'neutral,happy');
     await click(fields('Portrait')[1]);
     expect('picking a portrait file stores its name without extension', getTestState().projectData.characters.lyra.portraits[1].image === 'lyra_happy');
-    await click(button('＋ Bark'));
-    const bark = field('What they say')!;
-    await type(bark, 'Nice day!');
-    await blur(bark);
-    lyra = getTestState().projectData.characters.lyra;
-    expect('a bark gets the next text id of the character file', lyra.barks[0].text === 2 && lyra.nextTextId === 3 && textOf(700000, 2) === 'Nice day!');
     const pitch = field('Pitch')!;
     await type(pitch, '400');
     await blur(pitch);
     expect('numbers are clamped when the field is left', getTestState().projectData.characters.lyra.voice.pitch === 150);
-    expect('the event that is Lyra is listed', text().includes('Events: lyra_npc'));
+    await click(button('Used by'));
+    expect('the event that is Lyra is listed', text().includes('Events that are them') && !!button('lyra_npc'));
     expect('characters pass the load validator', CHARACTER_VALIDATOR.safeParse(getTestState().projectData.characters.lyra).success);
     expect('a character file from before any field existed still loads',
       CHARACTER_VALIDATOR.safeParse({ klass: 'Character', id: 3, dbSymbol: 'old', csvFileId: 700001 }).success);
@@ -188,7 +183,7 @@ Lyra: Line with a break\\nhere. [if: {"kind":"quest","quest":"q1","is":"active"}
       void state;
       return <ConversationsPage />;
     };
-    await act(async () => { root2.render(<ThemeProvider theme={theme}><Live /></ThemeProvider>); });
+    await act(async () => { root2.render(<ThemeProvider theme={theme}><MemoryRouter><Live /></MemoryRouter></ThemeProvider>); });
     await type(field('New conversation id')!, 'lyra_bridge');
     await click(button('＋ New'));
     let convo = getTestState().projectData.conversations.lyra_bridge;
@@ -245,7 +240,7 @@ Lyra: Line with a break\\nhere. [if: {"kind":"quest","quest":"q1","is":"active"}
       const [state] = useGlobalState();
       return <EventProvider event={state.projectData.events.lyra_npc}><WorldCommandEditor ref={ref} commandId="p1" event={state.projectData.events.lyra_npc} type="play_conversation" /></EventProvider>;
     };
-    await act(async () => { r3.render(<ThemeProvider theme={theme}><LiveEditor /></ThemeProvider>); });
+    await act(async () => { r3.render(<ThemeProvider theme={theme}><MemoryRouter><LiveEditor /></MemoryRouter></ThemeProvider>); });
     expect('the node editor lists the outputs it will have', editorRoot.textContent!.includes('Outputs: crossed, ended'));
     await act(async () => { ref.current.onClose(); });
     const node = getTestState().projectData.events.lyra_npc.commands.p1;

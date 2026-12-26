@@ -1,56 +1,84 @@
 import React, { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   CHARACTER_DESCRIPTION_TEXT_ID,
   CHARACTER_NAME_TEXT_ID,
   CHARACTER_VALIDATOR,
   SUGGESTED_EMOTIONS,
   type StudioCharacter,
-  type StudioCharacterBark,
   type StudioCharacterPortrait,
 } from '@modelEntities/character';
-import { walkConversationBlocks } from '@modelEntities/conversation';
-import { ALWAYS } from '@modelEntities/worldLogic';
+import {
+  CHARACTER_TYPE_VALIDATOR,
+  speakerCollection,
+  speakerKey,
+  speakerSymbol,
+  type SpeakerCollection,
+  type StudioCharacterType,
+  type StudioSpeaker,
+} from '@modelEntities/characterType';
+import { walkConversationBlocks, type StudioConversationBlock } from '@modelEntities/conversation';
 import { useDialogueData } from '@hooks/useDialogueData';
 import { useGlobalState } from '@src/GlobalStateProvider';
+import { LinesTab } from '@components/lines/LinesTab';
 import { CommitInput, TextField, VirtualList, WorldBoundary, WorldSection, WorldShell } from '@components/worldLogic/WorldShell';
-import { ConditionEditor } from '@components/worldLogic/ConditionEditor';
 import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
-import { useWorldLogicData } from '@components/worldLogic/worldLogicData';
-import { describeCondition } from '@components/world/event/commands/world/worldCommandSummary';
+import { withBarkLines } from '@utils/lines/lineEdits';
+import { asksAbout } from '@utils/lines/lineUsage';
 
-const SYMBOL = /^[a-z_][a-z0-9_]*$/;
+const SYMBOL = /^[a-z_][a-z0-9_]+$/;
 /** PSDK message colours by index (name box); 0 is the window's default */
 const NAME_COLORS = ['default', 'blue', 'red', 'green', 'cyan', 'magenta', 'yellow', 'gray', 'white'];
 
-const newCharacter = (id: number, dbSymbol: string, csvFileId: number): StudioCharacter => CHARACTER_VALIDATOR.parse({ klass: 'Character', id, dbSymbol, csvFileId });
+const NEW: { [K in SpeakerCollection]: (id: number, dbSymbol: string, csvFileId: number) => StudioSpeaker } = {
+  characters: (id, dbSymbol, csvFileId) => CHARACTER_VALIDATOR.parse({ klass: 'Character', id, dbSymbol, csvFileId }),
+  characterTypes: (id, dbSymbol, csvFileId) => CHARACTER_TYPE_VALIDATOR.parse({ klass: 'CharacterType', id, dbSymbol, csvFileId }),
+};
+
+type Tab = 'about' | 'lines' | 'used';
+type ListRow = { heading: string } | { speaker: StudioSpeaker };
 
 const Characters = () => {
-  const { characters, conversations, selectedCharacter, save, remove, select, allocate, text, writeTexts } = useDialogueData();
+  const { characters, characterTypes, selectedCharacter, save, remove, select, allocate, text, writeTexts } = useDialogueData();
   const [query, setQuery] = useState('');
   const [newSymbol, setNewSymbol] = useState('');
   const [status, setStatus] = useState('');
-  const list = useMemo(() => Object.values(characters).sort((a, b) => a.dbSymbol.localeCompare(b.dbSymbol)), [characters]);
-  const shown = useMemo(() => {
+  const [tab, setTab] = useState<Tab>('about');
+  const people = useMemo(() => Object.values(characters).sort((a, b) => a.dbSymbol.localeCompare(b.dbSymbol)), [characters]);
+  const types = useMemo(() => Object.values(characterTypes).sort((a, b) => a.dbSymbol.localeCompare(b.dbSymbol)), [characterTypes]);
+  const rows = useMemo((): ListRow[] => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return list;
-    return list.filter((c) => {
-      const hay = `${c.dbSymbol} ${text(c.csvFileId, CHARACTER_NAME_TEXT_ID)} ${c.tags.join(' ')}`.toLowerCase();
-      return words.every((w) => hay.includes(w));
-    });
+    const fits = (speaker: StudioSpeaker) => {
+      if (!words.length) return true;
+      const hay = `${speaker.dbSymbol} ${text(speaker.csvFileId, CHARACTER_NAME_TEXT_ID)} ${speaker.tags.join(' ')}`.toLowerCase();
+      return words.every((word) => hay.includes(word));
+    };
+    const part = (heading: string, speakers: StudioSpeaker[]): ListRow[] => {
+      const shown = speakers.filter(fits);
+      return shown.length ? [{ heading: `${heading} (${shown.length})` }, ...shown.map((speaker) => ({ speaker }))] : [];
+    };
+    return [...part('Characters', people), ...part('Background types', types)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list, query]);
-  const character = characters[selectedCharacter] ?? list[0];
+  }, [people, types, query]);
+  const speaker: StudioSpeaker | undefined =
+    (selectedCharacter?.startsWith('@') ? characterTypes[speakerSymbol(selectedCharacter)] : characters[selectedCharacter]) ?? people[0] ?? types[0];
+  const isCurrent = (row: ListRow) => 'speaker' in row && !!speaker && speakerKey(row.speaker) === speakerKey(speaker);
 
-  const create = () => {
+  const create = (collection: SpeakerCollection) => {
     const symbol = newSymbol.trim().toLowerCase();
-    if (!SYMBOL.test(symbol)) return setStatus('Type an id first: lowercase letters, digits and _ (e.g. lyra)');
-    if (characters[symbol]) return setStatus(`${symbol} already exists`);
-    const { id, csvFileId } = allocate('characters', symbol);
+    if (!SYMBOL.test(symbol)) return setStatus('Type an id first: two or more lowercase letters, digits or _ (e.g. lyra)');
+    if ((collection === 'characters' ? characters : characterTypes)[symbol]) return setStatus(`${symbol} already exists`);
+    const { id, csvFileId } = allocate(collection, symbol);
     const name = symbol.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-    save('characters', newCharacter(id, symbol, csvFileId), [
-      [CHARACTER_NAME_TEXT_ID, name],
-      [CHARACTER_DESCRIPTION_TEXT_ID, ''],
-    ], true);
+    save(
+      collection,
+      NEW[collection](id, symbol, csvFileId) as never,
+      [
+        [CHARACTER_NAME_TEXT_ID, name],
+        [CHARACTER_DESCRIPTION_TEXT_ID, ''],
+      ],
+      true,
+    );
     setNewSymbol('');
     setStatus(`${symbol} created (texts in dialog file ${csvFileId}). Remember to save.`);
     return undefined;
@@ -58,149 +86,274 @@ const Characters = () => {
 
   return (
     <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
-      <div style={{ width: 280, borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', padding: 8, gap: 6 }}>
+      <div style={{ width: 260, flex: 'none', borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', padding: 8, gap: 6 }}>
         <input placeholder="Search id, name or tag" aria-label="Search characters" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input
+          placeholder="new id, e.g. lyra"
+          aria-label="New character id"
+          value={newSymbol}
+          onChange={(e) => setNewSymbol(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && create('characters')}
+        />
         <div style={{ display: 'flex', gap: 4 }}>
-          <input
-            placeholder="new id, e.g. lyra"
-            aria-label="New character id"
-            value={newSymbol}
-            style={{ flex: 1 }}
-            onChange={(e) => setNewSymbol(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && create()}
-          />
-          <button className="primary" onClick={create}>
+          <button className="primary" style={{ flex: 1 }} title="Someone with a name and a story of their own" onClick={() => create('characters')}>
             ＋ Character
           </button>
+          <button style={{ flex: 1 }} title="Sailor, kid, villager…: many people who share a look and lines" onClick={() => create('characterTypes')}>
+            ＋ Background type
+          </button>
         </div>
-        <div className="muted">{status || `${list.length} characters`}</div>
+        {status && <div className="muted">{status}</div>}
         <div style={{ flex: 1, minHeight: 0 }}>
           <VirtualList
-            items={shown}
+            items={rows}
             rowHeight={26}
             height="100%"
-            getKey={(c) => c.dbSymbol}
-            scrollToIndex={shown.findIndex((c) => c.dbSymbol === character?.dbSymbol)}
-            renderRow={(c) => (
-              <div
-                role="button"
-                onClick={() => select('characters', c.dbSymbol)}
-                style={{
-                  cursor: 'pointer',
-                  padding: '4px 6px',
-                  borderRadius: 6,
-                  background: c.dbSymbol === character?.dbSymbol ? 'var(--primary-soft)' : undefined,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {text(c.csvFileId, CHARACTER_NAME_TEXT_ID) || c.dbSymbol} <span className="muted">{c.dbSymbol}</span>
-              </div>
-            )}
+            getKey={(row) => ('speaker' in row ? speakerKey(row.speaker) : `# ${row.heading}`)}
+            scrollToIndex={rows.findIndex(isCurrent)}
+            renderRow={(row) =>
+              'heading' in row ? (
+                <div className="muted" style={{ padding: '6px 6px 2px', fontWeight: 600, fontSize: 12 }}>
+                  {row.heading}
+                </div>
+              ) : (
+                <div
+                  role="button"
+                  onClick={() => select(speakerCollection(speakerKey(row.speaker)), row.speaker.dbSymbol)}
+                  style={{
+                    cursor: 'pointer',
+                    padding: '4px 6px',
+                    borderRadius: 6,
+                    background: isCurrent(row) ? 'var(--primary-soft)' : undefined,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {text(row.speaker.csvFileId, CHARACTER_NAME_TEXT_ID) || row.speaker.dbSymbol} <span className="muted">{row.speaker.dbSymbol}</span>
+                </div>
+              )
+            }
           />
         </div>
       </div>
-      <div style={{ flex: 1, overflowY: 'auto', padding: 12 }}>
-        {character ? (
-          <CharacterEditor
-            key={character.dbSymbol}
-            character={character}
-            text={(id) => text(character.csvFileId, id)}
-            onChange={(next, texts) => save('characters', next, texts)}
-            onText={(id, value) => writeTexts(character.csvFileId, [[id, value]])}
-            onDelete={() => {
-              if (window.confirm(`Delete ${character.dbSymbol} and its texts? Events and conversations that use it will show a problem.`))
-                remove('characters', character.dbSymbol);
-            }}
-            usedBy={usageOf(character.dbSymbol, conversations)}
-          />
-        ) : (
-          <div className="muted">No character yet. Type an id on the left and press ＋ Character.</div>
-        )}
-      </div>
+      {speaker ? (
+        <SpeakerPage
+          key={speakerKey(speaker)}
+          source={speaker}
+          tab={tab}
+          onTab={setTab}
+          text={(id) => text(speaker.csvFileId, id)}
+          onChange={(next, texts) => save(speakerCollection(speakerKey(next)), next as never, texts)}
+          onText={(id, value) => writeTexts(speaker.csvFileId, [[id, value]])}
+          onDelete={() => {
+            if (window.confirm(`Delete ${speaker.dbSymbol}, its lines and its texts? What uses it will show a problem.`))
+              remove(speakerCollection(speakerKey(speaker)), speaker.dbSymbol);
+          }}
+        />
+      ) : (
+        <div className="muted" style={{ padding: 12 }}>
+          No character yet. Type an id on the left and press ＋ Character.
+        </div>
+      )}
     </div>
   );
 };
 
-/** Events and conversations that use a character */
-const usageOf = (symbol: string, conversations: ReturnType<typeof useDialogueData>['conversations']) =>
-  Object.values(conversations)
-    .filter((c) => {
-      if (c.character === symbol) return true;
-      let found = false;
-      walkConversationBlocks(c.blocks, (block) => {
-        if (block.kind === 'line' && block.speaker.type === 'character' && block.speaker.character === symbol) found = true;
-      });
-      return found;
-    })
-    .map((c) => c.dbSymbol);
-
-type EditorProps = {
-  character: StudioCharacter;
+type PageProps = {
+  source: StudioSpeaker;
+  tab: Tab;
+  onTab: (tab: Tab) => void;
   text: (id: number) => string;
-  onChange: (next: StudioCharacter, texts?: [number, string][]) => void;
+  onChange: (next: StudioSpeaker, texts?: [number, string][]) => void;
   onText: (id: number, value: string) => void;
   onDelete: () => void;
-  usedBy: string[];
 };
 
-const CharacterEditor = ({ character, text, onChange, onText, onDelete, usedBy }: EditorProps) => {
-  const [state] = useGlobalState();
-  const data = useWorldLogicData();
-  const set = (patch: Partial<StudioCharacter>) => onChange({ ...character, ...patch });
-  const events = useMemo(
-    () =>
-      Object.values(state.projectData.events ?? {})
-        .filter((e) => 'character' in e && e.character === character.dbSymbol)
-        .map((e) => e.dbSymbol),
-    [state.projectData.events, character.dbSymbol],
-  );
-  const maps = useMemo(() => Object.values(state.projectData.maps ?? {}).sort((a, b) => a.id - b.id), [state.projectData.maps]);
-  const emotions = character.portraits.map((p) => p.emotion);
-  const duplicate = emotions.filter((e, i) => emotions.indexOf(e) !== i);
-
-  const setPortrait = (index: number, patch: Partial<StudioCharacterPortrait>) =>
-    set({ portraits: character.portraits.map((p, i) => (i === index ? { ...p, ...patch } : p)) });
-  const addPortrait = () => {
-    const free = [...SUGGESTED_EMOTIONS].find((e) => !emotions.includes(e)) ?? '';
-    set({ portraits: [...character.portraits, { emotion: free, image: '', side: 'left', mirror: false }] });
-  };
-  const setBark = (index: number, patch: Partial<StudioCharacterBark>) => set({ barks: character.barks.map((b, i) => (i === index ? { ...b, ...patch } : b)) });
-  const addBark = () =>
-    onChange({ ...character, barks: [...character.barks, { text: character.nextTextId, weight: 1, cooldown: 10 }], nextTextId: character.nextTextId + 1 }, [
-      [character.nextTextId, ''],
-    ]);
-  const [openBark, setOpenBark] = useState<number | undefined>();
-
+const SpeakerPage = ({ source, tab, onTab, text, onChange, onText, onDelete }: PageProps) => {
+  // barks of milestone 3 are shown, and from the first change on saved, as bark lines
+  const speaker = useMemo(() => withBarkLines(source), [source]);
+  const [, setState] = useGlobalState();
+  const navigate = useNavigate();
+  const tabs: [Tab, string][] = [
+    ['about', speaker.klass === 'Character' ? 'Character' : 'Background type'],
+    ['lines', `Lines ${speaker.lines.length}`],
+    ['used', 'Used by'],
+  ];
   return (
-    <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <h3 style={{ margin: 0, fontSize: 16 }}>{text(CHARACTER_NAME_TEXT_ID) || character.dbSymbol}</h3>
-        <code>{character.dbSymbol}</code>
-        <span className="muted">dialog file {character.csvFileId}</span>
+    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px 4px' }}>
+        <h3 style={{ margin: 0, fontSize: 16 }}>{text(CHARACTER_NAME_TEXT_ID) || speaker.dbSymbol}</h3>
+        <code>{speaker.dbSymbol}</code>
+        <span className="muted">dialog file {speaker.csvFileId}</span>
         <button className="danger" style={{ marginLeft: 'auto' }} onClick={onDelete}>
           Delete
         </button>
       </div>
+      <div style={{ display: 'flex', gap: 2, padding: '0 12px 6px', borderBottom: '1px solid var(--line)' }}>
+        {tabs.map(([key, label]) => (
+          <button key={key} className="tab" disabled={tab === key} onClick={() => onTab(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'lines' ? (
+        <LinesTab
+          speaker={speaker}
+          onOpenQuest={({ quest }) => {
+            setState((current) => ({ ...current, selectedDataIdentifier: { ...current.selectedDataIdentifier, quest } }));
+            navigate('/database/quests');
+          }}
+        />
+      ) : (
+        <div style={{ flex: 1, overflowY: 'auto', padding: 12 }}>
+          {tab === 'about' ? <AboutTab speaker={speaker} text={text} onChange={onChange} onText={onText} /> : <UsedByTab speaker={speaker} />}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** Everything that is, plays, owns or asks about this person */
+const UsedByTab = ({ speaker }: { speaker: StudioSpeaker }) => {
+  const [state, setState] = useGlobalState();
+  const navigate = useNavigate();
+  const { events, conversations, quests, characters, characterTypes } = state.projectData;
+  const key = speakerKey(speaker);
+  const isType = speaker.klass === 'CharacterType';
+  const groups = useMemo(() => {
+    const speaks = (blocks: StudioConversationBlock[]) => {
+      let found = false;
+      walkConversationBlocks(
+        blocks,
+        (block) => (found ||= block.kind === 'line' && block.speaker.type === 'character' && block.speaker.character === speaker.dbSymbol),
+      );
+      return found;
+    };
+    const eventList = Object.values(events ?? {});
+    const questList = Object.values(quests ?? {});
+    const asking = (list: { dbSymbol: string }[]) => list.filter((entity) => asksAbout(entity, key)).map((entity) => entity.dbSymbol);
+    return [
+      {
+        title: 'Events that are them',
+        path: '/world/events',
+        field: 'event',
+        names: eventList
+          .filter((e) => (isType ? 'characterType' in e && e.characterType : 'character' in e && e.character) === speaker.dbSymbol)
+          .map((e) => e.dbSymbol),
+      },
+      {
+        title: 'Conversations they are in',
+        path: '/world/conversations',
+        field: 'conversation',
+        names: isType
+          ? []
+          : Object.values(conversations ?? {})
+              .filter((c) => c.character === speaker.dbSymbol || speaks(c.blocks))
+              .map((c) => c.dbSymbol),
+      },
+      {
+        title: 'Quests they are part of',
+        path: '/database/quests',
+        field: 'quest',
+        names: [
+          ...new Set([
+            ...questList
+              .filter((quest) => !isType && (quest.verdia?.giver === speaker.dbSymbol || quest.verdia?.turnIn === speaker.dbSymbol))
+              .map((quest) => quest.dbSymbol as string),
+            ...speaker.lines.flatMap((line) => (line.owner ? [line.owner.quest] : [])),
+          ]),
+        ],
+      },
+      { title: 'Events that ask what the player did with them', path: '/world/events', field: 'event', names: asking(eventList) },
+      { title: 'Conversations that ask', path: '/world/conversations', field: 'conversation', names: asking(Object.values(conversations ?? {})) },
+      { title: 'Quests that ask', path: '/database/quests', field: 'quest', names: asking(questList) },
+      {
+        title: 'People whose lines ask',
+        path: '',
+        field: 'character',
+        names: [...Object.values(characters ?? {}), ...Object.values(characterTypes ?? {})]
+          .filter((other) => asksAbout(other.lines, key))
+          .map(speakerKey),
+      },
+    ] as const;
+  }, [events, conversations, quests, characters, characterTypes, speaker, key, isType]);
+  const used = groups.filter((group) => group.names.length);
+  if (!used.length)
+    return (
+      <div className="muted">
+        Nothing uses {speaker.dbSymbol} yet. To meet them in the game, open World › Events, make an event and choose “This event is {speaker.dbSymbol}
+        ”.
+      </div>
+    );
+  return (
+    <>
+      {used.map(({ title, path, field, names }) => (
+        <WorldSection key={title} title={title}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+            {names.map((name) => (
+              <button
+                key={name}
+                onClick={() => {
+                  setState((current) => ({ ...current, selectedDataIdentifier: { ...current.selectedDataIdentifier, [field]: name } }));
+                  if (path) navigate(path);
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        </WorldSection>
+      ))}
+    </>
+  );
+};
+
+type AboutProps = Pick<PageProps, 'text' | 'onChange' | 'onText'> & { speaker: StudioSpeaker };
+
+/** Who they are: name, look, portraits, voice. A background type has several sprites, no portraits and no home */
+const AboutTab = ({ speaker, text, onChange, onText }: AboutProps) => {
+  const [state] = useGlobalState();
+  const character = speaker.klass === 'Character' ? speaker : undefined;
+  const set = (patch: Partial<StudioCharacter> | Partial<StudioCharacterType>) => onChange({ ...speaker, ...patch } as StudioSpeaker);
+  const maps = useMemo(() => Object.values(state.projectData.maps ?? {}).sort((a, b) => a.id - b.id), [state.projectData.maps]);
+  return (
+    <>
       <WorldSection title="Who" hint="The name shows in the message box; both texts are translated like any dialog file.">
         <Row label="Name">
-          <TextField value={text(CHARACTER_NAME_TEXT_ID)} placeholder="Name" onCommit={(v) => onText(CHARACTER_NAME_TEXT_ID, v)} style={{ flex: 1 }} />
+          <TextField
+            value={text(CHARACTER_NAME_TEXT_ID)}
+            placeholder="Name"
+            onCommit={(v) => onText(CHARACTER_NAME_TEXT_ID, v)}
+            style={{ flex: 1 }}
+          />
         </Row>
         <Row label="Description">
-          <TextField multiline value={text(CHARACTER_DESCRIPTION_TEXT_ID)} placeholder="Description" onCommit={(v) => onText(CHARACTER_DESCRIPTION_TEXT_ID, v)} />
+          <TextField
+            multiline
+            value={text(CHARACTER_DESCRIPTION_TEXT_ID)}
+            placeholder="Description"
+            onCommit={(v) => onText(CHARACTER_DESCRIPTION_TEXT_ID, v)}
+          />
         </Row>
         <Row label="Tags">
           <CommitInput
             ariaLabel="Tags"
-            value={character.tags.join(', ')}
+            value={speaker.tags.join(', ')}
             placeholder="verdale, main"
             style={{ flex: 1 }}
-            onCommit={(v) => set({ tags: v.split(',').map((t) => t.trim()).filter(Boolean) })}
+            onCommit={(v) =>
+              set({
+                tags: v
+                  .split(',')
+                  .map((t) => t.trim())
+                  .filter(Boolean),
+              })
+            }
           />
         </Row>
         <Row label="Name colour">
-          <select aria-label="Name colour" value={character.nameColor} onChange={(e) => set({ nameColor: Number(e.target.value) })}>
+          <select aria-label="Name colour" value={speaker.nameColor} onChange={(e) => set({ nameColor: Number(e.target.value) })}>
             {NAME_COLORS.map((name, i) => (
               <option key={name} value={i}>
                 {i} — {name}
@@ -208,64 +361,53 @@ const CharacterEditor = ({ character, text, onChange, onText, onDelete, usedBy }
             ))}
           </select>
         </Row>
-        <Row label="Home map">
-          <select aria-label="Home map" value={character.homeMap} onChange={(e) => set({ homeMap: Number(e.target.value) })}>
-            <option value={0}>none</option>
-            {maps.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.id} — {m.dbSymbol}
-              </option>
-            ))}
-          </select>
-        </Row>
+        {character && (
+          <Row label="Home map">
+            <select aria-label="Home map" value={character.homeMap} onChange={(e) => set({ homeMap: Number(e.target.value) })}>
+              <option value={0}>none</option>
+              {maps.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.id} — {m.dbSymbol}
+                </option>
+              ))}
+            </select>
+          </Row>
+        )}
         <Row label="Notes">
-          <CommitInput ariaLabel="Notes" value={character.notes} placeholder="For the team; not shown in game" style={{ flex: 1 }} onCommit={(v) => set({ notes: v })} />
-        </Row>
-      </WorldSection>
-
-      <WorldSection title="Look" hint="Events that are this character use this sprite unless their state sets one.">
-        <Row label="Sprite">
-          <ProjectFileField label="Sprite" folder="graphics/characters" extensions={['.png']} value={character.sprite} onChange={(sprite) => set({ sprite })} />
+          <CommitInput
+            ariaLabel="Notes"
+            value={speaker.notes}
+            placeholder="For the team; not shown in game"
+            style={{ flex: 1 }}
+            onCommit={(v) => set({ notes: v })}
+          />
         </Row>
       </WorldSection>
 
       <WorldSection
-        title={`Portraits (${character.portraits.length})`}
-        hint="One per emotion, from graphics/battlers. A line asking for a missing emotion shows the neutral portrait, else none."
+        title="Look"
+        hint={
+          character
+            ? 'Events that are this character use this sprite unless their state sets one.'
+            : 'Add several to vary the crowd: each placed person keeps one of them.'
+        }
       >
-        {character.portraits.map((p, i) => (
-          <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '4px 0' }}>
-            <input
-              aria-label="Emotion"
-              list="verdia-emotions"
-              value={p.emotion}
-              style={{ width: 120, borderColor: duplicate.includes(p.emotion) || !/^[a-z0-9_]*$/.test(p.emotion) ? 'var(--warning)' : undefined }}
-              onChange={(e) => setPortrait(i, { emotion: e.target.value.trim().toLowerCase() })}
+        {character ? (
+          <Row label="Sprite">
+            <ProjectFileField
+              label="Sprite"
+              folder="graphics/characters"
+              extensions={['.png']}
+              value={character.sprite}
+              onChange={(sprite) => set({ sprite })}
             />
-            <ProjectFileField label="Portrait" folder="graphics/battlers" extensions={['.png']} value={p.image} onChange={(image) => setPortrait(i, { image })} />
-            <select aria-label="Side" value={p.side} onChange={(e) => setPortrait(i, { side: e.target.value as 'left' | 'right' })}>
-              <option value="left">left</option>
-              <option value="right">right</option>
-            </select>
-            <label title="Mirror the image">
-              <input type="checkbox" checked={p.mirror} onChange={(e) => setPortrait(i, { mirror: e.target.checked })} /> mirror
-            </label>
-            <button title="Remove portrait" onClick={() => set({ portraits: character.portraits.filter((_, j) => j !== i) })}>
-              ✕
-            </button>
-          </div>
-        ))}
-        <datalist id="verdia-emotions">
-          {SUGGESTED_EMOTIONS.map((e) => (
-            <option key={e} value={e} />
-          ))}
-        </datalist>
-        {duplicate.length > 0 && <div className="warn">⚠ Emotion used twice: {[...new Set(duplicate)].join(', ')} (the first one is used)</div>}
-        {character.portraits.length > 0 && !emotions.includes('neutral') && (
-          <div className="warn">⚠ No neutral portrait: lines without an emotion show no portrait.</div>
+          </Row>
+        ) : (
+          <SpriteList sprites={'sprites' in speaker ? speaker.sprites : []} onChange={(sprites) => set({ sprites })} />
         )}
-        <button onClick={addPortrait}>＋ Portrait</button>
       </WorldSection>
+
+      {character && <Portraits character={character} onChange={(portraits) => set({ portraits })} />}
 
       <WorldSection title="Voice" hint="A short sound played as letters appear. Players can turn it down or off in the options (Voice sounds).">
         <Row label="Sound">
@@ -273,60 +415,130 @@ const CharacterEditor = ({ character, text, onChange, onText, onDelete, usedBy }
             label="Voice sound"
             folder="audio/se"
             extensions={['.ogg', '.wav', '.mp3']}
-            value={character.voice.sound}
-            onChange={(sound) => set({ voice: { ...character.voice, sound } })}
+            value={speaker.voice.sound}
+            onChange={(sound) => set({ voice: { ...speaker.voice, sound } })}
           />
         </Row>
         <Row label="Volume">
-          <NumberInput label="Volume" min={0} max={100} value={character.voice.volume} onChange={(v) => set({ voice: { ...character.voice, volume: v } })} />
+          <NumberInput
+            label="Volume"
+            min={0}
+            max={100}
+            value={speaker.voice.volume}
+            onChange={(v) => set({ voice: { ...speaker.voice, volume: v } })}
+          />
         </Row>
         <Row label="Pitch">
-          <NumberInput label="Pitch" min={50} max={150} value={character.voice.pitch} onChange={(v) => set({ voice: { ...character.voice, pitch: v } })} />
+          <NumberInput
+            label="Pitch"
+            min={50}
+            max={150}
+            value={speaker.voice.pitch}
+            onChange={(v) => set({ voice: { ...speaker.voice, pitch: v } })}
+          />
         </Row>
       </WorldSection>
 
-      <WorldSection title={`Barks (${character.barks.length})`} hint="Short lines over the character's head when the player walks by. Never during messages, events or battles.">
+      <WorldSection title="Barks" hint="Small bubbles over their head when the player walks by. What they say is in the Lines tab.">
         <Row label="Distance">
-          <NumberInput label="Bark distance" min={1} max={15} value={character.barkDistance} onChange={(v) => set({ barkDistance: v })} />
+          <NumberInput label="Bark distance" min={1} max={15} value={speaker.barkDistance} onChange={(barkDistance) => set({ barkDistance })} />
           <span className="muted">tiles from the player</span>
         </Row>
-        {character.barks.map((bark, i) => (
-          <div key={bark.text} style={{ background: 'var(--card)', borderRadius: 8, padding: 6, margin: '6px 0' }}>
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <TextField value={text(bark.text)} placeholder="What they say" onCommit={(v) => onText(bark.text, v)} style={{ flex: 1 }} />
-              <span className="muted">weight</span>
-              <NumberInput label="Weight" min={1} max={100} value={bark.weight} onChange={(v) => setBark(i, { weight: v })} />
-              <span className="muted">every</span>
-              <NumberInput label="Cooldown" min={1} max={3600} value={bark.cooldown} onChange={(v) => setBark(i, { cooldown: v })} />
-              <span className="muted">s</span>
-              <button onClick={() => setOpenBark(openBark === i ? undefined : i)}>{bark.condition ? 'When…' : '＋ When'}</button>
-              <button title="Remove bark" onClick={() => set({ barks: character.barks.filter((_, j) => j !== i) })}>
-                ✕
-              </button>
-            </div>
-            {!text(bark.text).trim() && <div className="warn">⚠ Empty line</div>}
-            {bark.condition && openBark !== i && <div className="muted">When {describeCondition(bark.condition, data)}</div>}
-            {openBark === i && (
-              <div style={{ marginTop: 6 }}>
-                <ConditionEditor value={bark.condition ?? ALWAYS} onChange={(condition) => setBark(i, { condition })} data={data} />
-                {bark.condition && <button onClick={() => setBark(i, { condition: undefined })}>Always (remove the condition)</button>}
-              </div>
-            )}
-          </div>
-        ))}
-        <button onClick={addBark}>＋ Bark</button>
-      </WorldSection>
-
-      <WorldSection title="Used by">
-        <div className="muted">Events: {events.length ? events.join(', ') : 'none'}</div>
-        <div className="muted">Conversations: {usedBy.length ? usedBy.join(', ') : 'none'}</div>
       </WorldSection>
     </>
   );
 };
 
+const SpriteList = ({ sprites, onChange }: { sprites: string[]; onChange: (sprites: string[]) => void }) => (
+  <>
+    {sprites.map((sprite, i) => (
+      <Row key={i} label={`Sprite ${i + 1}`}>
+        <ProjectFileField
+          label={`Sprite ${i + 1}`}
+          folder="graphics/characters"
+          extensions={['.png']}
+          value={sprite}
+          onChange={(next) => onChange(sprites.map((s, j) => (j === i ? next : s)))}
+        />
+        <button title="Remove sprite" onClick={() => onChange(sprites.filter((_, j) => j !== i))}>
+          ✕
+        </button>
+      </Row>
+    ))}
+    <button onClick={() => onChange([...sprites, ''])}>＋ Sprite</button>
+  </>
+);
+
+const Portraits = ({ character, onChange }: { character: StudioCharacter; onChange: (portraits: StudioCharacterPortrait[]) => void }) => {
+  const emotions = character.portraits.map((p) => p.emotion);
+  const duplicate = emotions.filter((e, i) => emotions.indexOf(e) !== i);
+  const setPortrait = (index: number, patch: Partial<StudioCharacterPortrait>) =>
+    onChange(character.portraits.map((p, i) => (i === index ? { ...p, ...patch } : p)));
+  const addPortrait = () => {
+    const free = [...SUGGESTED_EMOTIONS].find((e) => !emotions.includes(e)) ?? '';
+    onChange([...character.portraits, { emotion: free, image: '', side: 'left', mirror: false }]);
+  };
+  return (
+    <WorldSection
+      title={`Portraits (${character.portraits.length})`}
+      hint="One per emotion, from graphics/battlers. A line asking for a missing emotion shows the neutral portrait, else none."
+    >
+      {character.portraits.map((p, i) => (
+        <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '4px 0' }}>
+          <input
+            aria-label="Emotion"
+            list="verdia-emotions"
+            value={p.emotion}
+            style={{ width: 120, borderColor: duplicate.includes(p.emotion) || !/^[a-z0-9_]*$/.test(p.emotion) ? 'var(--warning)' : undefined }}
+            onChange={(e) => setPortrait(i, { emotion: e.target.value.trim().toLowerCase() })}
+          />
+          <ProjectFileField
+            label="Portrait"
+            folder="graphics/battlers"
+            extensions={['.png']}
+            value={p.image}
+            onChange={(image) => setPortrait(i, { image })}
+          />
+          <select aria-label="Side" value={p.side} onChange={(e) => setPortrait(i, { side: e.target.value as 'left' | 'right' })}>
+            <option value="left">left</option>
+            <option value="right">right</option>
+          </select>
+          <label title="Mirror the image">
+            <input type="checkbox" checked={p.mirror} onChange={(e) => setPortrait(i, { mirror: e.target.checked })} /> mirror
+          </label>
+          <button title="Remove portrait" onClick={() => onChange(character.portraits.filter((_, j) => j !== i))}>
+            ✕
+          </button>
+        </div>
+      ))}
+      <datalist id="verdia-emotions">
+        {SUGGESTED_EMOTIONS.map((e) => (
+          <option key={e} value={e} />
+        ))}
+      </datalist>
+      {duplicate.length > 0 && <div className="warn">⚠ Emotion used twice: {[...new Set(duplicate)].join(', ')} (the first one is used)</div>}
+      {character.portraits.length > 0 && !emotions.includes('neutral') && (
+        <div className="warn">⚠ No neutral portrait: lines without an emotion show no portrait.</div>
+      )}
+      <button onClick={addPortrait}>＋ Portrait</button>
+    </WorldSection>
+  );
+};
+
 /** Number saved when the field is left, clamped to its range */
-const NumberInput = ({ label, min, max, value, onChange }: { label: string; min: number; max: number; value: number; onChange: (v: number) => void }) => (
+const NumberInput = ({
+  label,
+  min,
+  max,
+  value,
+  onChange,
+}: {
+  label: string;
+  min: number;
+  max: number;
+  value: number;
+  onChange: (v: number) => void;
+}) => (
   <CommitInput
     type="number"
     ariaLabel={label}

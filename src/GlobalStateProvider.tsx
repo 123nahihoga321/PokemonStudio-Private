@@ -35,6 +35,7 @@ import type { StudioZone } from '@modelEntities/zone';
 import type { StudioStateGroup, StudioWorldStateIds } from '@modelEntities/worldState';
 import type { StudioEventPlacements } from '@modelEntities/eventPlacements';
 import type { StudioCharacter } from '@modelEntities/character';
+import type { StudioCharacterType } from '@modelEntities/characterType';
 import type { StudioConversation } from '@modelEntities/conversation';
 import type { PSDKVersion } from '@services/getPSDKVersion';
 import { SavingConfigMap, SavingMap, SavingTextMap } from '@utils/SavingUtils';
@@ -96,6 +97,9 @@ export interface ProjectData {
   characters: {
     [character: string]: StudioCharacter;
   };
+  characterTypes: {
+    [characterType: string]: StudioCharacterType;
+  };
   conversations: {
     [conversation: string]: StudioConversation;
   };
@@ -156,6 +160,7 @@ export type SelectedDataIdentifier = {
   nature: string;
   event: string;
   worldState: string;
+  /** a character, or "@type" for a background type (one list on the Characters page) */
   character: string;
   conversation: string;
 };

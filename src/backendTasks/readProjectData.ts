@@ -31,10 +31,11 @@ const projectDataKeys = [
   'worldStates',
   'eventPlacements',
   'characters',
+  'characterTypes',
   'conversations',
 ] as const;
 /** Verdia folders and folders a new project may leave empty */
-const OPTIONAL_DATA_KEYS: readonly ProjectDataFromBackEndKey[] = ['maps', 'events', 'worldStates', 'eventPlacements', 'characters', 'conversations'];
+const OPTIONAL_DATA_KEYS: readonly ProjectDataFromBackEndKey[] = ['maps', 'events', 'worldStates', 'eventPlacements', 'characters', 'characterTypes', 'conversations'];
 type ProjectDataFromBackEndKey = (typeof projectDataKeys)[number];
 export type FilenameWithData = { filename: string; data: string };
 export type ProjectDataFromBackEnd = Record<ProjectDataFromBackEndKey, FilenameWithData[]> & {

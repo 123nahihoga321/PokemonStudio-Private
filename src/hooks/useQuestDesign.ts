@@ -8,7 +8,7 @@ import type { QuestProblemContext } from '@utils/quests/questProblems';
 import { applyTexts, useDialogueData } from './useDialogueData';
 
 /** Collections whose conditions and effects can name an objective */
-const REFERRING = ['events', 'conversations', 'characters', 'quests'] as const;
+const REFERRING = ['events', 'conversations', 'characters', 'characterTypes', 'quests'] as const;
 
 /**
  * A quest as the Stages tab edits it. Data and texts change in one state update; the first change to an older quest gives
@@ -78,18 +78,19 @@ export const useStoryEventsFile = () => {
 /** Everything the quest problem checker looks at; rebuilt only when that data changes */
 export const useQuestProblemContext = (storyEvents: string): QuestProblemContext => {
   const [state] = useGlobalState();
-  const { events, conversations, characters, quests, trainers, items, pokemon, maps } = state.projectData;
-  const usage = useMemo(() => buildQuestUsage({ events, conversations, characters, quests }, storyEvents), [events, conversations, characters, quests, storyEvents]);
+  const { events, conversations, characters, characterTypes, quests, trainers, items, pokemon, maps } = state.projectData;
+  const usage = useMemo(() => buildQuestUsage({ events, conversations, characters, characterTypes, quests }, storyEvents), [events, conversations, characters, characterTypes, quests, storyEvents]);
   return useMemo(
     () => ({
       quests: quests ?? {},
       usage,
       characters: characters ?? {},
+      characterTypes: characterTypes ?? {},
       trainers: trainers ?? {},
       items: items ?? {},
       creatures: pokemon ?? {},
       mapIds: Object.values(maps ?? {}).map((map) => map.id),
     }),
-    [quests, usage, characters, trainers, items, pokemon, maps],
+    [quests, usage, characters, characterTypes, trainers, items, pokemon, maps],
   );
 };
