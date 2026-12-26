@@ -35,10 +35,13 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   `5_Battle_95_World_Signals.rb` (battle.won / lost). Spec and decisions: `docs/claude/milestones/M4_QUESTS.md`.
 - **Roadmap: Habitat** (agreed 2026-12-26) replaces milestones 5 to 9. Plan: `claude/habitat-plan.md` in the Claude project;
   summary in ARCHITECTURE.md section 13.
-- **H0 Graph fixes: implemented 2026-12-26, waiting for the owner's playtest.** Studio only, no PSDK change. Spec, decisions and
-  playtest: `docs/claude/milestones/H0_GRAPH_FIXES.md`. Fix what the playtest finds when it comes.
-- **H1 Memory and lines: spec written 2026-12-26, waiting for the owner's answers (section 13).**
-  `docs/claude/milestones/H1_MEMORY_AND_LINES.md`. Next: record the answers in a section 15, then build.
+- **H0 Graph fixes: done, playtested OK 2026-12-26.** Studio only, no PSDK change. `docs/claude/milestones/H0_GRAPH_FIXES.md`.
+- **H1 Memory and lines: spec answered 2026-12-26; game side built and tested (fork commit "Habitat H1 (game side)");
+  Studio side next.** `docs/claude/milestones/H1_MEMORY_AND_LINES.md`: sections 15 (answers) and 16 (what the game does,
+  data formats Studio must write) override the rest. Studio part to build: validators (lines, `characterTypes`, event
+  `characterType`, condition fields), Characters page tabs + Lines + Why?, background types, quest stage/ending lines,
+  memory sentence in the condition editor, Say a line node, problems, render tests, round trip. Then the owner playtest
+  (section 12, greetings as first box).
 - **Story model (decided 2026-12-26): three kinds of logic, state, rules and scenes**, on one base; conversations and
   cutscenes are one Scenes library with script, timeline and graph views; quest stages own their lines and scenes, written on
   the quest page. ARCHITECTURE.md section 1C. The H1 spec must follow it (a line's result plays any scene).

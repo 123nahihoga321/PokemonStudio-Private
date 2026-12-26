@@ -165,3 +165,4 @@ class Interpreter
 end
 Kernel.load(File.join(dir, '4_Systems_806_World_Events.rb'))
 Kernel.load(File.join(dir, '4_Systems_807_World_Dialogue.rb'))
+Kernel.load(File.join(dir, '4_Systems_809_World_Lines.rb')) if File.exist?(File.join(dir, '4_Systems_809_World_Lines.rb'))

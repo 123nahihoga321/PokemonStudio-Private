@@ -42,6 +42,13 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_806_World_Events.rb` (M4) | signal starts have a `detail`; `Events.interaction` emits `character.talked` when a talk ends; states also refresh on quest.stage / objective / rewarded and item.lost |
 | `scripts/tools/Studio2PSDK.rb` (M4) | `verdia` of quests and objectives is kept as plain JSON data |
 | `scripts/script_index.txt` (M4) | loads the 808 file after 807, and `5_Battle_95_World_Signals.rb` before `5_Battle_99_*` |
+| `scripts/4_Systems_809_World_Lines.rb` (new, H1) | `Studio::Line`, `Studio::CharacterType`, `data_character_type`; `World::LinesCompiler` (lines, owners, specificity, inline scenes, old barks), `World::Lines` (speaker of an event, pools, choice, heard marks, greetings, trace); `Interpreter#command_9302` (code 9302: talk with lines), `world_say`, node `say_line` via `world_extra_node` (alias chain), `world_context` alias (this type) |
+| `scripts/4_Systems_805_World.rb` (H1) | `World::Memory` (keys, time of day, weather words, speaker key, giver, reads table and its scan); `Context#type`; `emit` records the detail; conditions `happened` with detail / op / window, new `period`, `weather`, `map`; item effects record giver / `item.given`; `PFM::World` v3 (`times`, `notes`, `order`, `heard`, `last_said`, `count_since`, `count_today`, `within_days?`, `heard!`); `map.entered` detail = time of day; `Game_Map#setup` resets greetings |
+| `scripts/4_Systems_806_World_Events.rb` (H1) | `WorldEvent#character_type` (`characterType`); type sprite; a state without a talk start talks with lines (9302); `say_line` node; `character.talked` / `type.talked` with the time of day |
+| `scripts/4_Systems_807_World_Dialogue.rb` (H1) | `Character#lines`, `#problems`, `#speaker_key`; lines attached when compiling; barks chosen from bark lines (`World::Lines`); `choice.made` |
+| `scripts/4_Systems_808_World_Quests.rb` (H1) | `SLOW_KINDS` gains `period`, `weather`, `map` |
+| `scripts/tools/Studio2PSDK.rb` (H1) | folder `characterTypes` -> `:world_character_types`; `:memory_reads` built from every memory question (events, conversations, characters, types, quests) |
+| `scripts/script_index.txt` (H1) | loads the 809 file after 808 |
 
 ## A. Story events and quest graph (new Studio pages + a PSDK script)
 | File | Purpose |
@@ -182,11 +189,12 @@ Spec and decisions: `docs/claude/milestones/H0_GRAPH_FIXES.md`. No PSDK change, 
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
 - Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
-- H0 has not been playtested yet. Undo starts empty each time a graph page is opened and does not cover placements on maps.
+- H0 playtest passed 2026-12-26. Undo starts empty each time a graph page is opened and does not cover placements on maps.
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-Habitat H1 (memory and lines). Spec: `docs/claude/milestones/H1_MEMORY_AND_LINES.md` (waiting for the owner's answers).
+Habitat H1 (memory and lines): game side done (fork patch, tests in `custom/tests/world/world_lines_test.rb`); Studio side next.
+Spec: `docs/claude/milestones/H1_MEMORY_AND_LINES.md` (sections 15-16 override the rest).
 
 ## D. Story Debug Toolkit (branch claude/story-debug-toolkit)
 Debug mode only (`debug?`): the game prints which story steps run and which way each condition went

@@ -1,6 +1,6 @@
 # Habitat H1 — Memory and lines
 
-Status: spec, waiting for the owner's answers (section 13). Nothing built yet.
+Status: answered 2026-12-26; game side built and tested (section 16), Studio side next. **Sections 15 and 16 override the earlier sections.**
 Implements the first two parts of Habitat (`claude/habitat-plan.md`: Memory, Lines) and the **rules** kind of ARCHITECTURE.md
 section 1C, on top of M1 (world state, conditions, effects, signals), M2 (events), M3 (characters, conversations, barks)
 and M4 (quests). Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`).
@@ -70,8 +70,7 @@ The leaf "Has happened" becomes **Memory**, written as a sentence. Old `happened
   (recorded on arrival); the condition summary always says it in words.
 - **When**: ever, today, in the last N days, since *(another memory: "since quest Harbour attack finished")*.
   "Since" means "at least once after the last time the other thing happened"; if the other thing never happened it is false.
-  Counting how many times since another thing is not possible (it would need a full history); Studio does not offer it.
-- New questions about the present (not memory, but needed by lines): **Time of day** (morning/day/evening/night, beside
+  - New questions about the present (not memory, but needed by lines): **Time of day** (morning/day/evening/night, beside
   the existing hour range), **Weather** (rain, sun, sandstorm, hail, snow, fog, wind), **Current map** (one of a list).
 - JSON: the `happened` leaf gains optional `detail`, `op` (`ge` default, `eq`, `lt`, `never`, `first`) and `window`
   (`{ "days": 0 }` = today, `{ "days": 7 }`, `{ "since": { "signal", "subject", "detail" } }`). New leaves `period`,
@@ -251,4 +250,61 @@ character, type, quest, conversation or emotion. Used by: quests and conversatio
 ## 14. Not in H1
 Personal lines on one placed person and lines on the map (H2 map view); reactions to something happening nearby
 (H3, with schedules); a scene that starts when a stage begins (H5 timeline); "Why?" inside the running game, writer's room,
-unread-memory checks (H6); friendship, factions, storylets (H7); counting how many times since another memory.
+unread-memory checks (H6); friendship, factions, storylets (H7).
+
+## 15. Answers and decisions (2026-12-26)
+Owner: **1** greetings are the first box when the player talks; barks stay small bubbles. **2** repeat one of the best lines
+at random (section 4 as written). **3** background people show the type's name (editable, can be blank).
+Owner's size rule (habitat plan, part 1): memory keeps summaries, not a history, and only for things that happened; heavier
+records only for what some question in the game reads; "since X" notes the count once when X happens.
+
+What changes in the sections above:
+- **Greetings (sections 3, 6, 7, 12).** A greeting is said as the first box of a talk, once per map visit per speaker, then
+  the talk line follows in the next box. It is chosen by section 4 among the speaker's greeting lines. A talk with no
+  matching greeting starts with the talk line. "Say a line" with kind greeting says only the greeting. Greetings have no
+  weight or cooldown fields and never show as bubbles; barks are the only bubbles.
+- **What is always kept:** for each thing that happened, its count and first/last time (day and story order), at the
+  three levels of section 1. Heard marks for lines: per speaker, line key -> day last said (enough for unheard-first,
+  `once`, `daily` and no-immediate-repeat), plus the key said last.
+- **What is kept only when read:** `choice.made` records, and the count and times of `line.heard` as memory (asking
+  "heard line X" in a condition). The game builds a **reads table** when it compiles the project: Studio2PSDK walks every
+  condition in every compiled file and lists each memory key a question reads. A thing nobody asks about adds nothing to
+  the save beyond what is always kept.
+- **"How many times since" is possible after all** (section 2 said it was not): when X happens, for each question
+  "Y at least N times since X", the game notes Y's count at that moment; the answer is Y's count now minus the note. The
+  notes are listed in the reads table too. "Since" with no count still means "at least once after the last X".
+- Studio offers "since" with every How often choice; the condition JSON window becomes
+  `{ "since": { "signal", "subject", "detail" } }` with any `op`.
+
+## 16. Implementation notes: game side (fork, 2026-12-26)
+Built: `scripts/4_Systems_809_World_Lines.rb` (new) and changes in 805, 806, 807, 808, `Studio2PSDK.rb`, `script_index.txt`.
+Tests: `custom/tests/world/world_lines_test.rb` (47 checks + benchmarks), in `run.sh`. Decided while building:
+- **Memory store.** `PFM::World` v3 keeps `@happened` (counts, unchanged, so M1-M4 code and saves work as before) and adds
+  `@times` (key -> first order, last order, first day, last day), `@notes`, `@order`, `@heard`, `@last_said`. Keys are frozen,
+  so both hashes share one string in the save. Measured: 51 bytes per record (20,000 records about 1 MB; a large game with
+  5,000 records about 250 KB). The 400 KB target of section 11 is replaced by "< 64 bytes per record".
+- **Windows.** "Today" and "since" count exactly when the question existed when the project was compiled (a note is taken
+  each time the other thing happens). A question added later counts at most 1 until the other thing happens again.
+  "In the last n days" answers "at least once" and "never" only (summaries cannot count inside a window); Studio offers
+  only those there. Records from older saves have no times: they never count as "today" and come before any "since".
+- **Keys.** `type`, `type:subject`, `type:subject:detail` (a detail needs a subject). Background types speak as `@sailor`.
+  `line.heard` subject: `<speaker>.<line key>` (`tomas.4`, `@villager.3`). `choice.made` subject: the conversation, or
+  `<speaker>.<line key>` for a scene written in a line; detail: the option's text id.
+- **Who talks with lines.** A placed event that is a character or a background type, whose speaker has talk or greeting
+  lines, says lines in every state without a talk start (command 9302). The greeting is checked once per placed person per
+  map visit. "Say a line" says what matches, whatever the visit; a greeting said by it counts as the visit's greeting.
+- A line with no text and no scene is skipped (and reported). Older characters' barks are read as bark lines (keys -1, -2...)
+  until Studio saves the character again.
+- A background person's sprite is `sprites[placement uid % count]`; Studio's event field is `characterType` (`type` already
+  means something else in Studio's event files).
+- Inside a talk, "give item" records who gave it (`item.obtained` detail) and "take item" records `item.given`
+  (subject: the speaker, detail: the item).
+- New condition JSON: `{ kind: 'period', periods: [...] }`, `{ kind: 'weather', weathers: [...] }`, `{ kind: 'map', maps: [...] }`;
+  memory: `happened` with `detail`, `op` (`ge` `eq` `lt` `never` `first`) and `window` (`{ days }`, `{ since }`).
+- Debug trace: `[Lines] tomas talk -> #1 "Fish aren't biting today." (normal, 0 facts) | #2 When false | #8 lower importance`.
+  The game says "When false"; which question failed is shown by Studio's Why? panel.
+- Measured: choosing among 60 lines 0.025 ms; `emit` with three records 1.8 µs; compiling 132,000 lines 0.25 s.
+
+### Untested (Claude cannot run PSDK)
+PSDK's own talk start (lock, face the player) before command 9302; PSDK's day/night switches during play; `$env` weather
+checks; message window and bubble drawing (same code paths as M3).

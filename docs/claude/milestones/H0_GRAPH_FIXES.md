@@ -1,6 +1,6 @@
 # Habitat H0 — Graph fixes
 
-Status: implemented 2026-12-26, waiting for the owner's playtest. Studio only.
+Status: done, playtested OK 2026-12-26. Studio only.
 
 ## Goal
 Editing a graph feels the same everywhere and nothing is lost by a wrong click. Three graphs: World › Events, the Stages tab
