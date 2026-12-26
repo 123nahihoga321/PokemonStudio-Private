@@ -186,7 +186,7 @@ Spec and decisions: `docs/claude/milestones/H0_GRAPH_FIXES.md`. No PSDK change, 
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-Habitat H1 (memory and lines). See ARCHITECTURE.md section 13.
+Habitat H1 (memory and lines). Spec: `docs/claude/milestones/H1_MEMORY_AND_LINES.md` (waiting for the owner's answers).
 
 ## D. Story Debug Toolkit (branch claude/story-debug-toolkit)
 Debug mode only (`debug?`): the game prints which story steps run and which way each condition went
