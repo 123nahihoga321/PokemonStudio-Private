@@ -11,7 +11,7 @@ for (const name of ['HTMLInputElement', 'HTMLSelectElement', 'HTMLTextAreaElemen
 (global as any).DOMMatrixReadOnly = class { m22 = 1; constructor() {} };
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as any).__SKIP_SELECT_OPTIONS__ = true;
-(window as any).confirm = () => true;
+(window as any).confirm = () => true; (window as any).verdiaConfirm = () => true;
 (window as any).api = { isDev: false, platform: 'linux' };
 const errors: string[] = [];
 console.error = (...a: any[]) => { if (!String(a[0]).includes('ReactDOMTestUtils.act')) errors.push(String(a[0]).slice(0, 300) + ' ' + String(a[1] ?? '').slice(0, 200)); };

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { askConfirm } from '@components/worldLogic/askConfirm';
 import { useTranslation } from 'react-i18next';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import type { StudioQuestObjectiveType, StudioQuestRule, StudioQuestStage, StudioQuestTrackKind } from '@modelEntities/quest';
@@ -49,9 +50,11 @@ export const StagePanel = ({ api, stage, data, stageName, onEditGoal, onSelect }
           disabled={design.stages.length <= 1}
           title={design.stages.length <= 1 ? 'A quest has at least one stage' : 'Delete the stage and its objectives'}
           onClick={() => {
-            if (!window.confirm(`Delete stage "${stage.key}" and its ${objectives.length} objective(s)?`)) return;
-            api.change((quest) => removeStage(quest, stage.key));
-            onSelect('start');
+            void askConfirm(`Delete stage "${stage.key}" and its ${objectives.length} objective(s)?`).then((ok) => {
+              if (!ok) return;
+              api.change((quest) => removeStage(quest, stage.key));
+              onSelect('start');
+            });
           }}
         >
           Delete

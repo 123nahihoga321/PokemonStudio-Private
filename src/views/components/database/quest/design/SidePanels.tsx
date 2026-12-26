@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { askConfirm } from '@components/worldLogic/askConfirm';
 import { QUEST_DESIGN_CATEGORIES, type StudioQuestDesign, type StudioQuestEnding } from '@modelEntities/quest';
 import type { StudioWorldStateType } from '@modelEntities/worldState';
 import { SymbolInput, NumberField } from '@components/worldLogic/fields';
@@ -139,9 +140,11 @@ export const EndingPanel = ({ api, data, ending, onSelect }: PanelProps & { endi
           disabled={single}
           title={single ? 'A quest has at least one ending' : 'Delete the ending'}
           onClick={() => {
-            if (!window.confirm(`Delete ending "${ending.key}"? Rules that lead to it are removed.`)) return;
-            api.change((draft) => removeEnding(draft, ending.key));
-            onSelect('start');
+            void askConfirm(`Delete ending "${ending.key}"? Rules that lead to it are removed.`).then((ok) => {
+              if (!ok) return;
+              api.change((draft) => removeEnding(draft, ending.key));
+              onSelect('start');
+            });
           }}
         >
           Delete

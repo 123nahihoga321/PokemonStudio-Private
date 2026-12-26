@@ -1,6 +1,6 @@
 import React from 'react';
 import { PERIODS, type StudioMemoryKey, type StudioMemoryOp, type StudioMemoryQuestion } from '@modelEntities/worldLogic';
-import { MEMORY_THINGS, memoryThing, ON_ARRIVAL, periodWords, splitLineSubject, type MemoryDetail } from '@utils/memory/memoryThings';
+import { firstTimeFits, MEMORY_THINGS, memoryThing, ON_ARRIVAL, periodWords, splitLineSubject, type MemoryDetail } from '@utils/memory/memoryThings';
 import { NumberField } from './fields';
 import { PickSelect, type PickOption } from './PickSelect';
 import type { WorldLogicData } from './worldLogicData';
@@ -11,7 +11,7 @@ const HOW_OFTEN: [StudioMemoryOp, string][] = [
   ['eq', 'exactly'],
   ['lt', 'fewer than'],
   ['never', 'never'],
-  ['first', 'for the first time'],
+  ['first', 'this is the first time'],
 ];
 const words = (list: string[]): PickOption[] => list.map((id) => ({ id, label: id }));
 
@@ -30,7 +30,11 @@ export const MemoryFields = ({ value, onChange, data }: { value: StudioMemoryQue
   };
   return (
     <>
-      <MemoryKeyFields value={value} onChange={(key) => onChange({ kind: 'happened', op: value.op, count: value.count, window, ...key })} data={data} />
+      <MemoryKeyFields
+        value={value}
+        onChange={(key) => onChange({ kind: 'happened', op: op === 'first' && !firstTimeFits(key.signal) ? undefined : value.op, count: value.count, window, ...key })}
+        data={data}
+      />
       <select
         aria-label="How often"
         value={op}
@@ -40,7 +44,7 @@ export const MemoryFields = ({ value, onChange, data }: { value: StudioMemoryQue
           onChange({ ...value, op: next === 'ge' ? undefined : next, count: next === 'never' || next === 'first' || severalDays ? undefined : value.count ?? 1 });
         }}
       >
-        {(severalDays ? ([['ge', 'at least once'], ['never', 'never']] as const) : HOW_OFTEN).map(([id, label]) => (
+        {(severalDays ? ([['ge', 'at least once'], ['never', 'never']] as const) : HOW_OFTEN.filter(([id]) => id !== 'first' || op === 'first' || firstTimeFits(value.signal))).map(([id, label]) => (
           <option key={id} value={id}>
             {label}
           </option>

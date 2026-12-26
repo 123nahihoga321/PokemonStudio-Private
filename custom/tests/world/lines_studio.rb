@@ -26,24 +26,28 @@ if ARGV[3] && Dir.exist?("#{ARGV[3]}-lines")
     capture { npc.start; 60.times { $game_system.map_interpreter.update; $game_map.events.each_value(&:update) } }
     $said.map { |text| text[/\A(?::\[.*?\]:)?(.*)\z/m, 1] }
   end
-  check('Studio -> game: the villager: bridge line in two boxes, the sprite of its type', talk.(villager) == ['That bridge has been broken for weeks.', 'Sad, really.'] && villager.character_name == 'old_a')
+  said = talk.(villager) + talk.(villager)
+  check('Studio -> game: the villager: small talk takes turns, the bridge line in two boxes, the sprite of its type',
+        said.sort == ['Nice weather.', 'Sad, really.', 'That bridge has been broken for weeks.'] && villager.character_name == 'old_a')
   set_state('verdale.bridge_repaired', true)
   period.('morning')
-  check('Studio -> game: greeting, then the important line', talk.(other) == ['Morning!', 'Thanks to you the bridge is fixed!'])
+  check('Studio -> game: greeting, then the news', talk.(other) == ['Morning!', 'Thanks to you the bridge is fixed!'])
+  check('Studio -> game: the other villager does not repeat the news; heard news is small talk said this round', talk.(villager) == ['Nice weather.'])
   period.('day')
   check('Studio -> game: Tomas, three talks', 3.times.map { talk.(tomas) }.uniq == [["Fish aren't biting today."]])
   check('Studio -> game: the fourth talk of the day', talk.(tomas) == ['You again? Must like fishing.'])
   capture { World::Signals.emit(:'battle.won', :coral) }
-  check('Studio -> game: beat Coral, unheard first, once', talk.(tomas) == ['You beat Coral? Impressive.'] && talk.(tomas) == ['You again? Must like fishing.'])
+  check('Studio -> game: beat Coral, not said this round, then once', talk.(tomas) == ['You beat Coral? Impressive.'] &&
+        ["Fish aren't biting today.", 'You again? Must like fishing.'].include?(talk.(tomas).first))
   id = data_quest(:old_rod).id
   apply(id, 'start')
   said = talk.(tomas, 0)
   check('Studio -> game: the stage\'s line plays its scene; Yes moves the quest on', said == ['Lost my old rod.', 'Will you look for it? [Yes|No]'] && quest_stage(:old_rod) == :find)
-  check('Studio -> game: the next stage\'s line', talk.(tomas) == ['Did you find my rod?'])
+  check('Studio -> game: the next stage\'s line, once per visit', talk.(tomas) == ['Did you find my rod?'] && talk.(tomas) != ['Did you find my rod?'])
   apply(id, 'finish', 'returned')
   check('Studio -> game: the ending\'s line', quest_ending(:old_rod) == :returned && talk.(tomas) == ["How's the old rod?"])
   copy = Marshal.load(Marshal.dump($world))
-  check('Studio -> game: what was heard survives a save', copy.heard[:tomas] == $world.heard[:tomas] && copy.last_said == $world.last_said && !copy.heard[:tomas].empty?)
+  check('Studio -> game: what was heard survives a save', copy.heard[:tomas] == $world.heard[:tomas] && copy.last_said == $world.last_said && copy.rounds == $world.rounds && !copy.heard[:tomas].empty?)
 
   # ---- the same choice in Studio and in the game ---------------------------------------------------------------------------
   class ParityEnv
@@ -99,15 +103,20 @@ if ARGV[3] && Dir.exist?("#{ARGV[3]}-lines")
         $world.notes["#{key}|time.day"] = ever - now
       end
     end
+    World::Lines.reset!
     speaker = Studio::CharacterType.new(1, :someone, 700_001, [], 0, nil, 3)
     speaker.define_singleton_method(:speaker_key) { :someone }
     World::LinesCompiler.attach(speaker, { 'lines' => test['lines'] }, nil)
     test['heard'].each { |key, mark| ($world.heard[:someone] ||= {})[key.to_i] = mark == 'today' ? 5 : 4 }
     $world.last_said[:someone] = test['last'] if test['last']
+    $world.rounds[:someone] = test['round'].to_h { |key| [key, true] }
+    World::Lines.visit[:someone] = test['visit'].to_h { |key| [key, true] }
     why = []
-    chosen = World::Lines.choose(speaker, :talk, World::Context.new(nil, nil, nil, :someone), why)
-    left = chosen ? speaker.lines.map(&:key) - why.map { |reason| reason[/\A#(\d+)/, 1].to_i } : []
-    differences << "#{number}: Studio #{test['best']}, game #{left} #{why.join(' | ')} #{JSON.generate(test)}" unless left.sort == test['best'].sort && (chosen.nil? || left.include?(chosen.key))
+    best, new_round = World::Lines.candidates(speaker, :talk, World::Context.new(nil, nil, nil, :someone), why)
+    left = best.map(&:key)
+    reasons = why.map { |reason| reason[/\A#(\d+)/, 1].to_i }
+    explained = (left + reasons).sort == speaker.lines.map(&:key).sort # every other line has its reason
+    differences << "#{number}: Studio #{test['best']} #{test['newRound']}, game #{left} #{new_round} #{why.join(' | ')} #{JSON.generate(test)}" unless left.sort == test['best'].sort && new_round == test['newRound'] && explained
   end
   $actors, PFM.game_state.money = keep
   sizes = cases.map { |test| test['best'].size }

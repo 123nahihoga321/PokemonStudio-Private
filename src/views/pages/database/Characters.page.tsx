@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { askConfirm } from '@components/worldLogic/askConfirm';
 import { useNavigate } from 'react-router-dom';
 import {
   CHARACTER_DESCRIPTION_TEXT_ID,
@@ -147,8 +148,9 @@ const Characters = () => {
           onChange={(next, texts) => save(speakerCollection(speakerKey(next)), next as never, texts)}
           onText={(id, value) => writeTexts(speaker.csvFileId, [[id, value]])}
           onDelete={() => {
-            if (window.confirm(`Delete ${speaker.dbSymbol}, its lines and its texts? What uses it will show a problem.`))
-              remove(speakerCollection(speakerKey(speaker)), speaker.dbSymbol);
+            void askConfirm(`Delete ${speaker.dbSymbol}, its lines and its texts? What uses it will show a problem.`).then(
+              (ok) => ok && remove(speakerCollection(speakerKey(speaker)), speaker.dbSymbol),
+            );
           }}
         />
       ) : (

@@ -47,6 +47,12 @@ export const memoryThing = (signal: string) => MEMORY_THINGS.find((entry) => ent
 
 /** Recorded on arrival, so the first visit already counts while it lasts; everything else is recorded when it is over */
 export const ON_ARRIVAL = ['map.entered'];
+/**
+ * "For the first time" only means something for what is happening now: this talk, this visit. For anything else the game
+ * reads it as "never" (a battle won earlier can't be happening during a talk), which is never what an author means.
+ */
+export const FIRST_TIME_THINGS = ['character.talked', 'type.talked', ...ON_ARRIVAL];
+export const firstTimeFits = (signal: string) => FIRST_TIME_THINGS.includes(signal);
 
 /** Same key as the game: "signal", "signal:subject", "signal:subject:detail" */
 export const memoryKey = ({ signal, subject, detail }: StudioMemoryKey) => (subject ? `${signal}:${subject}${detail ? `:${detail}` : ''}` : signal);
@@ -135,7 +141,7 @@ export const describeMemory = (question: StudioMemoryQuestion, data: WorldLogicD
     case 'never':
       return `never ${what}${when}`;
     case 'first':
-      return `${what} for the first time${when}`;
+      return firstTimeFits(question.signal) ? `this is the first time the player ${what}${when}` : `never ${what}${when} (“for the first time” only fits talks and visits)`;
     case 'eq':
       return `${what} exactly ${times}${when}`;
     case 'lt':

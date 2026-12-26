@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { askConfirm } from '@components/worldLogic/askConfirm';
 import { useTranslation } from 'react-i18next';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import type { StudioQuestObjective, StudioQuestObjectiveDesign, StudioQuestObjectiveType, StudioQuestTrack, StudioQuestTrackKind } from '@modelEntities/quest';
@@ -151,7 +152,7 @@ export const ObjectiveCard = ({ api, objective, index, data, stageName, first, l
         <button
           className="danger"
           title="Delete objective"
-          onClick={() => window.confirm(`Delete objective "${design.key}"? Events that complete it will show a problem.`) && api.change((quest) => removeObjective(quest, index))}
+          onClick={() => void askConfirm(`Delete objective "${design.key}"? Events that complete it will show a problem.`).then((ok) => ok && api.change((quest) => removeObjective(quest, index)))}
         >
           ✕
         </button>

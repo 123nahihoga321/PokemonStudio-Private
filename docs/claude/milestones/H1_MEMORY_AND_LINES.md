@@ -1,7 +1,7 @@
 # Habitat H1 — Memory and lines
 
-Status: game side (section 16) and Studio side (section 17) built and tested 2026-12-26; owner playtest next (section 17, last part).
-**Sections 15 to 17 override the earlier sections.**
+Status: built 2026-12-26 (sections 16, 17); playtested by the owner, then roles and taking turns added (section 18, H1.1).
+**Sections 15 to 18 override the earlier sections; section 18 replaces "importance" everywhere.**
 Implements the first two parts of Habitat (`claude/habitat-plan.md`: Memory, Lines) and the **rules** kind of ARCHITECTURE.md
 section 1C, on top of M1 (world state, conditions, effects, signals), M2 (events), M3 (characters, conversations, barks)
 and M4 (quests). Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`).
@@ -346,3 +346,48 @@ Studio itself was not run (screens were tested in jsdom and Chromium with a stan
 4. Tomas › Lines › Why?: press "Talk to them" four times, then change the quest's place.
 5. World › Events: one event for Tomas, one for the villager placed twice, no start node. Save, start in debug, talk to all of
    them several times, change the flag, do the quest, save, reload, talk again.
+
+## 18. H1.1: roles and taking turns (2026-12-26, after the owner's playtest)
+**Playtest findings.** (1) The old villager repeated one line forever: importance and "most facts" were filters, so a line
+with a When shut out every line without one, and an important line shut out everything even after it was heard.
+(2) "You beat Coral" with "for the first time": for anything not happening during the talk, the game reads that as "never".
+(3) Text fields sometimes stopped taking keystrokes: native `window.confirm` boxes in Electron on Windows.
+
+**Owner decisions.** Build the plan below; quest reminders once per visit, then small talk; news from background people is
+said once by one of them (heard marks per type); topics shared by several speakers are later (H7, news spreading).
+
+**Rules (game: `World::Lines.candidates`; Studio copy: `src/utils/lines/chooseLine.ts`).** A line has a role instead of an
+importance. Among the lines that fit (When true, repeat allows):
+1. **Must say** lines, if any: the most specific, never the one said last if another is left, at random.
+2. Else **news** never heard (by this speaker key: a type shares it): the most specific, at random.
+3. Else **small talk** (and news already heard) takes turns: lines not said this round, at random, never twice in a row.
+   When all were said, the round of this kind starts again (round marks of this kind's lines are dropped).
+4. Else **only when nothing else** (fallback) lines, never twice in a row.
+Repeat gains **once per visit** (cleared when the player enters a map, like greetings; per speaker key, not saved).
+Specificity only orders must-say and news. Weight still picks among the candidates.
+
+**Data.** Line: `role` (`must` / `news` / `small` / `fallback`, default `small`), `repeat` adds `visit`. Files without a role
+convert on load (Studio `line.ts`, game `role_and_repeat`, the same): important + quest owner -> must, repeat always -> visit;
+important -> news; normal -> small; filler -> fallback. New quest lines: must, once per visit. Save: `PFM::World#rounds`
+(speaker -> line keys said this round); older saves load with empty rounds.
+
+**Studio.** Role menu on line cards (with a hint per role), "once per visit", problems for a must-say line that blocks
+everything and fallbacks that are never reached, Why? keeps round and visit marks ("already said this round", "news comes
+first"). "This is the first time" is offered only for talks and visits; elsewhere it is a problem with the fix in its text.
+Every confirm box of our pages is now `askConfirm` (inside the window).
+
+**Checks.** `world_lines_test.rb` (rounds: 30 picks of 3 lines, each once per round, never twice in a row; legacy
+conversion; once per visit), `lines_studio.rb` (the playtest as Studio saved it; 400 random situations now also with
+round and visit marks, comparing the candidates, "new round" and a reason for every other line), choice bench 0.035 ms.
+
+**Untested.** The confirm-box cause of the typing problem is likely but not proven: it was not reproduced (no Windows
+Electron here). Studio and the game themselves were not run.
+
+### Playtest H1.1
+1. Old villager: set "Thanks to you the bridge is fixed!" to **News** (Role) and "Nice weather." to **Small talk**.
+   Why?: talk several times with the bridge broken (the two lines alternate), tick the bridge flag, talk (news once, then
+   it takes turns).
+2. Tomas: the Coral line's When: "at least 1 times", line repeat "only once, ever". Why?: it is said once after Coral is
+   beaten, never at 0.
+3. In the game: talk to both villagers after fixing the bridge (only the first thanks you); Tomas during the quest
+   (reminder once, then small talk; again after leaving and coming back). Delete a line, then type in a field.

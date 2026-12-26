@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { askConfirm } from '@components/worldLogic/askConfirm';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { speakerCollection, speakerKey, speakerSymbol, type StudioSpeaker } from '@modelEntities/characterType';
 import type { StudioLine, StudioLineKind, StudioLineOwner } from '@modelEntities/line';
@@ -130,7 +131,7 @@ const LostOf = ({ speaker, lines, data }: { speaker: StudioSpeaker; lines: Studi
           <button type="button" onClick={() => api.update(line.key, { owner: null })}>
             Make it {api.name}&apos;s own
           </button>{' '}
-          <button type="button" className="danger" onClick={() => window.confirm('Delete this line?') && api.remove(line.key)}>
+          <button type="button" className="danger" onClick={() => void askConfirm('Delete this line?').then((ok) => ok && api.remove(line.key))}>
             Delete
           </button>
         </div>

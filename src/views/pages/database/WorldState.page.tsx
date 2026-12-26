@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { askConfirm } from '@components/worldLogic/askConfirm';
 import {
   WORLD_STATE_REF_KINDS,
   WORLD_STATE_SCOPES,
@@ -114,9 +115,9 @@ const WorldState = () => {
     setStatus(`Group ${path.replaceAll('/', '.')} created. Remember to save.`);
     return undefined;
   };
-  const deleteGroup = () => {
+  const deleteGroup = async () => {
     if (!group) return;
-    if (group.entries.length && !window.confirm(`Delete ${stateGroupNamespace(group)} and its ${group.entries.length} entries? Their ids are never handed out again.`)) return;
+    if (group.entries.length && !await askConfirm(`Delete ${stateGroupNamespace(group)} and its ${group.entries.length} entries? Their ids are never handed out again.`)) return;
     const next = sortedGroups.find((g) => g.dbSymbol !== group.dbSymbol);
     update({ deleted: [group.dbSymbol], select: next?.dbSymbol ?? '__undef__' });
   };
@@ -340,7 +341,7 @@ const GroupEditor = ({ group, focusUid, onChange, onDelete, onAdd, onEntry, onEn
               onPatch={(patch) => onEntry(entry.uid, patch)}
               onPatchWithIds={(build) => onEntryWithIds(entry.uid, build)}
               onRemove={() => {
-                if (window.confirm(`Delete ${worldStateFullName(group, entry)}? Its ${storageLabel(entry)} is never handed out again.`)) onRemoveEntry(entry.uid);
+                void askConfirm(`Delete ${worldStateFullName(group, entry)}? Its ${storageLabel(entry)} is never handed out again.`).then((ok) => ok && onRemoveEntry(entry.uid));
               }}
             />
           )}

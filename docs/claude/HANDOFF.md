@@ -36,9 +36,9 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **Roadmap: Habitat** (agreed 2026-12-26) replaces milestones 5 to 9. Plan: `claude/habitat-plan.md` in the Claude project;
   summary in ARCHITECTURE.md section 13.
 - **H0 Graph fixes: done, playtested OK 2026-12-26.** Studio only, no PSDK change. `docs/claude/milestones/H0_GRAPH_FIXES.md`.
-- **H1 Memory and lines: built on both sides 2026-12-26, waiting for the owner's playtest.**
-  `docs/claude/milestones/H1_MEMORY_AND_LINES.md`: sections 15 (answers), 16 (game) and 17 (Studio, playtest steps) override
-  the rest. The choice of a line exists twice (game: `4_Systems_809_World_Lines.rb`; Studio's Why?: `src/utils/lines/`);
+- **H1 Memory and lines: built and playtested 2026-12-26; H1.1 (roles, taking turns, fixes) built, playtest pending.**
+  `docs/claude/milestones/H1_MEMORY_AND_LINES.md`: sections 15 (answers), 16 (game), 17 (Studio) and 18 (H1.1, playtest
+  steps) override the rest. Use `askConfirm`, never `window.confirm` (Electron typing bug). The choice of a line exists twice (game: `4_Systems_809_World_Lines.rb`; Studio's Why?: `src/utils/lines/`);
   `custom/tests/world/lines_studio.rb` fails when they differ. Next after the playtest: H2 map view (spec first).
 - **Story model (decided 2026-12-26): three kinds of logic, state, rules and scenes**, on one base; conversations and
   cutscenes are one Scenes library with script, timeline and graph views; quest stages own their lines and scenes, written on

@@ -12,7 +12,7 @@ import { memoryThing, splitLineSubject } from '@utils/memory/memoryThings';
 import { walkJson } from '@utils/quests/questDesign';
 import { questReferenceProblems } from '@utils/quests/questProblems';
 import { missingOwner } from './lineUsage';
-import { isPlayable, lineFacts, lineRank } from './chooseLine';
+import { isPlayable, lineFacts } from './chooseLine';
 import { sceneAsConversation } from './lineEdits';
 
 export type LineProblem = {
@@ -93,12 +93,14 @@ const KIND_NAMES: Record<StudioLineKind, string> = { talk: 'talk line', greeting
 export const lineProblems = (speaker: StudioSpeaker, context: LineProblemContext): LineProblem[] => {
   const { data, quests, characters, conversations, text } = context;
   const problems: LineProblem[] = [];
-  /** per kind, the most important line that can always be said: the ones below it never are */
-  const floor = new Map<StudioLineKind, StudioLine>();
+  /** per kind, a must-say line said every time and always fitting (nothing else is ever said), and a small talk line always fitting (fallbacks are never said) */
+  const blocker = new Map<StudioLineKind, StudioLine>();
+  const smallAlways = new Map<StudioLineKind, StudioLine>();
   speaker.lines.filter(alwaysThere).forEach((line) => {
-    const known = floor.get(line.kind);
-    if (!known || lineRank(line) > lineRank(known)) floor.set(line.kind, line);
+    if (line.role === 'must' && !blocker.has(line.kind)) blocker.set(line.kind, line);
+    if ((line.role === 'small' || line.role === 'news') && !smallAlways.has(line.kind)) smallAlways.set(line.kind, line);
   });
+  const quote = (line: StudioLine) => `“${line.text === null ? '(scene)' : text(line.text).split('\n')[0].slice(0, 30)}”`;
   speaker.lines.forEach((line) => {
     const add = (problem: string, level: LineProblem['level'] = 'warning', orphan?: boolean) => problems.push({ key: line.key, text: problem, level, orphan });
     const words = line.text === null ? '' : text(line.text).trim();
@@ -106,8 +108,10 @@ export const lineProblems = (speaker: StudioSpeaker, context: LineProblemContext
     const gone = missingOwner(line.owner, quests);
     if (gone) add(`It belongs to ${gone}, which does not exist, so it is never said.`, 'warning', true);
     else if (contradictsOwner(line)) add('Its When can never be true during the quest stage or ending it belongs to.');
-    const over = floor.get(line.kind);
-    if (over && lineRank(over) > lineRank(line)) add(`Never said: line “${over.text === null ? '(scene)' : text(over.text).split('\n')[0].slice(0, 30)}” is more important and always possible.`);
+    const must = blocker.get(line.kind);
+    if (must && must !== line) add(`Never said: ${quote(must)} must be said every time and always fits.`);
+    else if (line.role === 'fallback' && smallAlways.has(line.kind)) add(`Never said: small talk like ${quote(smallAlways.get(line.kind) as StudioLine)} always fits.`);
+    if (line.role === 'news' && line.repeat === 'visit') add('News is said once anyway: "once per visit" only matters after, when it takes turns with the small talk.', 'info');
     if (line.when) conditionProblems(line.when, 'when').forEach((problem) => add(problem));
     effectProblems(line.then).forEach((problem) => add(problem));
     [...questReferenceProblems([line.when, line.then, line.scene], quests), ...memoryReferenceProblems([line.when, line.scene], data)].forEach((problem) => add(problem));

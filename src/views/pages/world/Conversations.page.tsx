@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { askConfirm } from '@components/worldLogic/askConfirm';
 import type { StudioCharacter } from '@modelEntities/character';
 import { CONVERSATION_VALIDATOR, conversationOutcomes, walkConversationBlocks, type StudioConversation } from '@modelEntities/conversation';
 import { BlockList, newBlock, type OutlineContext } from '@components/dialogue/ConversationOutline';
@@ -93,7 +94,7 @@ const Conversations = () => {
             characters={characters}
             dialogue={dialogue}
             onDelete={() => {
-              if (window.confirm(`Delete ${conversation.dbSymbol} and its texts? Events that play it will show a problem.`)) remove('conversations', conversation.dbSymbol);
+              void askConfirm(`Delete ${conversation.dbSymbol} and its texts? Events that play it will show a problem.`).then((ok) => ok && remove('conversations', conversation.dbSymbol));
             }}
           />
         ) : (

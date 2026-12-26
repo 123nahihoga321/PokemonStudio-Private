@@ -192,6 +192,17 @@ Spec, decisions, playtest: `docs/claude/milestones/H1_MEMORY_AND_LINES.md` (sect
 | Wiring | `GlobalStateProvider.tsx`, `readProjectData.ts`, `deserializeProjectData.ts`, `useProjectData.ts`, `useQuestDesign.ts`, `questUsage.ts`, `questProblems.ts`, `worldEventProblems.ts`, event command tables, `assets/i18n/*.json` (`event_command_say_line`) |
 | `custom/tests/render/lines_entry.tsx`, `custom/tests/world/lines_studio.rb` | The playtest in a simulated browser (61 checks), then played in the game's code from the saved files, plus 400 random situations compared |
 
+## N. Habitat H1.1: roles and taking turns (2026-12-26)
+Spec: `docs/claude/milestones/H1_MEMORY_AND_LINES.md`, section 18. Fork: `4_Systems_809_World_Lines.rb` (`candidates`, roles,
+`role_and_repeat`, once per visit), `4_Systems_805_World.rb` (`PFM::World#rounds`, `new_round!`).
+| File | Purpose |
+|---|---|
+| `src/models/entities/line.ts` | `role` replaces `importance` (converted on load), repeat `visit` |
+| `src/utils/lines/chooseLine.ts`, `src/views/components/lines/useSituation.ts` | Copy of the game's choice with round, visit and heard marks |
+| `src/views/components/lines/LineCard.tsx`, `LinesTab.tsx`, `src/utils/lines/lineEdits.ts`, `lineProblems.ts` | Role menu, quest lines must-say once per visit, new problems |
+| `src/utils/memory/memoryThings.ts`, `MemoryFields.tsx`, `ConditionEditor.tsx` | "This is the first time" only for talks and visits |
+| `src/views/components/worldLogic/askConfirm.tsx` + every former `window.confirm` | Confirm box inside the window |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -211,7 +222,7 @@ Spec, decisions, playtest: `docs/claude/milestones/H1_MEMORY_AND_LINES.md` (sect
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-Owner playtest of Habitat H1 (steps in `docs/claude/milestones/H1_MEMORY_AND_LINES.md`, section 17), then the H2 spec (map view).
+Owner playtest of Habitat H1.1 (steps in `docs/claude/milestones/H1_MEMORY_AND_LINES.md`, section 18), then the H2 spec (map view).
 
 ## D. Story Debug Toolkit (branch claude/story-debug-toolkit)
 Debug mode only (`debug?`): the game prints which story steps run and which way each condition went

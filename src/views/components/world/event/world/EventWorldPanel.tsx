@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { askConfirm } from '@components/worldLogic/askConfirm';
 import { useNavigate } from 'react-router-dom';
 import type { StudioEvent, StudioEventState, StudioEventStateMovement } from '@modelEntities/event/event';
 import type { StudioEventPlacement, StudioEventPlacements } from '@modelEntities/eventPlacements';
@@ -202,7 +203,7 @@ const StatesTab = ({ event }: { event: StudioEvent }) => {
               data={data}
               onChange={(change) => patch(s.id, change)}
               onDelete={() => {
-                if (window.confirm(`Delete state "${s.name}"? Start nodes of this state stop running.`)) setStates(states.filter((x) => x.id !== s.id));
+                void askConfirm(`Delete state "${s.name}"? Start nodes of this state stop running.`).then((ok) => ok && setStates(states.filter((x) => x.id !== s.id)));
               }}
             />
           )}

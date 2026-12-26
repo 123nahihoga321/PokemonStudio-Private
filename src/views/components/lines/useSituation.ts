@@ -3,20 +3,23 @@ import { speakerKey, type StudioSpeaker } from '@modelEntities/characterType';
 import { LINE_KINDS, type StudioLine, type StudioLineKind } from '@modelEntities/line';
 import type { StudioQuest } from '@modelEntities/quest';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
-import { chooseLine, lineCondition, type HeardMarks, type LineChoice, type NotChosen } from '@utils/lines/chooseLine';
+import { afterSaying, chooseLine, lineCondition, NO_MARKS, type LineChoice, type LineMarks, type NotChosen } from '@utils/lines/chooseLine';
 import { afterTalk, answerIn, collectFacts, conditionLeaves, whyFalse, type FactValue, type Situation } from '@utils/lines/situation';
 
-type Moment = { situation: Situation; heard: HeardMarks; last?: number; greeted: boolean; said: { kind: StudioLineKind; key: number }[] };
-const NEW_GAME: Moment = { situation: {}, heard: {}, greeted: false, said: [] };
+type Moment = { situation: Situation; marks: LineMarks; greeted: boolean; said: { kind: StudioLineKind; key: number }[] };
+const NEW_GAME: Moment = { situation: {}, marks: NO_MARKS, greeted: false, said: [] };
 
 const REASONS: Record<NotChosen, string> = {
   empty: 'nothing written',
   once: 'already said (only once)',
   daily: 'already said today',
+  visit: 'already said this visit',
   when: 'its When is false',
-  importance: 'something more important fits',
-  facts: 'a line that checks more facts fits better',
-  heard: 'said before, and another was never said',
+  must: 'a must-say line comes first',
+  news: 'news comes first',
+  small: 'small talk fits',
+  facts: 'a more specific line fits',
+  round: 'already said this round',
   last: 'it was said last time',
 };
 
@@ -29,14 +32,14 @@ const pickOne = (lines: StudioLine[]) => {
 export const useSituation = (speaker: StudioSpeaker, data: WorldLogicData, quests: Record<string, StudioQuest>) => {
   const [moment, setMoment] = useState<Moment>(NEW_GAME);
   const facts = useMemo(() => collectFacts(speaker.lines.map(lineCondition), data, quests), [speaker.lines, data, quests]);
-  const { situation, heard, last } = moment;
+  const { situation, marks } = moment;
   const holds = useMemo(() => answerIn(situation, facts), [situation, facts]);
   const choices = useMemo(
     () =>
       Object.fromEntries(
-        LINE_KINDS.map((kind) => [kind, chooseLine(speaker.lines.filter((line) => line.kind === kind), (line) => holds(lineCondition(line)), heard, last)]),
+        LINE_KINDS.map((kind) => [kind, chooseLine(speaker.lines.filter((line) => line.kind === kind), (line) => holds(lineCondition(line)), marks)]),
       ) as Record<StudioLineKind, LineChoice>,
-    [speaker.lines, holds, heard, last],
+    [speaker.lines, holds, marks],
   );
 
   /** why a line would not be said now; undefined when it would */
@@ -55,18 +58,19 @@ export const useSituation = (speaker: StudioSpeaker, data: WorldLogicData, quest
   };
 
   const talk = () => {
-    const say = (kind: StudioLineKind, marks: HeardMarks, before: number | undefined) => {
-      const { best } = chooseLine(speaker.lines.filter((line) => line.kind === kind), (line) => holds(lineCondition(line)), marks, before);
-      return best.length ? pickOne(best) : undefined;
+    let next = marks;
+    const say = (kind: StudioLineKind) => {
+      const lines = speaker.lines.filter((line) => line.kind === kind);
+      const choice = chooseLine(lines, (line) => holds(lineCondition(line)), next);
+      if (!choice.best.length) return undefined;
+      const line = pickOne(choice.best);
+      next = afterSaying(next, lines.map((l) => l.key), choice, line);
+      return line;
     };
-    const greeting = moment.greeted ? undefined : say('greeting', heard, last);
-    const marks: HeardMarks = greeting ? { ...heard, [greeting.key]: 'today' } : heard;
-    const line = say('talk', marks, greeting?.key ?? last);
-    const said = [greeting, line].filter((l): l is StudioLine => !!l);
+    const said = [moment.greeted ? undefined : say('greeting'), say('talk')].filter((l): l is StudioLine => !!l);
     setMoment({
       situation: afterTalk(situation, facts, speakerKey(speaker), said.map((l) => l.key)),
-      heard: line ? { ...marks, [line.key]: 'today' } : marks,
-      last: line?.key ?? greeting?.key ?? last,
+      marks: next,
       greeted: true,
       said: said.map(({ kind, key }) => ({ kind, key })),
     });
@@ -88,10 +92,10 @@ export const useSituation = (speaker: StudioSpeaker, data: WorldLogicData, quest
         ...current,
         greeted: false,
         said: [],
-        heard: Object.fromEntries(Object.keys(current.heard).map((key) => [key, 'before' as const])),
+        marks: { ...current.marks, visit: [], heard: Object.fromEntries(Object.keys(current.marks.heard).map((key) => [key, 'before' as const])) },
         situation: Object.fromEntries(Object.entries(current.situation).filter(([id]) => !id.endsWith('|0 days'))),
       })),
-    comeBack: () => setMoment((current) => ({ ...current, greeted: false, said: [] })),
+    comeBack: () => setMoment((current) => ({ ...current, greeted: false, said: [], marks: { ...current.marks, visit: [] } })),
     reset: () => setMoment(NEW_GAME),
     changed: moment !== NEW_GAME,
   };

@@ -10,7 +10,7 @@ import {
   type StudioConditionLeaf,
   type StudioConditionLeafKind,
 } from '@modelEntities/worldLogic';
-import { memoryThing } from '@utils/memory/memoryThings';
+import { firstTimeFits, memoryThing } from '@utils/memory/memoryThings';
 import { MemoryFields } from './MemoryFields';
 import { PickSelect } from './PickSelect';
 import type { WorldLogicData } from './worldLogicData';
@@ -65,6 +65,8 @@ export const conditionProblems = (value: StudioCondition, where = 'condition'): 
   if (value.kind === 'pokemon' && !value.pokemon) problems.push(`${label}: pick a Pokémon`);
   if (value.kind === 'happened' && value.op !== undefined && value.op !== 'never' && value.op !== 'ge' && value.window && 'days' in value.window && value.window.days > 0)
     problems.push(`${label}: over several days the game only knows "at least once" or "never"`);
+  if (value.kind === 'happened' && value.op === 'first' && !firstTimeFits(value.signal))
+    problems.push(`${label}: "this is the first time" only fits talks and visits; here it means "never". To say something once after it happened, ask "at least 1 times" and make the line "only once, ever".`);
   if (value.kind === 'happened' && value.detail && !value.subject) problems.push(`${label}: pick who or what it was about first`);
   if (value.kind === 'happened' && memoryThing(value.signal)?.subject === 'line' && value.subject && !/\.-?\d+$/.test(value.subject)) problems.push(`${label}: pick a line`);
   if (value.kind === 'period' && !value.periods.length) problems.push(`${label}: pick at least one`);

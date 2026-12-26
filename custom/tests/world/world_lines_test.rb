@@ -75,10 +75,10 @@ $file_texts[700_001] = { 0 => 'Tomas', 2 => "Fish aren't biting today.", 3 => 'Y
 File.write('Data/Studio/characterTypes/villager.json', JSON.generate(
   klass: 'CharacterType', id: 1, dbSymbol: 'villager', csvFileId: 720_000, sprites: %w[old_a old_b], nameColor: 0,
   lines: [
-    { key: 1, kind: 'talk', text: 2, importance: 'filler' },
-    { key: 2, kind: 'talk', text: 3, when: { kind: 'state', uid: 1, op: 'is', value: false } },
-    { key: 3, kind: 'talk', text: 4, when: { kind: 'state', uid: 1, op: 'is', value: true }, importance: 'important' },
-    { key: 4, kind: 'talk', text: 5, when: { kind: 'happened', signal: 'line.heard', subject: '@villager.3' }, repeat: 'daily', importance: 'important' }
+    { key: 1, kind: 'talk', text: 2, role: 'small' },
+    { key: 2, kind: 'talk', text: 3, when: { kind: 'state', uid: 1, op: 'is', value: false }, role: 'small' },
+    { key: 3, kind: 'talk', text: 4, when: { kind: 'state', uid: 1, op: 'is', value: true }, role: 'news' },
+    { key: 4, kind: 'talk', text: 5, when: { kind: 'happened', signal: 'line.heard', subject: '@villager.3' }, repeat: 'daily', role: 'small' }
   ]
 ))
 $file_texts[720_000] = { 0 => 'Old villager', 2 => 'Nice weather.', 3 => "That bridge has been broken for weeks.\n\nSad, really.",
@@ -130,9 +130,14 @@ check('Studio2PSDK compiles background types and character lines', villager.is_a
 check('bad lines are reported: unknown kind skipped, a line with no text and no scene',
       log.include?('tomas: line 10: unknown kind "shout"') && log.include?('tomas: line 11: no text and no scene (skipped)'))
 l = tomas.lines.to_h { |line| [line.key, line] }
-check('a quest stage owner adds its stage to When, counts one fact and makes the line important',
-      l[5].condition == { 'kind' => 'quest', 'quest' => 'old_rod', 'is' => 'at_stage', 'stage' => 'find' } && l[5].specificity == 1 && l[5].importance == 2)
-check('an ending owner; an explicit importance wins', l[6].condition['is'] == 'ended_with' && l[6].importance == 1)
+check('a quest stage owner adds its stage to When and counts one fact; with no role it is must-say, once per visit',
+      l[5].condition == { 'kind' => 'quest', 'quest' => 'old_rod', 'is' => 'at_stage', 'stage' => 'find' } && l[5].specificity == 1 && l[5].role == :must && l[5].repeat == :visit)
+check('lines saved before H1.1: importance normal is small talk, filler a fallback; no role, no owner: small talk',
+      l[6].condition['is'] == 'ended_with' && l[6].role == :small && l[8].role == :fallback && l[1].role == :small && l[1].repeat == :always)
+role = ->(json) { World::LinesCompiler.role_and_repeat(JSON.parse(JSON.generate(json)), json[:owner] ? {} : nil) }
+check('... important: news, or must-say once per visit when a quest owns it; a role, and a repeat other than always, are kept',
+      role.(importance: 'important') == %i[news always] && role.(importance: 'important', owner: 1, repeat: 'daily') == %i[must daily] &&
+      role.(role: 'must', importance: 'filler') == %i[must always] && role.(role: 'news', repeat: 'visit') == %i[news visit])
 check('inline scenes compile like conversations, named scenes stay names',
       l[4].scene.is_a?(Studio::Conversation) && l[4].scene.db_symbol == :'tomas.4' && l[4].scene.csv_file_id == 700_001 && l[8].scene == :chat)
 spec = ->(json) { World::LinesCompiler.specificity(JSON.parse(JSON.generate(json))) }
@@ -190,15 +195,15 @@ said = talk(npc)
 check('a character with no talk start says a talk line, in its name box with its portrait', said == [':[name=Tomas,3;face=64,tomas,255,false]:Fish aren\'t biting today.'] &&
       npc.locked == false)
 check('talking records character.talked with the time of day; the trace says what was chosen and why',
-      $world.happened['character.talked:tomas:day'] == 1 && $last_out.include?('[Lines] tomas talk -> #1 "Fish aren\'t biting today." (normal, 0 facts)') &&
-      $last_out.include?('#2 When false') && $last_out.include?('#8 lower importance'))
+      $world.happened['character.talked:tomas:day'] == 1 && $last_out.include?('[Lines] tomas talk -> #1 "Fish aren\'t biting today." (small, 0 facts)') &&
+      $last_out.include?('#2 When false') && $last_out.include?('#8 small talk fits'))
 said = talk(npc)
-check('the only best line is said again when it was heard (nothing new to say)', said.last.end_with?("Fish aren't biting today."))
+check('the only small talk line: its round starts again', said.last.end_with?("Fish aren't biting today.") && $world.rounds[:tomas] == { 1 => true })
 capture { World::Signals.emit(:'battle.won', :coral) }
 said = talk(npc)
-check('a more specific line wins (beat Coral)', said.last.end_with?('You beat Coral? Impressive.'))
+check('a line not said this round comes first (beat Coral)', said.last.end_with?('You beat Coral? Impressive.') && $last_out.include?('#1 already said this round'))
 said = talk(npc)
-check('"talked 3 times today" (counted before this talk) wins; a "once" line is not said again',
+check('"talked 3 times today" (counted before this talk) joins the round; a "once" line is not said again',
       said.last.end_with?('You again? Must like fishing.'))
 $quests.stages[:old_rod] = 'ask'
 said = talk(npc, 0)
@@ -207,8 +212,15 @@ check('a quest-owned line is important: it wins, then plays its inline scene wit
 check('the scene\'s choice is "this character" (Tomas) and memory records it because a quest asks',
       state('verdale.gifts', :tomas) == 1 && $world.happened['choice.made:tomas.4:11'] == 1)
 check('heard marks: day per line, last said per speaker', $world.heard[:tomas][4] == 0 && $world.last_said[:tomas] == 4)
+said = talk(npc)
+check('a quest reminder is said once per visit, then small talk (a new round)',
+      ["Fish aren't biting today.", 'You again? Must like fishing.'].any? { |text| said.last.end_with?(text) } && $world.rounds[:tomas].size == 1)
+World::Lines.map_changed
+said = talk(npc, 1)
+check('... and again after the player comes back', said[0].end_with?('Lost my old rod...'))
 $quests.stages[:old_rod] = 'end:returned'
 $bag.items[:potion] = 2
+$world.rounds[:tomas].merge!(1 => true, 3 => true) # small talk already said this round
 said = talk(npc)
 check('an ending-owned line; its Then runs after the text; giving an item records item.given',
       said.last.end_with?("How's the old rod?") && $bag.items[:potion] == 1 && $world.happened['item.given:tomas:potion'] == 1)
@@ -225,21 +237,31 @@ check('no second greeting in the same visit', said.size == 1 && !said[0].end_wit
 check('talks in the morning are recorded as morning', $world.happened['character.talked:tomas:morning'] == 2)
 
 # background types
-said = talk(v1)
-check('a background person: type name in the box, a blank line starts the next box, state chooses the line',
-      said == [':[name=Old villager]:That bridge has been broken for weeks.', ':[name=Old villager]:Sad, really.'])
-check('type.talked is recorded; a heard line nobody asks about is not', $world.happened['type.talked:villager'] == 1 && !$world.happened.key?('line.heard:@villager.2'))
+said = talk(v1) + talk(v1)
+check('a background person: type name in the box, a blank line starts the next box; small talk takes turns (When false: out)',
+      said.sort == [':[name=Old villager]:Nice weather.', ':[name=Old villager]:That bridge has been broken for weeks.', ':[name=Old villager]:Sad, really.'].sort)
+check('type.talked is recorded; a heard line nobody asks about is not', $world.happened['type.talked:villager'] == 2 && !$world.happened.key?('line.heard:@villager.2'))
 set_state('verdale.bridge_repaired', true)
 said = talk(v2)
-check('heard marks of a type are shared by its people; an important line wins; a heard line a question reads is recorded',
+check('news comes first; heard marks of a type are shared by its people; a heard line a question reads is recorded',
       said == [':[name=Old villager]:Thanks to you the bridge is fixed!'] && $world.happened['line.heard:@villager.3'] == 1)
 said = talk(v1)
-check('a question about a heard line; equal lines: the unheard one first', said.last.end_with?('Told you already, eh?'))
-said = talk(v1)
-check('a daily line is not said again the same day', said.last.end_with?('Thanks to you the bridge is fixed!'))
+check('one villager said the news: the other does not repeat it; a line about a heard line, not said this round, comes first',
+      said.last.end_with?('Told you already, eh?'))
+said = talk(v1) + talk(v1)
+check('a daily line is not said again the same day; heard news takes turns with the small talk',
+      said.none? { |text| text.end_with?('Told you already, eh?') } && said.any? { |text| text.end_with?('Nice weather.') } && said.any? { |text| text.end_with?('fixed!') })
 $world.day += 1
-said = talk(v1)
-check('... and is said again the next day (both heard: not the one said last time)', said.last.end_with?('Told you already, eh?'))
+said = (1..3).flat_map { talk(v1) }
+check('... and is said again the next day, in the next round', said.count { |text| text.end_with?('Told you already, eh?') } == 1)
+
+# taking turns
+turns = World::DialogueCompiler.compile_character({ 'klass' => 'Character', 'id' => 8, 'dbSymbol' => 'turns', 'csvFileId' => 709_001,
+                                                    'lines' => (1..3).map { |k| { 'key' => k, 'kind' => 'talk', 'text' => k } } })
+order = []
+capture { 30.times { line = World::Lines.choose(turns, :talk, World::Context.new(nil, 3, 1, :turns)); World::Lines.heard!(turns, line); order << line.key } }
+check('small talk: every line once per round, never twice in a row', order.each_slice(3).all? { |round| round.sort == [1, 2, 3] } &&
+      order.each_cons(2).none? { |a, b| a == b })
 said = talk($game_map.events[20_004])
 check('a type with a blank name shows no name box', said == ['Tag, you are it!'])
 
@@ -278,8 +300,8 @@ check('barks are bark lines, chosen like every line', World::Barks.bubbles[20_00
 C = World::Conditions
 ask = ->(json) { C.check(JSON.parse(JSON.generate(json))) }
 check('memory: at least / exactly / fewer than / never, with a detail',
-      ask.(kind: 'happened', signal: 'character.talked', subject: 'tomas', count: 9, op: 'ge') &&
-      !ask.(kind: 'happened', signal: 'character.talked', subject: 'tomas', count: 10, op: 'ge') &&
+      ask.(kind: 'happened', signal: 'character.talked', subject: 'tomas', count: 11, op: 'ge') &&
+      !ask.(kind: 'happened', signal: 'character.talked', subject: 'tomas', count: 12, op: 'ge') &&
       ask.(kind: 'happened', signal: 'character.talked', subject: 'tomas', detail: 'morning', count: 2, op: 'eq') &&
       ask.(kind: 'happened', signal: 'battle.won', subject: 'coral', count: 2, op: 'lt') &&
       ask.(kind: 'happened', signal: 'battle.lost', subject: 'coral', op: 'never') &&
@@ -334,7 +356,7 @@ if ARGV[2] == 'bench'
   require 'benchmark'
   World.trace = false
   many = { 'klass' => 'Character', 'id' => 9, 'dbSymbol' => 'many', 'csvFileId' => 709_000,
-           'lines' => Array.new(60) { |i| { 'key' => i + 1, 'kind' => 'talk', 'text' => 2, 'importance' => %w[filler normal important][i % 3],
+           'lines' => Array.new(60) { |i| { 'key' => i + 1, 'kind' => 'talk', 'text' => 2, 'role' => %w[fallback small news must][i % 4],
                                            'when' => i.even? ? { 'kind' => 'happened', 'signal' => 'battle.won', 'subject' => "t#{i}" } : { 'kind' => 'state', 'uid' => 1, 'op' => 'is', 'value' => true } } } }
   speaker = World::DialogueCompiler.compile_character(many)
   context = World::Context.new(nil, 3, 1, :many)

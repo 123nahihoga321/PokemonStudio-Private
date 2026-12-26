@@ -80,7 +80,7 @@ export const LinesTab = ({ speaker: source, onOpenQuest }: { speaker: StudioSpea
         </div>
         <div style={{ flex: 1, overflowY: 'auto', padding: '4px 12px 12px' }}>
           <div className="muted" style={{ margin: '4px 0' }}>
-            {LINE_KIND_HINTS[kind]} Each time, the best line that fits is picked: the most important first, then the one that checks the most facts, then one never heard.
+            {LINE_KIND_HINTS[kind]} Each time, among the lines that fit: a must-say line first, then news never heard, then small talk taking turns, then “only when nothing else”.
           </div>
           {about.map((problem) => (
             <div key={problem.text} className={problem.level === 'info' ? 'muted' : 'warn'}>

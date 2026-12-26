@@ -6,7 +6,7 @@ const dom = new JSDOM('<div id="root"></div>', { pretendToBeVisual: true });
 (global as any).window = dom.window; (global as any).document = dom.window.document;
 (global as any).HTMLElement = dom.window.HTMLElement; (global as any).ResizeObserver = class { observe() {} disconnect() {} };
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
-(window as any).confirm = () => true;
+(window as any).confirm = () => true; (window as any).verdiaConfirm = () => true;
 (window as any).api = { worldStateImportSources: (_p: any, ok: any) => ok((global as any).worldSources) };
 const errors: string[] = [];
 console.error = (...a: any[]) => { if (!String(a[0]).includes('ReactDOMTestUtils.act')) errors.push(String(a[0]).slice(0, 300) + ' ' + String(a[1] ?? '').slice(0, 200)); };

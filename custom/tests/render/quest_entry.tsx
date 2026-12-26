@@ -12,7 +12,7 @@ for (const name of ['HTMLInputElement', 'HTMLSelectElement', 'HTMLTextAreaElemen
 (global as any).requestAnimationFrame = (fn: () => void) => setTimeout(fn, 0);
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as any).__SKIP_SELECT_OPTIONS__ = true;
-(window as any).confirm = () => true;
+(window as any).confirm = () => true; (window as any).verdiaConfirm = () => true;
 const STORY = JSON.stringify({
   values: { bridge_open: 301, rel_lyra_trust: 302, lost: 999 },
   events: { old_talk: [{ t: 'quest', action: 'start', id: 'classic' }, { t: 'if', kind: 'objective', name: 'classic', n: 1, then: [], else: [] }] },

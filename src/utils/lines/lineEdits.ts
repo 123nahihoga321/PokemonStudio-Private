@@ -25,11 +25,14 @@ const blankLine = (key: number, kind: StudioLineKind): StudioLine => ({
   then: [],
   scene: null,
   repeat: 'always',
-  importance: 'normal',
+  role: 'small',
   owner: null,
   weight: 1,
   cooldown: 10,
 });
+
+/** A quest's line reminds the player once per visit, before small talk (owner's choice, 2026-12-26) */
+export const QUEST_LINE = { role: 'must', repeat: 'visit' } as const;
 
 /** What changes in one step: the speaker and the texts of its file */
 export type SpeakerEdit = { speaker: StudioSpeaker; texts: [number, string][] };
@@ -38,7 +41,7 @@ export const addLine = (source: StudioSpeaker, kind: StudioLineKind, owner: Stud
   const speaker = withBarkLines(source);
   const key = speaker.nextLineKey;
   // what a quest needs said comes before small talk
-  const line: StudioLine = { ...blankLine(key, kind), text: speaker.nextTextId, owner, importance: owner ? 'important' : 'normal' };
+  const line: StudioLine = { ...blankLine(key, kind), text: speaker.nextTextId, owner, ...(owner ? QUEST_LINE : {}) };
   return { key, speaker: { ...speaker, lines: [...speaker.lines, line], nextLineKey: key + 1, nextTextId: speaker.nextTextId + 1 }, texts: [[speaker.nextTextId, '']] };
 };
 

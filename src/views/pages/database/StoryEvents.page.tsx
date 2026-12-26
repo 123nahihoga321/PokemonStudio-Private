@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { askConfirm } from '@components/worldLogic/askConfirm';
 import styled from 'styled-components';
 import { useNavigate } from 'react-router-dom';
 import { getEntityNameText, getText } from '@utils/ReadingProjectText';
@@ -1156,8 +1157,8 @@ const StoryEvents = () => {
     setCurrent(id);
     setName('');
   };
-  const remove = () => {
-    if (!window.confirm(`Delete ${current}?`)) return;
+  const remove = async () => {
+    if (!(await askConfirm(`Delete ${current}?`))) return;
     const { [current]: _, ...rest } = doc.events;
     change(rest);
     setCurrent('');
