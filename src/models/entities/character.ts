@@ -3,6 +3,7 @@ import { POSITIVE_OR_ZERO_INT } from './common';
 import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
 import { CHARACTER_PLACE_VALIDATOR } from './characterPlace';
 import { EMOTION_VALIDATOR } from './emotion';
+import { JOB_VALIDATOR } from './job';
 import { LINE_VALIDATOR } from './line';
 import { CONDITION_VALIDATOR } from './worldLogic';
 
@@ -69,6 +70,8 @@ export const CHARACTER_VALIDATOR = z.object({
   places: z.array(CHARACTER_PLACE_VALIDATOR).default([]),
   /** next free number of a place key */
   nextPlace: z.number().int().positive().default(1),
+  /** what they do besides talking (H2.2): trainer, shop, healer, blocks the path */
+  behaviours: z.array(JOB_VALIDATOR).default([]),
   notes: z.string().default(''),
   /** next free text id in the character's file (never reused) */
   nextTextId: z.number().int().min(CHARACTER_FIRST_FREE_TEXT_ID).default(CHARACTER_FIRST_FREE_TEXT_ID),

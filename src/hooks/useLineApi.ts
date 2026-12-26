@@ -3,7 +3,7 @@ import { useGlobalState } from '@src/GlobalStateProvider';
 import { speakerKey, type StudioSpeaker } from '@modelEntities/characterType';
 import type { StudioLine, StudioLineKind, StudioLineOwner } from '@modelEntities/line';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
-import { addLine, duplicateLine, removeLine, updateLine, withBarkLines, type SpeakerEdit } from '@utils/lines/lineEdits';
+import { addGift, addLine, duplicateLine, removeLine, updateLine, withBarkLines, type SpeakerEdit } from '@utils/lines/lineEdits';
 import { lineProblems, type LineProblem } from '@utils/lines/lineProblems';
 import { useDialogueData } from './useDialogueData';
 
@@ -47,6 +47,7 @@ export const useLineApi = (source: StudioSpeaker, data: WorldLogicData) => {
     change,
     update: (line: number, patch: Partial<StudioLine>) => change((current) => ({ speaker: updateLine(current, line, patch) })),
     add: (kind: StudioLineKind, owner: StudioLineOwner | null = null) => applied(addLine(speaker, kind, owner)),
+    addGift: () => applied(addGift(speaker)),
     duplicate: (line: number) => applied(duplicateLine(speaker, line, text)),
     remove: (line: number) => change((current) => ({ speaker: removeLine(current, line) })),
     makeReusable: (line: StudioLine, dbSymbol: string) => dialogue.makeSceneReusable(key, line, dbSymbol),

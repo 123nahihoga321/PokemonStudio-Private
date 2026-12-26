@@ -91,7 +91,7 @@ const dummy = () => ({});
 const createConditionCommand = () => ({ condition: { all: [] } });
 const createEffectsCommand = () => ({ effects: [] });
 const createMoveEventCommand = () => ({ target: 'this', route: '', repeat: false, wait: true });
-const createTeleportPlayerCommand = () => ({ mapId: 0, x: 0, y: 0, direction: 0, fade: true });
+const createTeleportPlayerCommand = () => ({ mapId: 0, x: 0, y: 0, spot: '', direction: 0, fade: true });
 const createTeleportEventCommand = () => ({ target: 'this', x: 0, y: 0, direction: 0 });
 const createChangeScreenToneCommand = () => ({ red: 0, green: 0, blue: 0, gray: 0, duration: 1, wait: true });
 const createCallEventCommand = () => ({ event: '' });

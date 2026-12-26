@@ -1,7 +1,7 @@
 # Habitat H2 — Map view
 
-Status: spec answered by the owner 2026-12-26 (section 15 has the answers and overrides the rest). **H2.1 built and tested
-2026-12-26, waiting for the owner's playtest** (section 16: what was built, decisions, playtest). Next after it: H2.2.
+Status: spec answered by the owner 2026-12-26 (section 15 has the answers and overrides the rest). **H2.1 done, playtested
+OK 2026-12-26** (section 16). **H2.2 built and tested 2026-12-26, waiting for the owner's playtest** (section 17).
 Implements parts 3, 4, 5 (spots and areas) and 7 of Habitat (`claude/habitat-plan.md`) on top of M1 to M4 and H1.
 Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`). One patch per repo.
 
@@ -286,3 +286,55 @@ Before: apply both patches, start Studio, open the project, **save once** (this 
 8. Save, start in debug. Talk to everyone and read the sign; walk over the pier, talk to Tomas; make it night while looking at him (he
    stays), leave and come back (he is gone, and at the other map); walk over a map border with someone near it; save, load, look again.
 9. Send: anything that looked wrong, and the console lines starting with `[World]`, `[Lines]`, `[Places]` or an error.
+
+## 17. H2.2 as built (2026-12-26)
+Fork: `4_Systems_811_World_Jobs.rb` (new) and changes in 805, 806, 807, 809, 810. Studio: `job.ts`, `shop.ts`, `mapJobs.ts`,
+`jobProblems.ts`, `JobCards.tsx`, `DoorPicker.tsx`, `WareList.tsx`, `Shops.page.tsx`. File list: CUSTOM_CHANGES.md section P.
+
+**Decisions taken while building**
+- *A gift is a line and nothing else.* "Gives an item" adds a Must say line, once, with Then: give item "with jingle and message".
+  The card lists it under Does as well. When it does not fit in the bag, PSDK says so, the line counts as not said and nothing else
+  in its Then happens. In a quest's own changes the gift is silent (no talk is running there).
+- *A door has one meaning of "facing": the way someone comes out of it.* The player always arrives on the tile in front of the
+  other door, so nobody lands on the trigger. Studio picks the facing from the walls; a small arrow on the map shows it.
+- *Walk into it or step on it* is PSDK's own rule: on a wall tile, or with a sprite, the player walks into the door; on open ground
+  they step on it. With a sprite the sheet's rows are the steps of opening (RPG Maker's doors) and the player walks in.
+- *Pairs.* A door stores the number of the door on the other side and the tile where it was. Deleting one (or its map) leaves the
+  other leading to that tile (or nowhere).
+- *Trainers.* They look when the player has finished a step, and ten times a second for trainers who turn; walls, closed tiles and
+  people in between hide the player; PSDK's switch "nobody detects the player" counts. Seeing starts only the first fight. A rematch
+  is asked for by talking, once in a visit of the map: otherwise a trainer who still sees the player would fight for ever.
+  "Trainer" in "What goes here?" makes a background person of the trainer's class with the trainer's own sprite.
+- *Blocks the path.* A guarded area works on the step from outside to inside; if the way back is taken by someone the player is put
+  back after a second, so nobody gets past. "Leaves" and "steps aside" happen out of sight, or in front of the player when talked to
+  or walked into. For a named character the job belongs to one of their places: when the way is free that place no longer counts and
+  they go to their next one.
+- *Of shop and healer the first whose "when" holds is used*, after the greeting and the line. A shop opens without words when they have none.
+- *An event graph with its own talk start takes over* from all jobs of that person, sight included (as it does from lines).
+- *New things look like the last one*: item sprite, door sound, healing jingle. Studio does not know which files a project has for them.
+
+**Not built**: double battles from the card; limited stock and Pokémon shops (section 15); jobs of a background type ("every nurse
+heals"): copy and paste does it for now. A guarded area still counts as visited when the player is turned back: use another area
+for "Visited" questions.
+
+**Checks.** `world_jobs_test.rb` (83 checks: a player who walks PSDK's real movement code; 150 trainers and 150 guards: 10 ms to set
+up the map, 0.1 ms a step, 0.01 ms a frame), `custom/tests/map/run.mjs` (the playtest below in Chromium; what it saves is then played in the
+game's code), all earlier suites. The full Studio window was built with Vite and starts.
+
+**Untested (Claude cannot run them).** Studio in Electron with a real project; in the game: how doors, "!", walking up, the black
+screen and PSDK's shop and battle scenes look and sound, a battle started from a sight, what happens after losing.
+
+### Playtest H2.2
+Before: apply both patches, start Studio, open the project, **save once**. PSDK sends the player to the last healer after a lost
+battle: talk to one before you lose a battle, or have an event that sets the return place.
+1. Click a tile on a house wall > Door > pick the inside map > click the mat. "Go there", turn its arrow if needed, go back.
+2. That door: Open when > a flag; words when it is locked.
+3. Click a tile > type "pot" > Potion; choose its look. Another one: hidden.
+4. Click a tile > Trainer > one of yours. Turn them: the yellow tiles are what they see. Words, rematch after 1 day.
+5. A villager > Does > Add > Gives an item. Another: Shop > name a new one > Open: add things, one with "Sold when".
+   Another: Healer, with a question.
+6. Someone in a narrow place > Blocks the path > Until a flag; words; Draw the area; "steps aside".
+7. Save, start in debug. Doors both ways, the locked one before and after the flag; pick up both items; the gift; walk past the
+   trainer (from the side, behind a wall, in front); talk to them after winning; shop; healer; try to pass the guard, set the flag, walk into them.
+8. Save and load in the game next to the guard and after the gift; look again.
+9. Send: anything that looked wrong, and the console lines starting with `[World]`, `[Jobs]`, `[Places]`, `[Lines]` or an error.

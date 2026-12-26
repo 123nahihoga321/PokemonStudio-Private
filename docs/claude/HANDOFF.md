@@ -40,10 +40,12 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   `docs/claude/milestones/H1_MEMORY_AND_LINES.md`: sections 15 (answers), 16 (game), 17 (Studio) and 18 (H1.1, playtest
   steps) override the rest. Use `askConfirm`, never `window.confirm` (Electron typing bug). The choice of a line exists twice (game: `4_Systems_809_World_Lines.rb`; Studio's Why?: `src/utils/lines/`);
   `custom/tests/world/lines_studio.rb` fails when they differ.
-- **H2.1 Map view: built and tested 2026-12-26, waiting for the owner's playtest.** Map, people, places, own lines, signs, events,
-  spots and areas. `docs/claude/milestones/H2_MAP_VIEW.md`, sections 15 (answers) and 16 (as built, playtest steps). **Next: fix what
-  the playtest finds, then H2.2** (jobs: door, item, gift, trainer, shop, healer, blocks). A job is an entry of a placement's
-  `behaviours` (`BEHAVIOUR_VALIDATOR`, today only `sign`); the game reads them in `World::PlacesCompiler`.
+- **H2.1 Map view: done, playtested OK 2026-12-26.** Map, people, places, own lines, signs, events, spots and areas.
+  `docs/claude/milestones/H2_MAP_VIEW.md`, sections 15 (answers) and 16 (as built).
+- **H2.2 Jobs: built and tested 2026-12-26, waiting for the owner's playtest** (same file, section 17: decisions, playtest steps).
+  Door, item, gift, trainer, shop (Database › Shops), healer, blocks the path. **Next: fix what the playtest finds, then H3**
+  (starts with a speed check on the target PC). A job is an entry of `behaviours` of a placement or a character
+  (`src/models/entities/job.ts`); the game runs them in fork `4_Systems_811_World_Jobs.rb`. A gift is a line, not a job.
 - Edits on the map go through a `MapDraft` (`src/utils/map/mapDraft.ts`): one draft = one saved and undone step. Someone placed with
   own words is a speaker named `map012#7` (`StudioPlacedPerson`), so `useLineApi` and `LineCard` edit them like a character.
 - **Story model (decided 2026-12-26): three kinds of logic, state, rules and scenes**, on one base; conversations and
@@ -68,6 +70,9 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   PSDK source for audits: `git clone --depth 1 -b verdia/integration https://gitlab.com/DoranVale/pokemonsdk-verdia.git`.
 
 ## Checks to run before each delivery
+- `custom/tests/world/world_jobs_test.rb` walks a real player: `engine_harness.rb` loads PSDK's own Game_Character, Game_Player and
+  Game_Map on a small text map (`$ground`). Use it (`REAL_ENGINE = true` before `event_harness`) for anything about steps, walls,
+  bumps and triggers. The timing check "emit with memory < 2 us" can fail on a slow build machine: compare with the last commit.
 - `npx tsc --noEmit -p .` (one upstream error in `@electron-forge/plugin-vite` is expected)
 - `npx eslint src/views/pages/database/StoryEvents.page.tsx` (0 errors)
 - `npm i --no-save esbuild jsdom && sh custom/tests/render/run.sh` (every line PASS, no THROWN)

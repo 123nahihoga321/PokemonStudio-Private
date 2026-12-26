@@ -19,7 +19,10 @@ import {
   type StudioNamedSpeaker,
 } from '@modelEntities/characterType';
 import { walkConversationBlocks, type StudioConversationBlock } from '@modelEntities/conversation';
+import type { StudioJob } from '@modelEntities/job';
 import { useDialogueData } from '@hooks/useDialogueData';
+import { describeCondition } from '@components/world/event/commands/world/worldCommandSummary';
+import { useWorldLogicData } from '@components/worldLogic/worldLogicData';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { LinesTab } from '@components/lines/LinesTab';
 import { CommitInput, TextField, VirtualList, WorldBoundary, WorldSection, WorldShell } from '@components/worldLogic/WorldShell';
@@ -209,10 +212,52 @@ const SpeakerPage = ({ source, tab, onTab, text, onChange, onText, onDelete }: P
         />
       ) : (
         <div style={{ flex: 1, overflowY: 'auto', padding: 12 }}>
-          {tab === 'about' ? <AboutTab speaker={speaker} text={text} onChange={onChange} onText={onText} /> : <UsedByTab speaker={speaker} />}
+          {tab === 'about' ? (
+            <>
+              <AboutTab speaker={speaker} text={text} onChange={onChange} onText={onText} />
+              {speaker.klass === 'Character' && <DoesSection character={speaker} />}
+            </>
+          ) : (
+            <UsedByTab speaker={speaker} />
+          )}
         </div>
       )}
     </div>
+  );
+};
+
+/** What they do besides talking (H2.2), in words; their card on the map changes it */
+const DoesSection = ({ character }: { character: StudioCharacter }) => {
+  const [state, setState] = useGlobalState();
+  const navigate = useNavigate();
+  const data = useWorldLogicData();
+  const map = character.places.map((place) => Object.values(state.projectData.maps ?? {}).find((entry) => entry.id === place.map)).find(Boolean);
+  const words = (job: StudioJob) => {
+    if (job.kind === 'trainer') return `fights as ${job.trainer ? data.trainerName(job.trainer) : '?'}${job.sight ? `, sees ${job.sight} tiles` : ', when talked to'}${job.rematch ? ', rematch' : ''}`;
+    if (job.kind === 'shop') return `sells: ${data.shops.find((shop) => shop.id === job.shop)?.label ?? 'things of their own'}`;
+    if (job.kind === 'healer') return 'heals the party';
+    if (job.kind === 'blocks') return `blocks the path${job.until ? ` until ${describeCondition(job.until, data)}` : ''}`;
+    return job.kind;
+  };
+  return (
+    <WorldSection title="Does" hint="Trainer, shop, healer, blocking the path: on their card on the map, under Does.">
+      {character.behaviours.map((job, i) => (
+        <div key={i}>{words(job)}</div>
+      ))}
+      {!character.behaviours.length && <div className="muted">Only talks.</div>}
+      <button
+        style={{ marginTop: 6 }}
+        disabled={!map}
+        title={map ? undefined : 'Put them on a map first: World, click a tile, Person'}
+        onClick={() => {
+          if (!map) return;
+          setState((current) => ({ ...current, selectedDataIdentifier: { ...current.selectedDataIdentifier, map: map.dbSymbol } }));
+          navigate('/world/view');
+        }}
+      >
+        Open the map
+      </button>
+    </WorldSection>
   );
 };
 

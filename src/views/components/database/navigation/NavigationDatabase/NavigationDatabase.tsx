@@ -27,6 +27,7 @@ export const NavigationDatabase = () => {
         <NavigationDatabaseItem path="/database/quests/graph" label="Quest graph" />
         <NavigationDatabaseItem path="/database/world-state" label="World state" />
         <NavigationDatabaseItem path="/database/characters" label="Characters" />
+        <NavigationDatabaseItem path="/database/shops" label="Shops" />
       </NavigationDatabaseGroup>
     </NavigationDatabaseStyle>
   );

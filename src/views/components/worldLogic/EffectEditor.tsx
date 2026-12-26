@@ -1,6 +1,7 @@
 import React from 'react';
 import { EFFECT_VALIDATOR, newEffect, QUEST_EFFECT_ACTIONS, type StudioEffect, type StudioEffectKind } from '@modelEntities/worldLogic';
 import type { WorldLogicData } from './worldLogicData';
+import { PickSelect } from './PickSelect';
 import { StatePicker } from './StatePicker';
 import { NumberField, ObjectiveSelect, OwnerInput, QuestWordSelect, StateValueInput, SymbolInput, zodProblems } from './fields';
 import { firstObjective } from './ConditionEditor';
@@ -43,6 +44,13 @@ export const effectProblems = (effects: StudioEffect[]): string[] =>
     if (effect.kind === 'quest' && effect.quest && effect.action === 'stage' && !effect.stage) problems.push(`${label}: pick a stage`);
     return problems;
   });
+
+/** How a gift is given: with the game's jingle and message, or silently */
+const Announce = ({ value, onChange }: { value: boolean; onChange: (announce: boolean) => void }) => (
+  <label className="muted" title="The jingle and “obtained” message; when the bag is full the line stays available. In a quest's own changes it is always silent.">
+    <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} /> with jingle and message
+  </label>
+);
 
 /** One effect: its kind and the fields of that kind */
 export const EffectRow = ({ value, onChange, data }: { value: StudioEffect; onChange: (value: StudioEffect) => void; data: WorldLogicData }) => (
@@ -170,8 +178,9 @@ const EffectFields = ({ value, onChange, data }: { value: StudioEffect; onChange
     case 'take_item':
       return (
         <>
-          <SymbolInput label="Item" list={data.items} value={value.item} onChange={(item) => onChange({ ...value, item })} />×
+          <PickSelect label="Item" required options={data.itemOptions} value={value.item} onChange={(item) => onChange({ ...value, item })} /> ×
           <NumberField label="Count" value={value.count} min={1} onChange={(count) => onChange({ ...value, count: count ?? 1 })} />
+          {value.kind === 'give_item' && <Announce value={!!value.announce} onChange={(announce) => onChange({ ...value, announce })} />}
         </>
       );
     case 'money':

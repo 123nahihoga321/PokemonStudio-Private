@@ -27,6 +27,7 @@ import type { StudioMove } from '@modelEntities/move';
 import type { StudioNature } from '@modelEntities/nature';
 import type { StudioProject, StudioProjectLanguageTranslation } from '@modelEntities/project';
 import type { StudioQuest } from '@modelEntities/quest';
+import type { StudioShop } from '@modelEntities/shop';
 import type { StudioTextInfo } from '@modelEntities/textInfo';
 import type { StudioTrainer } from '@modelEntities/trainer';
 import type { StudioTrainerClass } from '@modelEntities/trainerClass';
@@ -103,6 +104,9 @@ export interface ProjectData {
   conversations: {
     [conversation: string]: StudioConversation;
   };
+  shops: {
+    [shop: string]: StudioShop;
+  };
 }
 
 export interface ProjectText {
@@ -163,6 +167,7 @@ export type SelectedDataIdentifier = {
   /** a character, or "@type" for a background type (one list on the Characters page) */
   character: string;
   conversation: string;
+  shop: string;
 };
 
 export interface State {
@@ -215,6 +220,7 @@ const initialState = {
     worldState: '__undef__',
     character: '__undef__',
     conversation: '__undef__',
+    shop: '__undef__',
   },
   savingData: new SavingMap(),
   savingConfig: new SavingConfigMap(),

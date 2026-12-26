@@ -1,5 +1,6 @@
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { peopleFile, type StudioEventPlacements } from '@modelEntities/eventPlacements';
+import type { StudioJob } from '@modelEntities/job';
 import { SavingMap, SavingTextMap } from '@utils/SavingUtils';
 
 /** Placement files (one per map), written together so a placement can move from one map to another in one change */
@@ -44,6 +45,14 @@ export const useDeleteMapPeople = () => {
         if (!projectText[file]) return;
         delete projectText[file];
         savingText.set(file, 'DELETE');
+      });
+      // doors that led there lead nowhere now
+      Object.values(eventPlacements).forEach((file) => {
+        const leads = (job: StudioJob) => job.kind === 'door' && !!job.to && ids.includes(job.to.map);
+        if (!file.placements.some((placement) => placement.behaviours.some(leads))) return;
+        const placements = file.placements.map((placement) => ({ ...placement, behaviours: placement.behaviours.map((job) => (leads(job) ? ({ ...job, to: null } as StudioJob) : job)) }));
+        eventPlacements[file.dbSymbol] = { ...file, placements };
+        savingData.set({ key: 'eventPlacements', id: file.dbSymbol }, 'UPDATE');
       });
       Object.values(characters).forEach((character) => {
         const places = character.places.filter((place) => !ids.includes(place.map));

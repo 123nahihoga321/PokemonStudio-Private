@@ -6,7 +6,7 @@ import { HISTORY_MERGE_MS, type GraphHistory } from './useGraphHistory';
 
 const LIMIT = 100;
 /** What the map view edits */
-const COLLECTIONS = ['eventPlacements', 'characters', 'characterTypes', 'conversations', 'events'] as const;
+const COLLECTIONS = ['eventPlacements', 'characters', 'characterTypes', 'conversations', 'events', 'shops'] as const;
 type Collection = (typeof COLLECTIONS)[number];
 type Entities = Record<string, unknown>;
 type Snapshot = Record<Collection, Entities> & { eventTree: State['eventTree']; texts: ProjectText };
@@ -81,12 +81,12 @@ const withSnapshot = (state: State, target: Snapshot): State => {
  */
 export const useMapHistory = (): GraphHistory => {
   const [state, setState] = useGlobalState();
-  const { eventPlacements, characters, characterTypes, conversations, events } = state.projectData;
+  const { eventPlacements, characters, characterTypes, conversations, events, shops } = state.projectData;
   const { eventTree, projectText } = state;
   const texts = useMemo(() => Object.fromEntries(Object.entries(projectText).filter(([file]) => isOurs(Number(file)))) as ProjectText, [projectText]);
   const now = useMemo(
-    (): Snapshot => ({ eventPlacements, characters, characterTypes, conversations, events, eventTree, texts }),
-    [eventPlacements, characters, characterTypes, conversations, events, eventTree, texts],
+    (): Snapshot => ({ eventPlacements, characters, characterTypes, conversations, events, shops, eventTree, texts }),
+    [eventPlacements, characters, characterTypes, conversations, events, shops, eventTree, texts],
   );
   const past = useRef<Snapshot[]>([]);
   const future = useRef<Snapshot[]>([]);

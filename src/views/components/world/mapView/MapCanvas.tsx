@@ -7,17 +7,26 @@ import type { StudioDirection, StudioMapRect } from '@modelEntities/eventPlaceme
 import { showNotification } from '@utils/showNotification';
 import { addArea, changeArea, copyThings, moveThings, pasteThings, removeThings, thingRef, turnThings, type MapClipboard, type Tile } from '@utils/map/mapEdits';
 import { MapDraft } from '@utils/map/mapDraft';
-import { isWall, neighbours, type MapThing } from '@utils/map/mapThings';
+import { isThing, isWall, jobsOfThing, neighbours, type MapThing } from '@utils/map/mapThings';
+import { sightTiles } from '@utils/map/mapJobs';
+import { jobOf } from '@modelEntities/job';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { NODE_TYPES, type MapNode } from './MapNodes';
 import { TILE } from './Sprite';
-import type { MapView } from './useMapView';
+import { goThrough, type MapView } from './useMapView';
 import { WhatGoesHere } from './WhatGoesHere';
 
 /** Kept while Studio is open, so things can be pasted on another map */
 let clipboard: MapClipboard | undefined;
 
-export type AreaTool = { /** adds the next rectangle to this area; empty = a new one */ area?: string } | undefined;
+export type AreaTool =
+  | {
+      /** adds the next rectangle to this area; empty = a new one */
+      area?: string;
+      /** what becomes of the rectangle instead (a guard's area: H2.2) */
+      use?: (draft: MapDraft, rect: StudioMapRect) => void;
+    }
+  | undefined;
 type Props = {
   view: MapView;
   /** the map has a picture */
@@ -29,13 +38,16 @@ type Props = {
   /** a thing picked in a list: bring it into view */
   focus: { id: string; at: number } | undefined;
   onOpenEditor: (id: string) => void;
+  /** asks where a new door leads */
+  onPickTarget: (id: string) => void;
+  children?: React.ReactNode;
 };
 
 const nodeThing = (id: string) => id.replace(/\/\d+$/, '');
 const ARROWS: Record<string, Tile> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
 const QUARTER: Record<number, StudioDirection> = { 2: 4, 4: 8, 8: 6, 6: 2 };
 
-export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours, focus, onOpenEditor }: Props) => {
+export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours, focus, onOpenEditor, onPickTarget, children }: Props) => {
   const { map, size, things, old, showOld, looks, problems, selected, select, change, projectData, history } = view;
   const [state] = useGlobalState();
   const flow = useReactFlow();
@@ -91,7 +103,20 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
     });
     return [...around.map((other) => picture(`near:${other.map.dbSymbol}`, other.map, other.rect, view.data.mapName(other.map.id))), picture('ground', map, { x: 0, y: 0, w: size.width, h: size.height }), ...thingNodes];
   }, [things, old, showOld, looks, warnings, around, map, size, ready, version, onResize, view.data]);
-  const redraw = useCallback(() => setNodes(drawn.map((node) => (selected.includes(nodeThing(node.id)) ? { ...node, selected: true } : node))), [drawn, selected, setNodes]);
+  /** what the picked trainer sees */
+  const sight = useMemo((): MapNode[] => {
+    const thing = view.current;
+    const job = jobOf(jobsOfThing(thing), 'trainer');
+    const tiles = thing && job ? sightTiles(map, thing, job) : [];
+    if (!tiles.length) return [];
+    const [x, y] = [Math.min(...tiles.map((tile) => tile.x)), Math.min(...tiles.map((tile) => tile.y))];
+    const [w, h] = [Math.max(...tiles.map((tile) => tile.x)) - x + 1, Math.max(...tiles.map((tile) => tile.y)) - y + 1];
+    return [{
+      id: 'sight', type: 'sight', position: { x: x * TILE, y: y * TILE }, width: w * TILE, height: h * TILE, zIndex: 0, selectable: false, draggable: false, focusable: false, deletable: false, style: { pointerEvents: 'none' }, data: { tiles: tiles.length },
+    }];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view.current, map]);
+  const redraw = useCallback(() => setNodes([...sight, ...drawn.map((node) => (selected.includes(nodeThing(node.id)) ? { ...node, selected: true } : node))]), [drawn, sight, selected, setNodes]);
   useEffect(redraw, [redraw]);
 
   // a new map: all of it in view
@@ -184,7 +209,7 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
     if (!selected.includes(thing.id)) select([thing.id]);
     const turning = ids.length > 0 && thing.kind !== 'area';
     openMenu(event, [
-      ...(ids.length === 1 && thing.kind !== 'spot' && thing.kind !== 'area' && thing.kind !== 'sign' ? [{ label: 'Open full editor', run: () => onOpenEditor(thing.id) }] : []),
+      ...(ids.length === 1 && thing.kind !== 'spot' && thing.kind !== 'area' && !isThing(thing) ? [{ label: 'Open full editor', run: () => onOpenEditor(thing.id) }] : []),
       { label: 'Turn', disabled: !turning, run: () => change((draft) => turnThings(draft, ids, QUARTER[thing.direction] ?? 2)) },
       { label: 'Copy', keys: 'Ctrl+C', disabled: !ids.length, run: () => copy(ids) },
       { label: 'Cut', keys: 'Ctrl+X', disabled: !ids.length, run: () => void (copy(ids) && remove(ids)) },
@@ -235,7 +260,12 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
         }}
         onNodeContextMenu={(event, node) => nodeMenu(event, 'thing' in node.data ? node.data.thing : undefined)}
         onSelectionContextMenu={(event, chosen) => nodeMenu(event, view.byId.get(nodeThing(chosen[0]?.id ?? '')))}
-        onNodeDoubleClick={(_, node) => 'thing' in node.data && !['spot', 'area', 'sign', 'old'].includes(node.data.thing.kind) && onOpenEditor(node.data.thing.id)}
+        onNodeDoubleClick={(_, node) => {
+          const thing = 'thing' in node.data ? node.data.thing : undefined;
+          if (thing?.kind === 'door') return goThrough(view, thing);
+          if (thing && !isThing(thing) && !['spot', 'area', 'old'].includes(thing.kind)) onOpenEditor(thing.id);
+          return undefined;
+        }}
         snapToGrid
         snapGrid={[TILE, TILE]}
         translateExtent={extent}
@@ -256,6 +286,7 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
         const ref = tool.area ? thingRef(tool.area) : undefined;
         setTool(undefined);
         change((draft) => {
+          if (tool.use) return tool.use(draft, rect);
           if (ref?.kind !== 'a') return addArea(draft, map.dbSymbol, [rect]);
           changeArea(draft, ref.map, ref.key, { rects: [...(draft.file(ref.map).areas.find((area) => area.key === ref.key)?.rects ?? []), rect] });
           return tool.area;
@@ -265,8 +296,9 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
         const point = flow.flowToScreenPosition({ x: tile.x * TILE, y: tile.y * TILE });
         return { x: point.x - (frame?.left ?? 0), y: point.y - (frame?.top ?? 0) };
       }} />}
-      {adding && <WhatGoesHere key={`${adding.tile.x},${adding.tile.y}`} view={view} tile={adding.tile} at={adding.at} onClose={() => setAdding(undefined)} onDrawArea={() => setTool({})} />}
+      {adding && <WhatGoesHere key={`${adding.tile.x},${adding.tile.y}`} view={view} tile={adding.tile} at={adding.at} onClose={() => setAdding(undefined)} onDrawArea={() => setTool({})} onPickTarget={onPickTarget} />}
       <div ref={readout} className="muted" style={{ display: 'none', position: 'absolute', right: 8, bottom: 6, padding: '2px 6px', borderRadius: 4, background: 'rgba(0,0,0,.55)', pointerEvents: 'none', fontSize: 12 }} />
+      {children}
     </div>
   );
 };

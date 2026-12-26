@@ -262,6 +262,125 @@ try {
   for (const name of ['eventPlacements', 'characters', 'characterTypes', 'events', 'worldStates']) await put(name, d[name]);
   await fs.writeFile(`${folder}/texts.json`, JSON.stringify(Object.fromEntries(Object.entries(d.text).map(([id, rows]) => [id, rows.slice(1).map((row) => row[0])]))));
 
+  // ---- H2.2: doors, items and jobs --------------------------------------------------------------------------------------------------------------------------
+  await open('page=jobs');
+  const picker = () => page.getByRole('dialog', { name: 'Where does it lead?' });
+  /** Middle of a tile on the picture of the door picker */
+  const targetTile = async (x, y, width) => { const box = await page.locator('[data-target-map]').boundingBox(); const side = box.width / width; await page.mouse.click(box.x + (x + 0.5) * side, box.y + (y + 0.5) * side); await settle(); };
+  const place = async (symbol, uid) => (await file(symbol)).placements.find((p) => p.uid === uid);
+  const words = async (label, text) => { const field = card().getByLabel(label, { exact: true }); await field.fill(text); await field.blur(); await settle(); };
+  const textOf = async (id) => (await data()).text[740012][id + 1][0];
+
+  await clickTile(8, 1); await pick('Door');
+  expect('a door: its place on the wall, and the question where it leads', (await picker().count()) === 1 && (await place('map012', 3)).direction === 2);
+  await picker().getByLabel('Search a map').fill('inn'); await page.keyboard.press('Enter'); await settle(500);
+  await shot('10-door');
+  await targetTile(7, 11, 15);
+  let door = (await place('map012', 3)).behaviours[0], inside = await place('map013', 1);
+  expect('one click makes the door on the other side, facing into the room, and both lead to each other', (await picker().count()) === 0 && door.to.map === 13 && door.to.door === 1 && inside.x === 7 && inside.y === 11 && inside.direction === 8 && inside.behaviours[0].to.map === 12 && inside.behaviours[0].to.door === 3);
+  expect('the card says where it leads', /Anchor Inn/.test(await card().textContent()) && /walks into it/.test(await card().textContent()) && !/⚠/.test(await card().textContent()));
+  await card().getByRole('button', { name: 'Go there →' }).click(); await settle(600);
+  expect('"Go there" opens the inn with its door picked', (await data()).selected.map === 'map013' && (await card().getAttribute('data-card')) === 'p:map013:1' && /stepping on it/.test(await card().textContent()));
+  await press('ArrowLeft');
+  expect('moving that door keeps the pair', (await place('map013', 1)).x === 6 && (await place('map012', 3)).behaviours[0].to.door === 1);
+  await card().getByRole('button', { name: 'Go there →' }).click(); await settle(600);
+  await card().getByRole('button', { name: 'Open when' }).click(); await settle();
+  await card().getByLabel('Add condition').selectOption('state'); await settle();
+  await words('Words when it is locked', 'It is locked.');
+  door = (await place('map012', 3)).behaviours[0];
+  expect('locked until…, with words', JSON.stringify(door.when).includes('"uid":1') && (await textOf(door.locked)) === 'It is locked.');
+  await clickTile(20, 1); await pick('Door'); await picker().locator('[data-map="map012"]').click(); await settle(400);
+  await picker().getByLabel('make the way back too').uncheck(); await targetTile(35, 1, 40);
+  expect('a door into a wall is a problem', /arrive in a wall/.test(await card().textContent()));
+  await card().getByRole('button', { name: 'Lead somewhere else…' }).click(); await settle(300); await picker().locator('[data-map="map012"]').click(); await targetTile(35, 5, 40);
+  expect('... to elsewhere on the same map, one way', (await place('map012', 4)).behaviours[0].to.y === 5 && (await place('map012', 4)).behaviours[0].to.door === 0 && !/⚠/.test(await card().textContent()));
+
+  await clickTile(5, 10); await dialog().getByLabel('Search what to place').fill('pot'); await settle(60);
+  await dialog().locator('button.row', { hasText: /^🎒Potion/ }).click(); await settle();
+  let item = await place('map012', 5);
+  expect('typing finds items: two clicks', item.behaviours[0].kind === 'item' && item.behaviours[0].item === 'potion' && /cannot be seen/.test(await card().textContent()));
+  await card().getByLabel('hidden: nothing to see').check(); await settle(); await card().getByLabel('How many').fill('2'); await settle();
+  item = await place('map012', 5);
+  expect('hidden, two of them, no problem left', item.behaviours[0].hidden && item.behaviours[0].count === 2 && !/⚠/.test(await card().textContent()));
+
+  await clickTile(10, 10); await pick('Trainer'); await pick('Joey');
+  d = await data(); const joey = await place('map012', 6);
+  expect('a trainer from the database stands there as a youngster, with his own look', joey.who === '@youngster' && d.characterTypes.youngster.sprites[0] === 'npc_c' && joey.behaviours[0].trainer === 'trainer_1' && (await thing('p:map012:6').locator('.sprite').getAttribute('data-sprite')) === 'npc_c');
+  expect('what he sees is drawn on the map', (await page.locator('[data-sight]').getAttribute('data-sight')) === '4');
+  await card().getByRole('button', { name: 'Face up' }).click(); await card().getByLabel('Sees how far').fill('12'); await settle();
+  expect('... until the first wall', (await page.locator('[data-sight]').getAttribute('data-sight')) === '8');
+  await card().getByRole('button', { name: 'Face right' }).click(); await card().getByLabel('Sees how far').fill('5'); await settle();
+  await words('Words before the fight', 'Hey, you!');
+  await card().getByLabel('Rematch', { exact: true }).selectOption('days'); await settle(); await card().getByLabel('Rematch days').fill('2'); await settle();
+  await words('Words before a rematch', 'Again!');
+  const fight = (await place('map012', 6)).behaviours[0];
+  expect('his words and a rematch after two days', (await textOf(fight.before)) === 'Hey, you!' && (await textOf(fight.again)) === 'Again!' && fight.rematch.days === 2 && fight.sight === 5);
+  await shot('11-trainer');
+  await page.keyboard.press('Escape'); await clickTile(10, 10); await page.keyboard.press('Control+C'); { const p = await tile(30, 10); await page.mouse.move(p.x, p.y); } await settle(60); await press('Control+V');
+  const twin = (await place('map012', 7)).behaviours[0];
+  expect('a copy has words of its own', twin.before !== fight.before && (await textOf(twin.before)) === 'Hey, you!' && /more than one place/.test(await card().textContent()));
+  await press('Delete');
+
+  await clickTile(20, 10); await pick('Person'); await pick('Old villager');
+  await card().getByLabel('Add a job').selectOption('gift'); await settle();
+  const gift = card().locator('[data-lines="map012#8"] [data-line="1"]');
+  await gift.locator('textarea').first().fill('Take this!'); await gift.locator('textarea').first().blur(); await settle();
+  await gift.getByRole('button', { name: /Then$/ }).click(); await gift.getByLabel('Item', { exact: true }).selectOption({ label: 'Super Potion' }); await settle();
+  let giver = await place('map012', 8);
+  expect('"Gives an item" is a line: must say, once, with jingle', giver.lines[0].role === 'must' && giver.lines[0].repeat === 'once' && giver.lines[0].then[0].item === 'super_potion' && giver.lines[0].then[0].announce === true && /Gives Super Potion/.test(await card().locator('[data-gift="1"]').textContent()));
+  await card().getByLabel('Add a job').selectOption('shop'); await settle();
+  await card().getByLabel('New shop').fill('Poké Mart'); await page.keyboard.press('Enter'); await settle();
+  d = await data();
+  expect('a new shop from the clerk\'s card', d.shops.poke_mart?.name === 'Poké Mart' && (await place('map012', 8)).behaviours[0].shop === 'poke_mart' && d.saving.some(([k, v]) => k === 'shops/poke_mart' && v === 'UPDATE'));
+  await card().getByLabel('Add an item').selectOption({ label: 'Old Map' }); await settle();
+  expect('something without a price is pointed out', /has no price/.test(await card().textContent()));
+  await card().locator('[data-ware="old_map"]').getByLabel('Price').fill('900'); await settle();
+  await shot('12-clerk');
+  await card().getByRole('button', { name: 'Open', exact: true }).last().click(); await settle(400);
+  expect('its page, with its clerk', (await page.getByLabel('Shop name').inputValue()) === 'Poké Mart' && /Old villager, Verdale Harbour/.test(await page.locator('body').textContent()));
+  for (const label of ['Potion', 'Poké Ball', 'Super Potion']) { await page.getByLabel('Add an item').selectOption({ label }); await settle(); }
+  await page.locator('[data-ware="poke_ball"]').getByLabel('Price').fill('150'); await settle();
+  await page.locator('[data-ware="super_potion"]').getByRole('button', { name: 'Sold when' }).click(); await settle(); await page.locator('[data-ware="super_potion"]').getByLabel('Add condition').selectOption('state'); await settle();
+  d = await data();
+  expect('things for sale, a price, a "sold when"', d.shops.poke_mart.items.map((w) => w.item).join() === 'potion,poke_ball,super_potion' && d.shops.poke_mart.items[1].price === 150 && JSON.stringify(d.shops.poke_mart.items[2].when).includes('"uid":1'));
+  await shot('13-shop');
+  await page.getByRole('button', { name: 'Old villager, Verdale Harbour' }).click(); await settle(700);
+
+  await clickTile(25, 10); await pick('Person'); await pick('Old villager');
+  await card().getByLabel('Add a job').selectOption('healer'); await settle();
+  await words('Question first', 'Shall I heal them?'); await words('Words after healing', 'All better!');
+  const healer = (await place('map012', 9)).behaviours[0];
+  expect('a healer', (await textOf(healer.ask)) === 'Shall I heal them?' && (await textOf(healer.after)) === 'All better!' && healer.returnHere);
+
+  await clickTile(20, 20); await pick('Person'); await pick('Tomas'); await card().getByLabel('Add a job').selectOption('blocks'); await settle();
+  expect('blocking for ever is a problem', /never free/.test(await card().textContent()));
+  await card().getByRole('button', { name: 'Until' }).click(); await settle(); await card().locator('[data-job="blocks"]').getByLabel('Add condition').selectOption('state'); await settle();
+  await words('Words while the way is blocked', 'No entry!');
+  await card().getByRole('button', { name: '▦ Draw' }).click(); await settle(80); await dragTile([19, 19], [19, 21]);
+  await card().getByLabel('Once the way is free').selectOption('aside'); await settle();
+  d = await data(); const guard = d.characters.tomas.behaviours[0];
+  expect('Tomas guards the area just drawn; his words are in his own file', guard.area === 'map012.a1' && guard.place === 'p1' && d.eventPlacements.map012.areas[0].rects[0].h === 3 && d.text[700000][guard.text + 1][0] === 'No entry!' && guard.after === 'aside');
+  await shot('14-guard');
+  await card().getByLabel('Once the way is free').selectOption('leaves'); await settle();
+  await page.getByRole('button', { name: /^As if/ }).click(); await page.getByLabel('verdale.bridge_repaired', { exact: true }).click(); await settle(80);
+  expect('as if the way is free: he has left', !(await isHere('c:tomas:p1')));
+  await page.getByRole('button', { name: 'Back to a new game' }).click(); await card().locator('h3').first().click(); await settle(80);
+  await card().getByLabel('Once the way is free').selectOption('aside'); await settle();
+  await page.getByRole('button', { name: '‹ Everything on this map' }).click(); await page.locator('[data-row="a:map012:a1"]').click(); await settle();
+  expect('the area says who guards it', /Tomas guards it/.test(await card().textContent()));
+
+  d = await data();
+  const jobsFolder = `${process.env.VERDIA_EXPORT ?? '/tmp/verdia-studio-export'}-jobs`;
+  await fs.rm(jobsFolder, { recursive: true, force: true });
+  for (const name of ['eventPlacements', 'characters', 'characterTypes', 'events', 'worldStates', 'shops']) { await fs.mkdir(`${jobsFolder}/Data/Studio/${name}`, { recursive: true }); for (const [id, entity] of Object.entries(d[name])) await fs.writeFile(`${jobsFolder}/Data/Studio/${name}/${id}.json`, JSON.stringify(entity, null, 2)); }
+  await fs.writeFile(`${jobsFolder}/texts.json`, JSON.stringify(Object.fromEntries(Object.entries(d.text).map(([id, rows]) => [id, rows.slice(1).map((row) => row[0])]))));
+
+  await openMap('map013'); await settle(600); await page.locator('[data-row="p:map013:1"]').click(); await settle(); await page.keyboard.press('Escape'); await clickTile(6, 11); await press('Delete');
+  door = (await place('map012', 3)).behaviours[0];
+  expect('deleting one door: the other keeps leading to its place', door.to.door === 0 && door.to.map === 13 && door.to.x === 6 && door.to.y === 10);
+  await press('Control+Z');
+  expect('Ctrl+Z joins them again', (await place('map012', 3)).behaviours[0].to.door === 1 && (await file('map013')).placements.length === 1);
+
   // ---- the owner's screen ---------------------------------------------------------------------------------------------------------------------------------
   await open(); await page.setViewportSize({ width: 1366, height: 768 }); await settle(); await page.locator('[data-row="p:map012:1"]').click(); await settle(500); await shot('9-small-screen');
   expect('1366 x 768: map and card side by side', await page.evaluate(() => document.querySelector('.react-flow').clientWidth > 500 && document.querySelector('[data-card]').getBoundingClientRect().right <= innerWidth));

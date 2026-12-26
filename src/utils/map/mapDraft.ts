@@ -3,12 +3,13 @@ import { CHARACTER_TYPE_VALIDATOR, type StudioCharacterType } from '@modelEntiti
 import type { DbSymbol } from '@modelEntities/dbSymbol';
 import { EVENT_NAME_TEXT_ID, type StudioEvent } from '@modelEntities/event/event';
 import { newPlacementsFile, type StudioEventPlacement, type StudioEventPlacements } from '@modelEntities/eventPlacements';
+import type { StudioShop } from '@modelEntities/shop';
 import type { State } from '@src/GlobalStateProvider';
 import { createEvent } from '@utils/entityCreation';
 import { addNewEventToEventTree, removeEventTreeItem } from '@utils/events/EventTreeUtils';
 import { SavingMap, SavingTextMap, type SavingAction } from '@utils/SavingUtils';
 
-type Collection = 'eventPlacements' | 'characters' | 'characterTypes' | 'events';
+type Collection = 'eventPlacements' | 'characters' | 'characterTypes' | 'events' | 'shops';
 /** A text in every language of the project: { en: "Hello", fr: "Bonjour" } */
 export type TextRow = Record<string, string>;
 
@@ -71,6 +72,11 @@ export class MapDraft {
     if (character) this.put('characters', symbol, { ...character, ...change });
   }
 
+  setType(symbol: string, change: Partial<StudioCharacterType>) {
+    const type = this.data.characterTypes?.[symbol];
+    if (type) this.put('characterTypes', symbol, { ...type, ...change });
+  }
+
   /** "＋ New character" from the map: same ids and dialog files as Database › Characters */
   newSpeaker(collection: 'characters' | 'characterTypes', symbol: string, name: string) {
     const all = Object.values(this.data[collection] ?? {}) as (StudioCharacter | StudioCharacterType)[];
@@ -81,6 +87,10 @@ export class MapDraft {
     this.put(collection, symbol, validator.parse({ klass: collection === 'characters' ? 'Character' : 'CharacterType', id, dbSymbol: symbol, csvFileId }));
     this.writeText(csvFileId, 0, name);
     this.writeText(csvFileId, 1, '');
+  }
+
+  setShop(shop: StudioShop) {
+    this.put('shops', shop.dbSymbol, shop);
   }
 
   // ---- events ---------------------------------------------------------------------------------------------------------

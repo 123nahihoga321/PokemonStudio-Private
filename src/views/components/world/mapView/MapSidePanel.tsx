@@ -4,15 +4,16 @@ import { KIND_LABELS, type MapThing } from '@utils/map/mapThings';
 import { VirtualList } from '@components/worldLogic/WorldShell';
 import { Facing, Part, Problems } from './cardParts';
 import type { AreaTool } from './MapCanvas';
+import { MARKS } from './MapNodes';
 import { Sprite } from './Sprite';
 import { MANY, ThingCard } from './ThingCard';
 import type { MapView } from './useMapView';
 
-type Props = { view: MapView; tab: 'things' | 'problems'; setTab: (tab: 'things' | 'problems') => void; onFocus: (id: string) => void; onOpenEditor: (id: string) => void; setTool: (tool: AreaTool) => void };
-const ORDER: MapThing['kind'][] = ['character', 'person', 'sign', 'event', 'spot', 'area', 'old'];
+type Props = { view: MapView; tab: 'things' | 'problems'; setTab: (tab: 'things' | 'problems') => void; onFocus: (id: string) => void; onOpenEditor: (id: string) => void; setTool: (tool: AreaTool) => void; onPickTarget: (id: string) => void };
+const ORDER: MapThing['kind'][] = ['character', 'person', 'door', 'item', 'sign', 'event', 'spot', 'area', 'old'];
 
 /** Right of the map: the card of what is picked, else everything on this map and what is wrong */
-export const MapSidePanel = ({ view, tab, setTab, onFocus, onOpenEditor, setTool }: Props) => {
+export const MapSidePanel = ({ view, tab, setTab, onFocus, onOpenEditor, setTool, onPickTarget }: Props) => {
   const { selected, current } = view;
   const pick = (id: string) => {
     view.select([id]);
@@ -25,7 +26,7 @@ export const MapSidePanel = ({ view, tab, setTab, onFocus, onOpenEditor, setTool
           <button type="button" style={{ marginBottom: 8 }} onClick={() => view.select([])}>
             ‹ Everything on this map
           </button>
-          <ThingCard key={current.id} view={view} thing={current} onOpenEditor={onOpenEditor} setTool={setTool} />
+          <ThingCard key={current.id} view={view} thing={current} onOpenEditor={onOpenEditor} setTool={setTool} onPickTarget={onPickTarget} />
         </div>
       ) : selected.length > 1 ? (
         <ManyCard view={view} />
@@ -69,7 +70,7 @@ const ThingList = ({ view, onPick }: { view: MapView; onPick: (id: string) => vo
             const look = looks.get(thing.id);
             return (
               <div role="button" data-row={thing.id} style={{ display: 'flex', gap: 8, alignItems: 'center', height: 28, padding: '0 6px', cursor: 'pointer', borderRadius: 6, opacity: look?.here === false ? 0.5 : 1 }} onClick={() => onPick(thing.id)}>
-                <span style={{ width: 24, flex: 'none', display: 'flex', justifyContent: 'center' }}>{look?.look.sprite ? <Sprite name={look.look.sprite} direction={2} fit={24} /> : { sign: '🪧', spot: '⚑', area: '▦', event: '⚙', person: '👤', character: '👤', old: '▪' }[thing.kind]}</span>
+                <span style={{ width: 24, flex: 'none', display: 'flex', justifyContent: 'center' }}>{look?.look.sprite ? <Sprite name={look.look.sprite} direction={2} fit={24} /> : thing.kind === 'person' || thing.kind === 'character' ? '👤' : MARKS[thing.kind]}</span>
                 <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{thing.name}</span>
                 <span className="muted" style={{ fontSize: 11 }}>
                   {look?.here === false ? 'not now · ' : ''}

@@ -109,6 +109,7 @@ export const summarizeWorldCommand = (command: StudioEventCommand, data: WorldLo
     case 'move_event':
       return `${command.target}: ${command.route || '(no steps)'}${command.repeat ? ' — repeats' : ''}`;
     case 'teleport_player':
+      if (command.spot) return `To the spot ${data.places.find((place) => place.id === command.spot)?.label ?? `${command.spot} (missing)`}`;
       return `Map ${command.mapId} at ${command.x}, ${command.y}${command.direction ? `, facing ${DIRECTION_NAMES[command.direction]}` : ''}`;
     case 'teleport_event':
       return `${command.target} to ${command.x}, ${command.y}`;

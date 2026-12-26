@@ -16,6 +16,7 @@ require('../../../src/views/components/buttons'); // first, as in the app
 const { RouterPageStyle } = require('../../../src/views/components/pages');
 const { MapViewPage } = require('../../../src/views/pages/world/MapView.page');
 const { CharactersPage } = require('../../../src/views/pages/database/Characters.page');
+const { ShopsPage } = require('../../../src/views/pages/database/Shops.page');
 const { CHARACTER_VALIDATOR } = require('../../../src/models/entities/character');
 const { CHARACTER_TYPE_VALIDATOR } = require('../../../src/models/entities/characterType');
 const { EVENT_VALIDATOR } = require('../../../src/models/entities/event/event');
@@ -55,15 +56,19 @@ setTestState({
       ? { map012: EVENT_PLACEMENTS_VALIDATOR.parse({ klass: 'EventPlacements', id: 12, dbSymbol: 'map012', mapId: 12, nextUid: 301, placements: Array.from({ length: 300 }, (_, i) => ({ uid: i + 1, who: '@old_villager', x: (i * 37) % 200, y: 2 + ((i * 91) % 198) })) }) }
       : { map012: EVENT_PLACEMENTS_VALIDATOR.parse({ klass: 'EventPlacements', id: 12, dbSymbol: 'map012', mapId: 12, nextUid: 3, placements: [{ uid: 1, event: 'villager_npc', x: 30, y: 20, direction: 4 }, { uid: 2, event: 'crate', x: 32, y: 20 }] }) },
     worldStates: { verdale: STATE_GROUP_VALIDATOR.parse({ klass: 'StateGroup', id: 1, dbSymbol: 'verdale', path: '', description: '', entries: [{ uid: 1, key: 'bridge_repaired', type: 'flag', scope: 'global', switchId: 101, default: false }] }) },
-    conversations: {}, quests: {}, items: { potion: {} }, pokemon: {}, trainers: {}, types: {}, natures: {}, zones: {},
+    conversations: {}, quests: {}, shops: {}, pokemon: {},
+    items: { potion: { id: 1, dbSymbol: 'potion', price: 200 }, super_potion: { id: 2, dbSymbol: 'super_potion', price: 700 }, poke_ball: { id: 3, dbSymbol: 'poke_ball', price: 200 }, old_map: { id: 4, dbSymbol: 'old_map', price: 0 } },
+    trainers: { trainer_1: { id: 1, dbSymbol: 'trainer_1', classSymbol: 'youngster', party: [{}], resources: { character: 'npc_c' } }, trainer_2: { id: 2, dbSymbol: 'trainer_2', classSymbol: 'youngster', party: [], resources: { character: '' } } },
+    trainerClasses: { youngster: { id: 1, dbSymbol: 'youngster' } }, types: {}, natures: {}, zones: {},
   },
   projectText: {
+    100012: [['en', 'fr'], ['-', '-'], ['Potion', ''], ['Super Potion', ''], ['Poké Ball', ''], ['Old Map', '']], 100062: [['en', 'fr'], ['-', '-'], ['Joey', ''], ['Ben', '']], 100078: [['en', 'fr'], ['-', '-'], ['Youngster', '']],
     200002: names, 200005: [['en', 'fr'], ['', ''], ['Villager', ''], ['Crate', '']], 500000: [['en', 'fr']], 500001: [['en', 'fr']],
     700000: [['en', 'fr'], ['Tomas', 'Tomas'], ['', ''], ["Fish aren't biting today.", 'Ça ne mord pas.']],
     720000: [['en', 'fr'], ['Old villager', 'Villageois'], ['', ''], ['Nice weather.', 'Beau temps.'], ['My knees hurt.', '']],
   },
   textVersion: 0, savingData: new SavingMap(), savingText: new SavingTextMap(), eventTree: DEFAULT_EVENT_TREE, savingEventTree: false, mapsModified: [],
-  selectedDataIdentifier: { map: 'map012', event: '__undef__', character: 'tomas', conversation: '__undef__', quest: '__undef__' },
+  selectedDataIdentifier: { map: 'map012', event: '__undef__', character: 'tomas', conversation: '__undef__', quest: '__undef__', shop: '__undef__', trainer: '__undef__' },
   worldStateIds: { nextUid: 2, nextSwitch: 102, nextVariable: 101 },
 });
 Object.assign(window, { getTestState, setTestState });
@@ -75,6 +80,7 @@ const Pages = () => {
       {/* as in World.Router.page: the list of maps on the left */}
       <Route path="/world/view" element={<RouterPageStyle><div style={{ width: 320, flex: 'none' }} /><MapViewPage listShown onToggleList={() => {}} /></RouterPageStyle>} />
       <Route path="/database/characters" element={<CharactersPage />} />
+      <Route path="/database/shops" element={<ShopsPage />} />
       <Route path="*" element={<div data-page>event {state.selectedDataIdentifier.event}</div>} />
     </Routes>
   );

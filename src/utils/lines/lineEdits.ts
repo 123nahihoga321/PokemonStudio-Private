@@ -2,6 +2,7 @@ import type { StudioCharacter } from '@modelEntities/character';
 import { speakerKey, type StudioSpeaker } from '@modelEntities/characterType';
 import { CONVERSATION_VALIDATOR, walkConversationBlocks, type StudioConversation, type StudioConversationBlock } from '@modelEntities/conversation';
 import type { StudioLine, StudioLineKind, StudioLineOwner, StudioLineScene } from '@modelEntities/line';
+import { newEffect } from '@modelEntities/worldLogic';
 import { cloneEntity } from '@utils/cloneEntity';
 
 // Edits of a speaker's lines. A speaker is never changed in place; new texts are returned with it.
@@ -43,6 +44,12 @@ export const addLine = (source: StudioSpeaker, kind: StudioLineKind, owner: Stud
   // what a quest needs said comes before small talk
   const line: StudioLine = { ...blankLine(key, kind), text: speaker.nextTextId, owner, ...(owner ? QUEST_LINE : {}) };
   return { key, speaker: { ...speaker, lines: [...speaker.lines, line], nextLineKey: key + 1, nextTextId: speaker.nextTextId + 1 }, texts: [[speaker.nextTextId, '']] };
+};
+
+/** "Gives an item" (H2.2): a line said first, once, that gives something with the game's jingle and message */
+export const addGift = (source: StudioSpeaker): SpeakerEdit & { key: number } => {
+  const edit = addLine(source, 'talk');
+  return { ...edit, speaker: updateLine(edit.speaker, edit.key, { role: 'must', repeat: 'once', then: [newEffect('give_item')] }) };
 };
 
 export const updateLine = (source: StudioSpeaker, key: number, patch: Partial<StudioLine>): StudioSpeaker => {

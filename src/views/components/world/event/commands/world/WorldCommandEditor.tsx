@@ -10,6 +10,8 @@ import { WorldShell } from '@components/worldLogic/WorldShell';
 import { ConditionEditor } from '@components/worldLogic/ConditionEditor';
 import { EffectEditor } from '@components/worldLogic/EffectEditor';
 import { NumberField, SymbolInput } from '@components/worldLogic/fields';
+import { zoneSubject } from '@modelEntities/eventPlacements';
+import { PickSelect } from '@components/worldLogic/PickSelect';
 import { useWorldLogicData } from '@components/worldLogic/worldLogicData';
 import { LINE_KIND_LABELS } from '@components/lines/LineCard';
 import { useCommandNode } from '../../hooks/useCommandNode';
@@ -105,6 +107,13 @@ export const WorldCommandEditor = forwardRef<EditorHandlingClose, Props>(({ comm
     () => true,
   );
 
+  const spots = useMemo(
+    () =>
+      Object.values(state.projectData.eventPlacements ?? {})
+        .flatMap((file) => file.spots.map((spot) => ({ id: zoneSubject(file.dbSymbol, spot.key), label: `${spot.name || spot.key} (${data.mapName(file.mapId)})` })))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [state.projectData.eventPlacements, data],
+  );
   const maps = useMemo(
     () => Object.values(state.projectData.maps ?? {}).sort((a, b) => a.id - b.id).map((map) => ({ id: map.id, label: `${map.id} — ${map.dbSymbol}` })),
     [state.projectData.maps],
@@ -155,8 +164,22 @@ export const WorldCommandEditor = forwardRef<EditorHandlingClose, Props>(({ comm
       case 'teleport_player':
         return (
           <>
+            <Row label="To a spot">
+              <PickSelect
+                label="Spot"
+                none="no: a map and a tile"
+                options={spots}
+                value={draft.spot}
+                onChange={(spot) => {
+                  const [map, key] = [spot.slice(0, spot.lastIndexOf('.')), spot.slice(spot.lastIndexOf('.') + 1)];
+                  const at = state.projectData.eventPlacements?.[map]?.spots.find((s) => s.key === key);
+                  set(at ? { spot, mapId: state.projectData.maps[map]?.id ?? draft.mapId, x: at.x, y: at.y } : { spot: '' });
+                }}
+              />
+            </Row>
+            {draft.spot && <div className="muted">The spot decides, also after it is moved on the map.</div>}
             <Row label="Map">
-              <select aria-label="Map" value={draft.mapId} onChange={(e) => set({ mapId: Number(e.target.value) })}>
+              <select aria-label="Map" disabled={!!draft.spot} value={draft.mapId} onChange={(e) => set({ mapId: Number(e.target.value) })}>
                 {!maps.some((map) => map.id === draft.mapId) && <option value={draft.mapId}>{draft.mapId} — not in the project</option>}
                 {maps.map((map) => (
                   <option key={map.id} value={map.id}>

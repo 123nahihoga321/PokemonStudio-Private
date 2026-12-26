@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { StudioMap } from '@modelEntities/map';
 import { EVENT_NAME_TEXT_ID } from '@modelEntities/event/event';
+import { TRAINER_CLASS_NAME_TEXT_ID } from '@modelEntities/trainerClass';
 import { useMapHistory } from '@hooks/useMapHistory';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { readText, useWorldLogicData } from '@components/worldLogic/worldLogicData';
@@ -11,7 +12,9 @@ import { readSpeaker } from '@hooks/useDialogueData';
 import { placedKey } from '@modelEntities/eventPlacements';
 import { MapDraft } from '@utils/map/mapDraft';
 import { mapProblems } from '@utils/map/mapProblems';
-import { appearanceOf, mapSize, mapThings, presenceConditions, type MapThing } from '@utils/map/mapThings';
+import { appearanceOf, jobConditions, mapSize, mapThings, presenceConditions, type DoorThing, type MapThing } from '@utils/map/mapThings';
+import { arrivalOf } from '@utils/map/mapJobs';
+import { placementId } from '@utils/map/mapEdits';
 import { useOldThings } from './useOldThings';
 
 /** Who speaks when the player talks to a thing, own words first: "map012#7", then "@sailor" */
@@ -31,6 +34,15 @@ export const useMapView = (map: StudioMap) => {
   const language = state.projectConfig?.language_config?.defaultLanguage ?? 'en';
   const text = useCallback((fileId: number, textId: number) => readText(projectText, language, fileId, textId), [projectText, language]);
   const eventName = useCallback((symbol: string) => (projectData.events?.[symbol] && text(EVENT_NAME_TEXT_ID, projectData.events[symbol].id as number).trim()) || symbol, [projectData.events, text]);
+  /** "Youngster", for a trainer's symbol */
+  const trainerClass = useCallback(
+    (symbol: string) => {
+      const type = projectData.trainers?.[symbol]?.classSymbol as string | undefined;
+      const known = type ? projectData.trainerClasses?.[type] : undefined;
+      return (known && text(TRAINER_CLASS_NAME_TEXT_ID, known.id).trim()) || (type && type !== '__undef__' ? type : 'trainer');
+    },
+    [projectData.trainers, projectData.trainerClasses, text],
+  );
   const [selected, setSelected] = useState<string[]>([]);
   const [showOld, setShowOld] = useState(true);
   const [situations, setSituations] = useState<Record<string, Situation>>({});
@@ -46,7 +58,7 @@ export const useMapView = (map: StudioMap) => {
   const facts = useMemo(() => {
     const speakers = current ? speakersOf(current, map).map((key) => readSpeaker(projectData, key)) : [];
     const lines = speakers.flatMap((speaker) => (speaker ? withBarkLines(speaker).lines.map(lineCondition) : []));
-    return { presence: collectFacts(presenceConditions(projectData, things), data, projectData.quests ?? {}), all: collectFacts([...presenceConditions(projectData, things), ...lines], data, projectData.quests ?? {}) };
+    return { presence: collectFacts(presenceConditions(projectData, things), data, projectData.quests ?? {}), all: collectFacts([...presenceConditions(projectData, things), ...lines, ...jobConditions(current)], data, projectData.quests ?? {}) };
   }, [projectData, things, data, current, map]);
   const holds = useMemo(() => answerIn(situation, facts.all), [situation, facts]);
   const looks = useMemo(() => new Map([...things, ...old].map((thing) => [thing.id, appearanceOf(projectData, thing, holds)])), [things, old, projectData, holds]);
@@ -75,7 +87,7 @@ export const useMapView = (map: StudioMap) => {
   );
 
   return {
-    map, size, data, text, eventName, things, old, byId, current, looks, problems, holds, facts, situation, history, change,
+    map, size, data, text, eventName, trainerClass, things, old, byId, current, looks, problems, holds, facts, situation, history, change,
     projectData,
     selected,
     select: setSelected,
@@ -89,3 +101,11 @@ export const useMapView = (map: StudioMap) => {
   };
 };
 export type MapView = ReturnType<typeof useMapView>;
+
+/** Opens the map a door leads to, with the door on the other side picked */
+export const goThrough = (view: MapView, thing: DoorThing) => {
+  const to = arrivalOf(view.projectData, thing.job.to);
+  if (!to) return;
+  if (to.map.dbSymbol !== view.map.dbSymbol) view.openMap(to.map.dbSymbol);
+  view.select(to.door ? [placementId(to.map.dbSymbol, to.door.uid)] : []);
+};

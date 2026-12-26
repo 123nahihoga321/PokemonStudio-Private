@@ -7,7 +7,7 @@ import { buildTextUpdate, TextUpdate } from './updateProjectText';
 import { addSelectOption, removeSelectOption } from './useSelectOptions';
 
 /** Data with no select options (no name text in the database lists): links, natures and Verdia's world data */
-const NO_SELECT_OPTION_KEYS = ['mapLinks', 'natures', 'worldStates', 'eventPlacements', 'characters', 'characterTypes', 'conversations'] as const;
+const NO_SELECT_OPTION_KEYS = ['mapLinks', 'natures', 'worldStates', 'eventPlacements', 'characters', 'characterTypes', 'conversations', 'shops'] as const;
 const hasSelectOptions = (key: keyof ProjectData): key is Exclude<keyof ProjectData, (typeof NO_SELECT_OPTION_KEYS)[number]> =>
   !(NO_SELECT_OPTION_KEYS as readonly string[]).includes(key);
 

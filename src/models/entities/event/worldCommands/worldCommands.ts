@@ -40,6 +40,8 @@ export const EVENT_COMMAND_TELEPORT_PLAYER_VALIDATOR = z.object({
   mapId: z.number().int().nonnegative().default(0),
   x: z.number().int().nonnegative().default(0),
   y: z.number().int().nonnegative().default(0),
+  /** a named spot ("map014.s3") decides the tile, also after it was moved (H2.2) */
+  spot: z.string().default(''),
   direction: DIRECTION,
   fade: z.boolean().default(true),
   ...BASE,

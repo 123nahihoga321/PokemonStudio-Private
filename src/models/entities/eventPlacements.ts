@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { POSITIVE_OR_ZERO_INT } from './common';
 import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
 import { EVENT_APPEARANCE_VALIDATOR, EVENT_STATE_MOVEMENT_VALIDATOR } from './event/event';
+import { JOB_VALIDATOR, THING_KINDS, type StudioThingKind } from './job';
 import { LINE_VALIDATOR } from './line';
 import { CONDITION_VALIDATOR } from './worldLogic';
 
@@ -15,10 +16,6 @@ export const MAP_PEOPLE_FIRST_FREE_TEXT_ID = 2;
 
 export const DIRECTION_VALIDATOR = z.union([z.literal(2), z.literal(4), z.literal(6), z.literal(8)]);
 export type StudioDirection = z.infer<typeof DIRECTION_VALIDATOR>;
-
-/** A job from the card. H2.1 knows the sign; doors, items, trainers… come with H2.2 */
-export const BEHAVIOUR_VALIDATOR = z.object({ kind: z.literal('sign') });
-export type StudioBehaviour = z.infer<typeof BEHAVIOUR_VALIDATOR>;
 
 export const EVENT_PLACEMENT_VALIDATOR = z.object({
   /** stable per map, never reused: keys the saved data ("once" nodes, erased forever) and the heard marks of their words */
@@ -38,7 +35,8 @@ export const EVENT_PLACEMENT_VALIDATOR = z.object({
   here: CONDITION_VALIDATOR.nullable().default(null),
   /** how they move, when no event graph decides it (null = stand still) */
   movement: EVENT_STATE_MOVEMENT_VALIDATOR.nullable().default(null),
-  behaviours: z.array(BEHAVIOUR_VALIDATOR).default([]),
+  /** jobs: a thing has one (sign, door, item), a person any number (H2.2: job.ts) */
+  behaviours: z.array(JOB_VALIDATOR).default([]),
   /** words of their own, or what a sign says */
   lines: z.array(LINE_VALIDATOR).default([]),
   nextLineKey: z.number().int().positive().default(1),
@@ -87,7 +85,9 @@ export const newPlacementsFile = (map: { id: number; dbSymbol: string }): Studio
   EVENT_PLACEMENTS_VALIDATOR.parse({ klass: 'EventPlacements', id: map.id, dbSymbol: map.dbSymbol, mapId: map.id, csvFileId: peopleFile(map.id), placements: [] });
 export const newPlacement = (uid: number, place: Partial<StudioEventPlacement>): StudioEventPlacement => EVENT_PLACEMENT_VALIDATOR.parse({ x: 0, y: 0, ...place, uid });
 
-export const isSign = (placement: Pick<StudioEventPlacement, 'behaviours'>) => placement.behaviours.some((behaviour) => behaviour.kind === 'sign');
+/** A placement without a person is the thing its first job says: a sign, a door, an item (same as the game) */
+export const thingKind = (placement: Pick<StudioEventPlacement, 'behaviours' | 'who'>): StudioThingKind | undefined =>
+  placement.who ? undefined : THING_KINDS.find((kind) => placement.behaviours[0]?.kind === kind);
 
 /** Name of a spot or area in memory: "map012.a1" (same as the game) */
 export const zoneSubject = (map: string, key: string) => `${map}.${key}`;

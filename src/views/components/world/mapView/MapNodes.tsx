@@ -2,14 +2,18 @@ import React, { memo } from 'react';
 import { NodeResizer, type Node, type NodeProps } from '@xyflow/react';
 import type { StudioMap } from '@modelEntities/map';
 import type { StudioMapRect } from '@modelEntities/eventPlacements';
-import type { Look, MapThing } from '@utils/map/mapThings';
+import type { StudioPersonJobKind } from '@modelEntities/job';
+import { jobsOfThing, type Look, type MapThing } from '@utils/map/mapThings';
+import { JOB_ICONS } from './JobCards';
 import { MapPicture } from './MapPicture';
 import { Sprite, TILE } from './Sprite';
 
 export type PictureNode = Node<{ map: StudioMap; version: number; ready: boolean; label?: string }, 'picture'>;
 export type ThingNode = Node<{ thing: MapThing; look: Look; here: boolean; warning?: string }, 'thing'>;
 export type AreaNode = Node<{ thing: MapThing; index: number; rect: StudioMapRect; onResize: (index: number, rect: StudioMapRect) => void }, 'area'>;
-export type MapNode = PictureNode | ThingNode | AreaNode;
+/** Tiles the picked trainer sees */
+export type SightNode = Node<{ tiles: number }, 'sight'>;
+export type MapNode = PictureNode | ThingNode | AreaNode | SightNode;
 
 const PictureNodeView = memo(({ data, width = 0, height = 0 }: NodeProps<PictureNode>) => (
   <div style={{ opacity: data.label ? 0.45 : 1, width, height, background: '#000' }} title={data.label}>
@@ -23,11 +27,15 @@ const Grid = ({ width, height }: { width: number; height: number }) => (
   <div style={{ width, height, background: 'repeating-conic-gradient(#26262e 0 25%, #2d2d36 0 50%)', backgroundSize: `${TILE * 2}px ${TILE * 2}px` }} />
 );
 
-const MARKS: Record<string, string> = { sign: '🪧', event: '⚙', spot: '⚑', person: '?', character: '?', old: '▪' };
+export const MARKS: Record<MapThing['kind'], string> = { sign: '🪧', door: '🚪', item: '🎒', event: '⚙', spot: '⚑', area: '▦', person: '?', character: '?', old: '▪' };
+/** Which way someone comes out of a door */
+const TURN: Record<number, number> = { 2: 0, 4: 90, 8: 180, 6: 270 };
+const EDGE: Record<number, React.CSSProperties> = { 2: { bottom: -10, left: 11 }, 4: { left: -10, top: 9 }, 6: { right: -10, top: 9 }, 8: { top: -10, left: 11 } };
 
 const ThingNodeView = memo(({ data, selected }: NodeProps<ThingNode>) => {
   const { thing, look, here, warning } = data;
   const spot = thing.kind === 'spot';
+  const badges = jobsOfThing(thing).flatMap((job) => (job.kind in JOB_ICONS ? [JOB_ICONS[job.kind as StudioPersonJobKind]] : [])).join('');
   return (
     <div
       className="thing"
@@ -54,6 +62,8 @@ const ThingNodeView = memo(({ data, selected }: NodeProps<ThingNode>) => {
           {look.tile ? '▦' : MARKS[thing.kind]}
         </span>
       )}
+      {badges && <span data-badges style={{ position: 'absolute', bottom: -4, right: -6, fontSize: 11, padding: '0 2px', borderRadius: 4, background: 'rgba(0,0,0,.65)', color: '#fff', pointerEvents: 'none' }}>{badges}</span>}
+      {thing.kind === 'door' && <span title="The player comes out this way" style={{ position: 'absolute', fontSize: 10, lineHeight: '12px', color: '#fff', textShadow: '0 0 3px #000', transform: `rotate(${TURN[thing.direction] ?? 0}deg)`, ...EDGE[thing.direction] }}>▼</span>}
       {warning && <span style={{ position: 'absolute', top: -8, right: -8, fontSize: 14 }}>⚠️</span>}
       {(selected || spot || thing.kind === 'character') && (
         <span className="label" style={{ position: 'absolute', top: '100%', left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', fontSize: 11, padding: '0 4px', borderRadius: 4, background: 'rgba(0,0,0,.7)', color: '#fff', pointerEvents: 'none' }}>
@@ -87,4 +97,9 @@ const AreaNodeView = memo(({ data, selected }: NodeProps<AreaNode>) => {
 });
 AreaNodeView.displayName = 'AreaNodeView';
 
-export const NODE_TYPES = { picture: PictureNodeView, thing: ThingNodeView, area: AreaNodeView };
+const SightNodeView = memo(({ data }: NodeProps<SightNode>) => (
+  <div data-sight={data.tiles} style={{ width: '100%', height: '100%', boxSizing: 'border-box', background: 'rgba(255,214,64,.28)', border: '1px dashed rgba(255,214,64,.9)', borderRadius: 3 }} />
+));
+SightNodeView.displayName = 'SightNodeView';
+
+export const NODE_TYPES = { picture: PictureNodeView, thing: ThingNodeView, area: AreaNodeView, sight: SightNodeView };

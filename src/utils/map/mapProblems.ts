@@ -1,4 +1,5 @@
-import { asPlacedPerson, peopleFile, zoneSubject } from '@modelEntities/eventPlacements';
+import { asPlacedPerson, peopleFile, thingKind, zoneSubject } from '@modelEntities/eventPlacements';
+import type { StudioJob } from '@modelEntities/job';
 import type { StudioMap } from '@modelEntities/map';
 import type { StudioCondition } from '@modelEntities/worldLogic';
 import type { ProjectData } from '@src/GlobalStateProvider';
@@ -9,7 +10,8 @@ import { lineProblems, memoryReferenceProblems } from '@utils/lines/lineProblems
 import { walkJson } from '@utils/quests/questDesign';
 import { questReferenceProblems } from '@utils/quests/questProblems';
 import type { MapSize } from './mapEdits';
-import { isStanding, isWall, type MapThing } from './mapThings';
+import { doorProblems, itemProblems, jobProblems } from './jobProblems';
+import { isStanding, isThing, isWall, type MapThing } from './mapThings';
 
 export type MapProblem = { id: string; text: string; level: 'warning' | 'info' };
 type Context = { projectData: ProjectData; map: StudioMap; size: MapSize; data: WorldLogicData; text: (fileId: number, textId: number) => string };
@@ -42,7 +44,7 @@ export const mapProblems = (things: MapThing[], { projectData, map, size, data, 
     if (!isStanding(thing)) return;
     const tile = `${thing.x},${thing.y}`;
     byTile.set(tile, [...(byTile.get(tile) ?? []), thing]);
-    if (thing.kind !== 'sign' && isWall(map, thing.x, thing.y)) add('Stands on a wall tile. Fine behind a counter; elsewhere the player may not reach them.', 'info');
+    if (!isThing(thing) && isWall(map, thing.x, thing.y)) add('Stands on a wall tile. Fine behind a counter; elsewhere the player may not reach them.', 'info');
 
     if (thing.kind === 'character') {
       const { character, place, order } = thing;
@@ -60,6 +62,7 @@ export const mapProblems = (things: MapThing[], { projectData, map, size, data, 
       );
       if (twice) add(`Also placed as an event on ${data.mapName(twice.mapId)}: the player can meet them twice.`);
       if (place.movement) routeProblems(place.movement.route, add);
+      jobProblems(character.behaviours, { place: place.key, graph: !!place.event }, { projectData, data, map, add, question });
       return;
     }
 
@@ -71,6 +74,9 @@ export const mapProblems = (things: MapThing[], { projectData, map, size, data, 
     if (placement.alias && characters?.[placement.alias] && things.some((other) => other.kind === 'character' && other.character.dbSymbol === placement.alias))
       add(`Its name for events, ${placement.alias}, is also a character on this map: events find this one.`);
     if (thing.kind === 'event') return;
+    if (thing.kind === 'door') return doorProblems(placement, { projectData, data, map, add, question });
+    if (thing.kind === 'item') return itemProblems(placement, !!placement.appearance, { projectData, data, map, add, question });
+    if (thing.kind === 'person') jobProblems(placement.behaviours, { place: '', graph: !!placement.event }, { projectData, data, map, add, question });
 
     const type = placement.who.replace(/^@/, '');
     if (thing.kind === 'person' && !characterTypes?.[type]) add(`The background type ${type} was deleted.`);
@@ -83,7 +89,7 @@ export const mapProblems = (things: MapThing[], { projectData, map, size, data, 
       );
     const shared = placement.shared ? (characterTypes?.[type]?.lines.length ?? 0) : 0;
     if (thing.kind === 'sign' && !placement.lines.length) add('This sign has no words yet.');
-    if (thing.kind === 'person' && !placement.lines.length && !shared && !placement.event) add('They have nothing to say yet.', 'info');
+    if (thing.kind === 'person' && !placement.lines.length && !shared && !placement.event && !placement.behaviours.length) add('They have nothing to say yet.', 'info');
   });
 
   byTile.forEach((group) => {
@@ -117,12 +123,24 @@ export const zoneUsage = (projectData: ProjectData, data: WorldLogicData, map: S
     return found;
   };
   const people = Object.values(projectData.characters ?? {});
+  const guards = (job: StudioJob) => (job.kind !== 'blocks' ? '' : job.area === subject ? 'guards it' : job.aside === subject ? 'steps aside to it' : '');
   return [
     ...people.filter((person) => person.places.some((place) => place.map === map.id && place.spot === key)).map((person) => `${data.speakerName(person.dbSymbol)} stands here`),
-    ...people.filter((person) => asks([person.lines, person.places])).map((person) => `${data.speakerName(person.dbSymbol)} asks about it`),
+    ...people.filter((person) => asks([person.lines, person.places, person.behaviours])).map((person) => `${data.speakerName(person.dbSymbol)} asks about it`),
     ...Object.values(projectData.characterTypes ?? {}).filter((type) => asks(type.lines)).map((type) => `${data.speakerName(`@${type.dbSymbol}`)} (background) asks about it`),
-    ...Object.values(projectData.eventPlacements ?? {}).flatMap((file) => file.placements.filter((p) => asks([p.lines, p.here])).map((p) => `${data.speakerName(p.who || '') === '?' ? 'A sign' : data.speakerName(p.who)} on ${data.mapName(file.mapId)} asks about it`)),
-    ...Object.values(projectData.events ?? {}).filter(asks).map((event) => `event ${event.dbSymbol}`),
+    ...Object.values(projectData.eventPlacements ?? {}).flatMap((file) => file.placements.filter((p) => asks([p.lines, p.here, p.behaviours])).map((p) => `${p.who ? data.speakerName(p.who) : `A ${thingKind(p) ?? 'event'}`} on ${data.mapName(file.mapId)} asks about it`)),
+    // doors that lead to it, guards who watch it or step aside to it (H2.2)
+    ...Object.values(projectData.eventPlacements ?? {}).flatMap((file) =>
+      file.placements.flatMap((p) =>
+        p.behaviours.flatMap((job) => {
+          const name = p.who ? data.speakerName(p.who) : 'A door';
+          if (job.kind === 'door' && job.to?.map === map.id && job.to.spot === key) return [`${name} on ${data.mapName(file.mapId)} leads here`];
+          return guards(job) ? [`${name} on ${data.mapName(file.mapId)} ${guards(job)}`] : [];
+        }),
+      ),
+    ),
+    ...people.flatMap((person) => person.behaviours.flatMap((job) => (guards(job) ? [`${data.speakerName(person.dbSymbol)} ${guards(job)}`] : []))),
+    ...Object.values(projectData.events ?? {}).filter((event) => asks(event) || Object.values(event.commands).some((command) => command?.type === 'teleport_player' && command.spot === subject)).map((event) => `event ${event.dbSymbol}`),
     ...Object.values(projectData.quests ?? {}).filter(asks).map((quest) => `quest ${data.questName(quest.dbSymbol)}`),
     ...Object.values(projectData.conversations ?? {}).filter(asks).map((conversation) => `conversation ${conversation.dbSymbol}`),
   ];

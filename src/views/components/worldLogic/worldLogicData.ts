@@ -3,7 +3,9 @@ import { useGlobalState, type ProjectData, type ProjectText } from '@src/GlobalS
 import { walkConversationBlocks, type StudioConversationBlock } from '@modelEntities/conversation';
 import { speakerCollection, speakerKey, speakerSymbol, type StudioNamedSpeaker, type StudioSpeaker } from '@modelEntities/characterType';
 import { asPlacedPerson, isPlacedKey, splitPlacedKey, zoneSubject } from '@modelEntities/eventPlacements';
+import { ITEM_NAME_TEXT_ID } from '@modelEntities/item';
 import { MAP_NAME_TEXT_ID } from '@modelEntities/map';
+import { TRAINER_NAME_TEXT_ID } from '@modelEntities/trainer';
 import type { StudioLineOwner } from '@modelEntities/line';
 import { QUEST_NAME_TEXT_ID } from '@modelEntities/quest';
 import { buildWorldStateRows, type WorldStateRow } from '@utils/worldState/worldStateUtils';
@@ -27,6 +29,12 @@ export type MemoryNames = {
   /** spots and areas of every map: id "map012.a1", label "pier (Verdale Harbour)" */
   places: { id: string; label: string }[];
   trainers: string[];
+  /** names in the default language, else the symbol; lists for pickers, by name (H2.2) */
+  itemName: (symbol: string) => string;
+  trainerName: (symbol: string) => string;
+  itemOptions: { id: string; label: string }[];
+  trainerOptions: { id: string; label: string }[];
+  shops: { id: string; label: string }[];
   conversations: string[];
   /** conversations, and scenes written in a line, that offer choices; read when asked for */
   choiceScenes: () => { id: string; label: string }[];
@@ -46,7 +54,7 @@ export type WorldLogicData = MemoryNames & {
 };
 
 type LogicSource = Pick<ProjectData, 'worldStates' | 'quests' | 'items' | 'pokemon'>;
-type NameSource = Partial<Pick<ProjectData, 'characters' | 'characterTypes' | 'conversations' | 'maps' | 'trainers' | 'quests' | 'eventPlacements'>>;
+type NameSource = Partial<Pick<ProjectData, 'characters' | 'characterTypes' | 'conversations' | 'maps' | 'trainers' | 'quests' | 'eventPlacements' | 'items' | 'shops'>>;
 
 const symbols = (entities: object | undefined) => Object.keys(entities ?? {}).filter((symbol) => symbol !== '__undef__').sort();
 
@@ -111,6 +119,15 @@ export const buildMemoryNames = (source: NameSource, projectText: ProjectText | 
     return options;
   };
   const placed = () => Object.values(source.eventPlacements ?? {}).flatMap((file) => file.placements.filter((p) => p.lines.length).map((p) => asPlacedPerson(file, p)));
+  const databaseNames = (all: Record<string, { id: number }> | undefined, file: number) => {
+    const name = (symbol: string) => (all?.[symbol] && text(file, all[symbol].id).trim()) || symbol;
+    const options = symbols(all).map((id) => ({ id, label: name(id) })).sort((a, b) => a.label.localeCompare(b.label));
+    // two trainers called Joey are told apart by their symbol
+    const twice = new Set(options.filter(({ label }, i) => options[i - 1]?.label === label || options[i + 1]?.label === label).map(({ label }) => label));
+    return { name, options: options.map(({ id, label }) => ({ id, label: twice.has(label) && label !== id ? `${label} (${id})` : label })) };
+  };
+  const items = databaseNames(source.items, ITEM_NAME_TEXT_ID);
+  const trainers = databaseNames(source.trainers, TRAINER_NAME_TEXT_ID);
   let scenes: { id: string; label: string }[] | undefined;
   return {
     choiceScenes: () => {
@@ -135,6 +152,11 @@ export const buildMemoryNames = (source: NameSource, projectText: ProjectText | 
       .flatMap((file) => [...file.spots, ...file.areas].map(({ key, name }) => ({ id: zoneSubject(file.dbSymbol, key), label: `${name || key} (${mapName(file.mapId)})` })))
       .sort((a, b) => a.label.localeCompare(b.label)),
     trainers: symbols(source.trainers),
+    itemName: items.name,
+    trainerName: trainers.name,
+    itemOptions: items.options,
+    trainerOptions: trainers.options,
+    shops: Object.values(source.shops ?? {}).map((shop) => ({ id: shop.dbSymbol as string, label: shop.name || shop.dbSymbol })).sort((a, b) => a.label.localeCompare(b.label)),
     conversations: symbols(source.conversations),
     lines: (key) => {
       const speaker = find(key);
@@ -154,12 +176,12 @@ export const buildMemoryNames = (source: NameSource, projectText: ProjectText | 
 /** Editor lists from the open project (rebuilt only when that data changes) */
 export const useWorldLogicData = (): WorldLogicData => {
   const [state] = useGlobalState();
-  const { worldStates, quests, items, pokemon, characters, characterTypes, conversations, maps, trainers, eventPlacements } = state.projectData;
+  const { worldStates, quests, items, pokemon, characters, characterTypes, conversations, maps, trainers, eventPlacements, shops } = state.projectData;
   const language = state.projectConfig?.language_config?.defaultLanguage ?? 'en';
   const lists = useMemo(() => buildLists({ worldStates, quests, items, pokemon }), [worldStates, quests, items, pokemon]);
   const names = useMemo(
-    () => buildMemoryNames({ characters, characterTypes, conversations, maps, trainers, quests, eventPlacements }, state.projectText, language),
-    [characters, characterTypes, conversations, maps, trainers, quests, eventPlacements, state.projectText, language],
+    () => buildMemoryNames({ characters, characterTypes, conversations, maps, trainers, quests, eventPlacements, items, shops }, state.projectText, language),
+    [characters, characterTypes, conversations, maps, trainers, quests, eventPlacements, items, shops, state.projectText, language],
   );
   return useMemo(() => ({ ...lists, ...names }), [lists, names]);
 };

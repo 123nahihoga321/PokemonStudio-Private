@@ -76,7 +76,10 @@ module GamePlay
     AFTER_SAVE_HOOKS = {}
   end
 end
+# REAL_ENGINE (world_jobs_test.rb): PSDK's own Game_Character, Game_Player and Game_Map walk on a real tile map instead (engine_harness.rb)
+require_relative 'engine_harness' if defined?(REAL_ENGINE)
 # Minimal Game_Character: just what Game_Event (real code) calls
+unless defined?(REAL_ENGINE)
 class Game_Character
   attr_accessor :x, :y, :z, :direction, :character_name, :move_route_forcing, :forced_route, :locked, :id, :opacity
   attr_accessor :through
@@ -91,6 +94,7 @@ class Game_Character
   def lock = (@locked = true)
   def unlock = (@locked = false)
   def force_move_route(route) = (@forced_route = route; @move_route_forcing = !route.repeat)
+end
 end
 class FakeTemp
   attr_accessor :message_text, :message_window_showing, :player_transferring, :transition_processing, :common_event_id, :forcing_battler,
@@ -132,12 +136,14 @@ class Object
 end
 
 dir = HARNESS_DIR
+unless defined?(REAL_ENGINE)
 class Game_Map
   attr_accessor :map_id, :events, :events_sym_to_id, :need_refresh, :event_erased
   def setup(map_id) = (@map_id = map_id; @events = {}; @events_sym_to_id = { player: -1 })
   def refresh = @events.each_value(&:refresh)
   def camera_moving = false
   def update = @events&.each_value(&:update)
+end
 end
 lines = PsdkLoader.read(dir, '0_Dependencies.rb')
 rpg = %w[AudioFile Event EventCommand MoveCommand MoveRoute].map do |name|
@@ -147,6 +153,7 @@ rpg = %w[AudioFile Event EventCommand MoveCommand MoveRoute].map do |name|
 end
 eval("module RPG\n#{rpg.join}\nend\n", TOPLEVEL_BINDING)
 engine = PsdkLoader.read(dir, '4_Systems_003_Map_Engine.rb')
+load_real_engine(engine) if defined?(REAL_ENGINE)
 eval(PsdkLoader.top_class(engine, 'Game_Event < Game_Character'), TOPLEVEL_BINDING)
 rmxp = PsdkLoader.read(dir, '1_RMXP_Scripts.rb')
 eval(PsdkLoader.top_class(rmxp, 'Interpreter_RMXP'), TOPLEVEL_BINDING)
@@ -169,3 +176,10 @@ Kernel.load(File.join(dir, '4_Systems_806_World_Events.rb'))
 Kernel.load(File.join(dir, '4_Systems_807_World_Dialogue.rb'))
 Kernel.load(File.join(dir, '4_Systems_809_World_Lines.rb')) if File.exist?(File.join(dir, '4_Systems_809_World_Lines.rb'))
 Kernel.load(File.join(dir, '4_Systems_810_World_Places.rb'))
+# Jobs (H2.2) and the little of PSDK's bag settings they ask
+module Configs
+  Settings = Struct.new(:max_bag_item_count)
+  def self.settings = (@settings ||= Settings.new(0))
+end
+PFM::GameState.class_eval { def alive? = true } unless PFM::GameState.method_defined?(:alive?)
+Kernel.load(File.join(dir, '4_Systems_811_World_Jobs.rb'))

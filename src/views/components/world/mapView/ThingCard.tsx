@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useMemo, useState } from 'react';
+import { CHARACTER_VALIDATOR } from '@modelEntities/character';
 import type { StudioDirection, StudioEventPlacement } from '@modelEntities/eventPlacements';
 import type { StudioSpeaker } from '@modelEntities/characterType';
 import { OptionalCondition, Row } from '@components/database/quest/design/designFields';
@@ -10,27 +10,30 @@ import { PickSelect } from '@components/worldLogic/PickSelect';
 import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
 import { CommitInput } from '@components/worldLogic/WorldShell';
 import { readSpeaker } from '@hooks/useDialogueData';
-import { useGlobalState } from '@src/GlobalStateProvider';
+import { useLineApi } from '@hooks/useLineApi';
 import { withBarkLines } from '@utils/lines/lineEdits';
 import {
   changeArea, changePlace, changeSpot, makeSimple, moveThings, placeCharacter, plainAppearance, removeThings, reorderPlace, simplePersonOf, turnThings,
 } from '@utils/map/mapEdits';
+import { arrivalOf } from '@utils/map/mapJobs';
 import { zoneUsage } from '@utils/map/mapProblems';
-import { KIND_LABELS, type AreaThing, type CharacterThing, type EventThing, type MapThing, type OldThing, type PersonThing, type SignThing, type SpotThing } from '@utils/map/mapThings';
+import { isThing, isWall, KIND_LABELS, type AreaThing, type CharacterThing, type DoorThing, type EventThing, type ItemThing, type MapThing, type OldThing, type PersonThing, type SignThing, type SpotThing } from '@utils/map/mapThings';
 import { Facing, LinesOf, Moves, Part, Problems, TryTalk } from './cardParts';
+import { DoorPart, ItemPart, JobsPart, useOpenPage } from './JobCards';
 import type { AreaTool } from './MapCanvas';
+import { MARKS } from './MapNodes';
 import { Sprite } from './Sprite';
-import { speakersOf, type MapView } from './useMapView';
+import { goThrough, speakersOf, type MapView } from './useMapView';
 import { useTalk } from './useTalk';
 
-type Props<T extends MapThing = MapThing> = { view: MapView; thing: T; onOpenEditor: (id: string) => void; setTool: (tool: AreaTool) => void };
+type Props<T extends MapThing = MapThing> = { view: MapView; thing: T; onOpenEditor: (id: string) => void; setTool: (tool: AreaTool) => void; onPickTarget: (id: string) => void };
 
 /** Everything about one thing, on the right of the map; the map stays usable */
 export const ThingCard = (props: Props) => {
   const { view, thing, onOpenEditor } = props;
   const look = view.looks.get(thing.id);
   const problems = view.problems.filter((problem) => problem.id === thing.id);
-  const turnable = thing.kind !== 'area' && thing.kind !== 'old';
+  const turnable = thing.kind !== 'area' && thing.kind !== 'old' && thing.kind !== 'item';
   const remove = () => {
     view.change((draft) => removeThings(draft, [thing.id]));
     view.select([]);
@@ -39,7 +42,7 @@ export const ThingCard = (props: Props) => {
     <div data-card={thing.id}>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 8 }}>
         <span style={{ width: 44, height: 44, flex: 'none', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', background: 'var(--panel)', borderRadius: 8, overflow: 'hidden' }}>
-          {look?.look.sprite ? <Sprite name={look.look.sprite} direction={thing.direction} fit={40} /> : null}
+          {look?.look.sprite ? <Sprite name={look.look.sprite} direction={thing.direction} fit={40} /> : isThing(thing) ? <span style={{ margin: 'auto', fontSize: 22 }}>{MARKS[thing.kind]}</span> : null}
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 16, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{thing.name}</div>
@@ -53,6 +56,8 @@ export const ThingCard = (props: Props) => {
       <Problems problems={problems} />
       {thing.kind === 'person' && <PersonCard {...props} thing={thing} />}
       {thing.kind === 'sign' && <SignCard {...props} thing={thing} />}
+      {thing.kind === 'door' && <DoorCard {...props} thing={thing} />}
+      {thing.kind === 'item' && <ItemCard {...props} thing={thing} />}
       {thing.kind === 'character' && <CharacterCard {...props} thing={thing} />}
       {thing.kind === 'event' && <EventCard {...props} thing={thing} />}
       {thing.kind === 'spot' && <SpotCard {...props} thing={thing} />}
@@ -95,14 +100,17 @@ const useSpeakers = (view: MapView, thing: MapThing) => {
 };
 const wordsOf = (view: MapView, speakers: StudioSpeaker[]) => (from: number, text: number | null) => (text === null || !speakers[from] ? '' : view.text(speakers[from].csvFileId, text));
 
-const useOpenPage = () => {
-  const [, setState] = useGlobalState();
-  const navigate = useNavigate();
-  return (field: 'character' | 'event' | 'conversation', id: string, path: string) => {
-    setState((current) => ({ ...current, selectedDataIdentifier: { ...current.selectedDataIdentifier, [field]: id } }));
-    navigate(path);
+/** Their own lines, with a way to open one from elsewhere on the card and to add a gift */
+const useOwnLines = (view: MapView, speaker: StudioSpeaker | undefined) => {
+  const [request, setRequest] = useState<{ key: number } | undefined>();
+  const api = useLineApi(speaker ?? NOBODY, view.data);
+  const onGift = () => {
+    const key = api.addGift();
+    if (key !== undefined) setRequest({ key });
   };
+  return { request, onGift, onOpenLine: (key: number) => setRequest({ key }) };
 };
+const NOBODY = CHARACTER_VALIDATOR.parse({ klass: 'Character', id: 0, dbSymbol: 'nobody', csvFileId: 0 }) as StudioSpeaker;
 
 const placementEdit = (view: MapView, placement: StudioEventPlacement) => (change: Partial<StudioEventPlacement>) => view.change((draft) => draft.setPlacement(view.map.dbSymbol, placement.uid, change));
 
@@ -129,25 +137,28 @@ const PlacedSprite = ({ view, placement, none, set }: { view: MapView; placement
   );
 };
 
-const PersonCard = ({ view, thing }: Props<PersonThing>) => {
+const PersonCard = ({ view, thing, setTool }: Props<PersonThing>) => {
   const { placement } = thing;
   const set = placementEdit(view, placement);
   const open = useOpenPage();
   const { speakers, talk } = useSpeakers(view, thing);
   const [own, shared] = speakers;
+  const { request, onGift, onOpenLine } = useOwnLines(view, own);
+  const typeName = view.data.speakerName(placement.who);
   const type = view.projectData.characterTypes?.[placement.who.slice(1)];
   return (
     <>
       <Part title="Says">
         <TryTalk talk={talk} name="them" words={wordsOf(view, speakers)} />
-        {own && <LinesOf key={own.dbSymbol} view={view} speaker={own} title="Only this one says" talk={talk} from={0} hint={own.lines.length ? undefined : 'Nothing of their own: they say what every one of their type says.'} />}
+        {own && <LinesOf key={own.dbSymbol} view={view} speaker={own} title="Only this one says" talk={talk} from={0} request={request} hint={own.lines.length ? undefined : 'Nothing of their own: they say what every one of their type says.'} />}
         {type && (
           <label style={{ display: 'block', margin: '6px 0' }}>
-            <input type="checkbox" checked={placement.shared} onChange={(e) => set({ shared: e.target.checked })} /> also says what every {thing.name} says, after their own words
+            <input type="checkbox" checked={placement.shared} onChange={(e) => set({ shared: e.target.checked })} /> also says what every {typeName} says, after their own words
           </label>
         )}
-        {shared && <LinesOf key={shared.dbSymbol} view={view} speaker={shared} title={`Every ${thing.name} says`} talk={talk} from={1} folded={!!own?.lines.length} hint={`Changing these changes every ${thing.name}, on every map.`} />}
+        {shared && <LinesOf key={shared.dbSymbol} view={view} speaker={shared} title={`Every ${typeName} says`} talk={talk} from={1} folded={!!own?.lines.length} hint={`Changing these changes every ${typeName}, on every map.`} />}
       </Part>
+      <JobsPart view={view} owner={{ map: view.map.dbSymbol, uid: placement.uid }} jobs={placement.behaviours} lines={own?.lines ?? []} onGift={onGift} onOpenLine={onOpenLine} setTool={setTool} />
       <Part title="Here when">
         <OptionalCondition label="Here when" none="Always here." value={placement.here} onChange={(here) => set({ here })} data={view.data} />
       </Part>
@@ -156,7 +167,7 @@ const PersonCard = ({ view, thing }: Props<PersonThing>) => {
         <PlacedSprite view={view} placement={placement} none="one of their type's sprites" set={set} />
         <Alias placement={placement} set={set} />
         <button type="button" onClick={() => open('character', placement.who, '/database/characters')}>
-          Open {thing.name} in Characters
+          Open {typeName} in Characters
         </button>
       </Part>
     </>
@@ -183,10 +194,68 @@ const SignCard = ({ view, thing }: Props<SignThing>) => {
   );
 };
 
-const CharacterCard = ({ view, thing }: Props<CharacterThing>) => {
+const DoorCard = ({ view, thing, onPickTarget }: Props<DoorThing>) => {
+  const { placement, job } = thing;
+  const set = placementEdit(view, placement);
+  const to = arrivalOf(view.projectData, job.to);
+  const walkedInto = isWall(view.map, thing.x, thing.y) || !!view.looks.get(thing.id)?.look.sprite;
+  return (
+    <>
+      <DoorPart
+        view={view}
+        uid={placement.uid}
+        job={job}
+        map={view.map}
+        onPick={() => onPickTarget(thing.id)}
+        onGo={to && (() => goThrough(view, thing))}
+        arrival={
+          to ? (
+            <>
+              <strong>{view.data.mapName(to.map.id)}</strong> <span className="muted">{to.door ? 'in front of the door on the other side' : to.spot ? `on the spot “${to.spot}”` : `on the tile x ${to.x} y ${to.y}`}</span>
+            </>
+          ) : (
+            <span className="muted">Nowhere yet.</span>
+          )
+        }
+      />
+      <div className="muted" style={{ margin: '0 2px 8px' }}>
+        {walkedInto ? 'Opens when the player walks into it.' : 'The player goes through by stepping on it.'} The arrows above say which way someone comes out here.
+      </div>
+      <Part title="Here when">
+        <OptionalCondition label="Here when" none="Always here." value={placement.here} onChange={(here) => set({ here })} data={view.data} />
+      </Part>
+      <Part title="More">
+        <PlacedSprite view={view} placement={placement} none="none: the door is part of the map picture" set={set} />
+        <Alias placement={placement} set={set} />
+      </Part>
+    </>
+  );
+};
+
+const ItemCard = ({ view, thing }: Props<ItemThing>) => {
+  const { placement, job } = thing;
+  const set = placementEdit(view, placement);
+  return (
+    <>
+      <ItemPart view={view} uid={placement.uid} job={job} />
+      <Part title="Here when">
+        <OptionalCondition label="Here when" none="Always here." value={placement.here} onChange={(here) => set({ here })} data={view.data} />
+      </Part>
+      {!job.hidden && (
+        <Part title="More">
+          <PlacedSprite view={view} placement={placement} none="none yet" set={set} />
+          <div className="muted">The next item you place starts with the same look.</div>
+        </Part>
+      )}
+    </>
+  );
+};
+
+const CharacterCard = ({ view, thing, setTool }: Props<CharacterThing>) => {
   const { character, place } = thing;
   const { speakers, talk } = useSpeakers(view, thing);
   const open = useOpenPage();
+  const { request, onGift, onOpenLine } = useOwnLines(view, speakers[0]);
   const symbol = character.dbSymbol;
   const file = view.projectData.eventPlacements?.[view.map.dbSymbol];
   const set = (change: Parameters<typeof changePlace>[3]) => view.change((draft) => changePlace(draft, symbol, place.key, change));
@@ -200,8 +269,9 @@ const CharacterCard = ({ view, thing }: Props<CharacterThing>) => {
     <>
       <Part title="Says">
         <TryTalk talk={talk} name={thing.name} words={wordsOf(view, speakers)} />
-        {speakers[0] && <LinesOf key={symbol} view={view} speaker={speakers[0]} title={`${thing.name} says`} talk={talk} from={0} folded={speakers[0].lines.length > 6} />}
+        {speakers[0] && <LinesOf key={symbol} view={view} speaker={speakers[0]} title={`${thing.name} says`} talk={talk} from={0} request={request} folded={speakers[0].lines.length > 6} />}
       </Part>
+      <JobsPart view={view} owner={{ character: symbol }} jobs={character.behaviours} place={place.key} lines={speakers[0]?.lines ?? []} onGift={onGift} onOpenLine={onOpenLine} setTool={setTool} />
       <Part title="Places">
         <div className="muted" style={{ marginBottom: 4 }}>
           {thing.name} is at the first place whose “when” is true. They change place when the player does not see it.

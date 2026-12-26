@@ -74,7 +74,8 @@ export const EFFECT_VALIDATOR = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('set_state'), uid: z.number().int().positive(), value: STATE_VALUE, owner: OWNER }),
   z.object({ kind: z.literal('add_state'), uid: z.number().int().positive(), amount: z.number().int(), owner: OWNER }),
   z.object({ kind: z.literal('toggle_state'), uid: z.number().int().positive(), owner: OWNER }),
-  z.object({ kind: z.literal('give_item'), item: z.string(), count: z.number().int().positive() }),
+  // announce (H2.2): the game's jingle and "obtained" message, and a gift that does not fit in the bag stays available
+  z.object({ kind: z.literal('give_item'), item: z.string(), count: z.number().int().positive(), announce: z.boolean().optional() }),
   z.object({ kind: z.literal('take_item'), item: z.string(), count: z.number().int().positive() }),
   z.object({ kind: z.literal('money'), amount: z.number().int() }),
   z.object({ kind: z.literal('give_pokemon'), pokemon: z.string(), level: z.number().int().min(1).max(1000), shiny: z.boolean().optional() }),
@@ -151,6 +152,7 @@ export const newEffect = (kind: StudioEffectKind, firstUid = 1): StudioEffect =>
     case 'toggle_state':
       return { kind, uid: firstUid };
     case 'give_item':
+      return { kind, item: '', count: 1, announce: true };
     case 'take_item':
       return { kind, item: '', count: 1 };
     case 'money':

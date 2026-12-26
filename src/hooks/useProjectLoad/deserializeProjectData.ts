@@ -17,6 +17,7 @@ import { EVENT_PLACEMENTS_VALIDATOR } from '@modelEntities/eventPlacements';
 import { CHARACTER_VALIDATOR } from '@modelEntities/character';
 import { CHARACTER_TYPE_VALIDATOR } from '@modelEntities/characterType';
 import { CONVERSATION_VALIDATOR } from '@modelEntities/conversation';
+import { SHOP_VALIDATOR } from '@modelEntities/shop';
 import { STATE_GROUP_VALIDATOR, WORLD_STATE_IDS_VALIDATOR, computeWorldStateIds } from '@modelEntities/worldState';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import { zodDataToEntries } from '@utils/SerializationUtils';
@@ -47,6 +48,7 @@ export const deserializeProjectData = (state: Extract<ProjectLoadStateObject, { 
     characters: zodDataToEntries(countZodDataIntegrityFailure(state.projectData.characters ?? [], CHARACTER_VALIDATOR, integrityFailureCount)),
     characterTypes: zodDataToEntries(countZodDataIntegrityFailure(state.projectData.characterTypes ?? [], CHARACTER_TYPE_VALIDATOR, integrityFailureCount)),
     conversations: zodDataToEntries(countZodDataIntegrityFailure(state.projectData.conversations ?? [], CONVERSATION_VALIDATOR, integrityFailureCount)),
+    shops: zodDataToEntries(countZodDataIntegrityFailure(state.projectData.shops ?? [], SHOP_VALIDATOR, integrityFailureCount)),
   };
   // Counters file; if it is missing or behind the data (copied files, manual edits), move it past every id in use
   const savedIds = state.projectData.worldStateIds ? WORLD_STATE_IDS_VALIDATOR.safeParse(state.projectData.worldStateIds) : undefined;

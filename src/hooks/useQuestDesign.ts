@@ -78,8 +78,8 @@ export const useStoryEventsFile = () => {
 /** Everything the quest problem checker looks at; rebuilt only when that data changes */
 export const useQuestProblemContext = (storyEvents: string): QuestProblemContext => {
   const [state] = useGlobalState();
-  const { events, conversations, characters, characterTypes, quests, trainers, items, pokemon, maps } = state.projectData;
-  const usage = useMemo(() => buildQuestUsage({ events, conversations, characters, characterTypes, quests }, storyEvents), [events, conversations, characters, characterTypes, quests, storyEvents]);
+  const { events, conversations, characters, characterTypes, quests, trainers, items, pokemon, maps, eventPlacements, shops } = state.projectData;
+  const usage = useMemo(() => buildQuestUsage({ events, conversations, characters, characterTypes, quests, eventPlacements, shops }, storyEvents), [events, conversations, characters, characterTypes, quests, eventPlacements, shops, storyEvents]);
   return useMemo(
     () => ({
       quests: quests ?? {},

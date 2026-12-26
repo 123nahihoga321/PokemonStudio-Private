@@ -55,6 +55,13 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_807_World_Dialogue.rb` (H2.1) | `Character#places`; people without an active state no longer bark |
 | `scripts/4_Systems_809_World_Lines.rb` (H2.1) | a speaker can have two sources of lines (own, then their type's); `candidates` rewritten around groups |
 | `scripts/script_index.txt` (H2.1) | loads the 810 file after 809 |
+| `scripts/4_Systems_811_World_Jobs.rb` (new, H2.2) | `Studio::Job`, `ShopList`, `data_shop_list`; `World::JobsCompiler` (jobs, shops); `World::Jobs` (who has which job, sight of trainers, guarded areas, where a door leads, goods, room in the bag, `Aside`); `Interpreter#command_9303` (code 9303: thing used, trainer saw, area guarded) and the `world_*` methods of each job; alias on `Game_Map#update` |
+| `scripts/4_Systems_805_World.rb` (H2.2) | effect `give_item` with `announce` (PSDK's `give_item` when an event or talk runs); `Interpreter#world_talking?` |
+| `scripts/4_Systems_806_World_Events.rb` (H2.2) | `Placement#jobs`, `#hidden?` (name `invisible_…` for the item finder); `thing_page` (door: player touch, item: talk); `PlacedEvent#trigger`, `#invisible_event`, `#stepped_aside`; teleport node to a `spot` |
+| `scripts/4_Systems_807_World_Dialogue.rb` (H2.2) | `Character#jobs` |
+| `scripts/4_Systems_809_World_Lines.rb` (H2.2) | a talk runs jobs before and after the lines; `Lines.split`, `Interpreter#world_speak`, `#world_speech_prefix`; a gift that does not fit leaves its line unsaid |
+| `scripts/4_Systems_810_World_Places.rb` (H2.2) | things (`thing`), jobs of placements and characters; people whose way is free leave or stand beside it (`Jobs::Aside`); `zone`, `zone_here`, `stepped_aside` |
+| `scripts/tools/Studio2PSDK.rb`, `scripts/script_index.txt` (H2.2) | folder `shops` -> `:world_shops`; loads the 811 file after 810 |
 
 ## A. Story events and quest graph (new Studio pages + a PSDK script)
 | File | Purpose |
@@ -225,6 +232,25 @@ Spec, decisions, playtest: `docs/claude/milestones/H2_MAP_VIEW.md` (sections 15 
 | Removed | `Overview.page.tsx`, `world/overview/*`, `MapPlacedEvents.tsx` (replaced by the map view) |
 | `custom/tests/map/*`, `custom/tests/world/world_places_test.rb` | 43 checks in Chromium, 66 in the game's code |
 
+## P. Habitat H2.2: jobs (2026-12-26)
+Spec, decisions, playtest: `docs/claude/milestones/H2_MAP_VIEW.md` (section 17).
+| File | Purpose |
+|---|---|
+| `src/models/entities/job.ts`, `shop.ts` | Jobs (sign, door, item, trainer, shop, healer, blocks), wares, door targets; named shops (`Data/Studio/shops`) |
+| `eventPlacements.ts`, `character.ts` | `behaviours` = jobs of a placement / a character; `thingKind` replaces `isSign` |
+| `worldLogic.ts`, `EffectEditor.tsx` | `give_item` with `announce` ("with jingle and message", on for new ones); item picked by name |
+| `src/utils/map/mapJobs.ts` | Placing doors, items, trainers; edits of jobs and their words; pairs of doors; where a door leads; tiles a trainer sees |
+| `src/utils/map/jobProblems.ts`, `mapGround.ts` | What would not work with jobs and shops; walls and size of a map |
+| `src/views/components/world/mapView/JobCards.tsx`, `DoorPicker.tsx`, `WareList.tsx` | "Does" part and the form of each job; "Where does it lead?"; list of things for sale |
+| `ThingCard`, `WhatGoesHere`, `MapCanvas`, `MapNodes`, `MapSidePanel`, `cardParts`, `useMapView`, `MapView.page` | Door and item cards, new groups in "What goes here?", badges, door arrows, sight, double-click through a door |
+| `src/views/pages/database/Shops.page.tsx` | Database › Shops |
+| `Characters.page.tsx`, `QuestReports.tsx`, `questUsage.ts` | What a character does; a quest's Used by lists maps and shops |
+| `lineEdits.ts` (`addGift`), `useLineApi.ts` | "Gives an item" as a line |
+| `WorldCommandEditor.tsx`, `worldCommands.ts` | Teleport the player to a spot |
+| Wiring for `shops` | `GlobalStateProvider.tsx`, `readProjectData.ts`, `deserializeProjectData.ts`, `useProjectData.ts`, `generateSelectedIdentifier.ts`, `useMapHistory.ts`, `mapDraft.ts`, `Database.page.tsx`, `NavigationDatabase.tsx`; `useEventPlacements.ts` (doors to a deleted map) |
+| `custom/tests/world/engine_harness.rb`, `world_jobs_test.rb` | A player who really walks PSDK's code (83 checks with the Studio play-through) |
+| `custom/tests/map/run.mjs` | The jobs with mouse and keyboard, exported for the game (`…-jobs`) |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -240,11 +266,12 @@ Spec, decisions, playtest: `docs/claude/milestones/H2_MAP_VIEW.md` (sections 15 
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
 - Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
+- H2.1 playtest passed 2026-12-26.
 - H0 playtest passed 2026-12-26. Undo starts empty each time a graph page is opened and does not cover placements on maps.
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-Owner's playtest of Habitat H2.1 (steps in `docs/claude/milestones/H2_MAP_VIEW.md`, section 16), then H2.2 (jobs).
+Owner's playtest of Habitat H2.2 (steps in `docs/claude/milestones/H2_MAP_VIEW.md`, section 17), then H3 (schedules and walking).
 
 ## D. Story Debug Toolkit (branch claude/story-debug-toolkit)
 Debug mode only (`debug?`): the game prints which story steps run and which way each condition went

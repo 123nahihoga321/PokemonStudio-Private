@@ -162,12 +162,14 @@ export const TextField = ({
   value,
   onCommit,
   placeholder,
+  ariaLabel = placeholder,
   multiline,
   style,
 }: {
   value: string;
   onCommit: (text: string) => void;
   placeholder?: string;
+  ariaLabel?: string;
   multiline?: boolean;
   style?: React.CSSProperties;
 }) => {
@@ -178,11 +180,11 @@ export const TextField = ({
   };
   if (multiline)
     return (
-      <textarea aria-label={placeholder} rows={2} placeholder={placeholder} value={draft ?? value} style={style} onChange={(e) => setDraft(e.target.value)} onBlur={commit} />
+      <textarea aria-label={ariaLabel} rows={2} placeholder={placeholder} value={draft ?? value} style={style} onChange={(e) => setDraft(e.target.value)} onBlur={commit} />
     );
   return (
     <input
-      aria-label={placeholder}
+      aria-label={ariaLabel}
       placeholder={placeholder}
       value={draft ?? value}
       style={style}

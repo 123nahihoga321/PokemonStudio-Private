@@ -4,8 +4,8 @@ import { walkJson } from './questDesign';
 
 /** One place that reads or changes a quest */
 export type QuestUsage = {
-  source: 'event' | 'conversation' | 'character' | 'type' | 'quest' | 'story';
-  /** dbSymbol of the event, conversation, character or quest; name of the Story event */
+  source: 'event' | 'conversation' | 'character' | 'type' | 'map' | 'shop' | 'quest' | 'story';
+  /** dbSymbol of the event, conversation, character, map, shop or quest; name of the Story event */
   name: string;
   /** changes: an effect; reads: a condition; starts: an event that begins on the quest's signal; is: giver or turn-in */
   kind: 'changes' | 'reads' | 'starts' | 'is';
@@ -21,7 +21,7 @@ export type QuestUsageIndex = {
   /** custom signals something sends */
   signalsSent: Set<string>;
 };
-type UsageData = Pick<ProjectData, 'events' | 'conversations' | 'characters' | 'quests'> & Partial<Pick<ProjectData, 'characterTypes'>>;
+type UsageData = Pick<ProjectData, 'events' | 'conversations' | 'characters' | 'quests'> & Partial<Pick<ProjectData, 'characterTypes' | 'eventPlacements' | 'shops'>>;
 type Json = Record<string, unknown>;
 type Add = (quest: string, usage: Omit<QuestUsage, 'source' | 'name'>) => void;
 
@@ -56,7 +56,7 @@ export const questsUsedBy = (entity: unknown) => {
 };
 
 /** Who reads and changes every quest of the project, built once from the open data (then kept until that data changes) */
-export const buildQuestUsage = ({ events, conversations, characters, characterTypes, quests }: UsageData, storyEvents?: string): QuestUsageIndex => {
+export const buildQuestUsage = ({ events, conversations, characters, characterTypes, quests, eventPlacements, shops }: UsageData, storyEvents?: string): QuestUsageIndex => {
   const index: QuestUsageIndex = { byQuest: new Map(), eventCharacters: new Set(), signalsSent: new Set() };
   const push = (quest: string, usage: QuestUsage) => {
     if (!quest) return;
@@ -78,6 +78,9 @@ export const buildQuestUsage = ({ events, conversations, characters, characterTy
   };
   Object.values(characters ?? {}).forEach((character) => speaks('character', character));
   Object.values(characterTypes ?? {}).forEach((type) => speaks('type', type));
+  // who and what stands on maps: own lines, here when, doors, jobs (H2)
+  Object.values(eventPlacements ?? {}).forEach((file) => scan(file.placements, add('map', file.dbSymbol), index.signalsSent));
+  Object.values(shops ?? {}).forEach((shop) => scan(shop, add('shop', shop.dbSymbol), index.signalsSent));
   Object.values(quests ?? {}).forEach((quest) => {
     scan(quest, add('quest', quest.dbSymbol), index.signalsSent);
     (quest.requires ?? []).forEach((required) => push(required, { source: 'quest', name: quest.dbSymbol, kind: 'reads', what: 'requires' }));

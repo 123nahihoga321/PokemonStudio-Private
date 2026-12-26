@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { StudioSpeaker } from '@modelEntities/characterType';
 import type { StudioEventStateMovement } from '@modelEntities/event/event';
 import type { StudioDirection } from '@modelEntities/eventPlacements';
@@ -109,11 +109,16 @@ export const Moves = ({ value, onChange }: { value: StudioEventStateMovement | n
 };
 
 /** The lines of one file, as cards: someone's own words, or what everyone of their type says */
-export const LinesOf = ({ view, speaker, title, hint, talk, from, folded, onlyTalk }: { view: MapView; speaker: StudioSpeaker; title: string; hint?: string; talk: Talk; from: number; folded?: boolean; onlyTalk?: boolean }) => {
+export const LinesOf = ({ view, speaker, title, hint, talk, from, folded, onlyTalk, request }: { view: MapView; speaker: StudioSpeaker; title: string; hint?: string; talk: Talk; from: number; folded?: boolean; onlyTalk?: boolean; /** a line to open, picked elsewhere on the card */ request?: { key: number } }) => {
   const api = useLineApi(speaker, view.data);
   const [open, setOpen] = useState<number | undefined>(() => (api.speaker.lines.length === 1 && api.speaker.klass === 'PlacedPerson' && !api.text(api.speaker.lines[0].text ?? 0) ? api.speaker.lines[0].key : undefined));
   const [shown, setShown] = useState(!folded);
   const [kind, setKind] = useState<StudioLineKind>('talk');
+  useEffect(() => {
+    if (!request) return;
+    setShown(true);
+    setOpen(request.key);
+  }, [request]);
   const add = (next: StudioLineKind) => {
     setShown(true);
     const key = api.add(next);

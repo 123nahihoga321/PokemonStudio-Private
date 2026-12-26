@@ -9,11 +9,13 @@ import { importStoryOutcomes } from '@utils/quests/importStoryOutcomes';
 import type { QuestProblem } from '@utils/quests/questProblems';
 import { describeUsage, type QuestUsage } from '@utils/quests/questUsage';
 
-const SOURCES: Record<QuestUsage['source'], { title: string; path: string; selected?: 'event' | 'conversation' | 'character' | 'quest' }> = {
+const SOURCES: Record<QuestUsage['source'], { title: string; path: string; selected?: 'event' | 'conversation' | 'character' | 'map' | 'shop' | 'quest' }> = {
   event: { title: 'Events', path: '/world/events', selected: 'event' },
   conversation: { title: 'Conversations', path: '/world/conversations', selected: 'conversation' },
   character: { title: 'Characters', path: '/database/characters', selected: 'character' },
   type: { title: 'Background types', path: '/database/characters', selected: 'character' },
+  map: { title: 'On maps (people, things, doors)', path: '/world/view', selected: 'map' },
+  shop: { title: 'Shops', path: '/database/shops', selected: 'shop' },
   quest: { title: 'Quests', path: '/database/quests', selected: 'quest' },
   story: { title: 'Story events (older system)', path: '/database/story-events' },
 };

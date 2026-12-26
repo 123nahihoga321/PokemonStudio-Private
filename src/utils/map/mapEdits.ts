@@ -5,7 +5,9 @@ import type { StudioCondition } from '@modelEntities/worldLogic';
 import { cloneEntity } from '@utils/cloneEntity';
 import { createEventState } from '@utils/entityCreation';
 import { mapSceneTexts } from '@utils/lines/lineEdits';
+import { mapJobTexts, newJob } from '@modelEntities/job';
 import type { MapDraft, TextRow } from './mapDraft';
+import { keepArrivals } from './mapJobs';
 
 // What the map view can do, as edits of a MapDraft. A thing is named by its id: "p:map012:7" (placement), "c:tomas:p2"
 // (a place of a character), "s:map012:s1" (spot), "a:map012:a1" (area).
@@ -32,7 +34,7 @@ export const plainAppearance = (direction: StudioDirection) => ({ ...createEvent
 
 // ---- placing ------------------------------------------------------------------------------------------------------------
 
-const addPlacement = (draft: MapDraft, map: string, place: Partial<StudioEventPlacement>) => {
+export const addPlacement = (draft: MapDraft, map: string, place: Partial<StudioEventPlacement>) => {
   const file = draft.file(map);
   const uid = file.nextUid;
   draft.setFile(map, { csvFileId: peopleFile(file.mapId), nextUid: uid + 1, placements: [...file.placements, newPlacement(uid, place)] });
@@ -49,7 +51,7 @@ const line = (key: number, text: number): StudioLine => ({
 /** A sign with its first line ready to be written */
 export const placeSign = (draft: MapDraft, map: string, tile: Tile) => {
   const text = draft.file(map).nextTextId;
-  const id = addPlacement(draft, map, { ...tile, behaviours: [{ kind: 'sign' }], lines: [line(1, text)], nextLineKey: 2 });
+  const id = addPlacement(draft, map, { ...tile, behaviours: [newJob('sign')], lines: [line(1, text)], nextLineKey: 2 });
   draft.setFile(map, { nextTextId: text + 1 });
   draft.writeText(peopleFile(draft.file(map).mapId), text, '');
   return id;
@@ -166,7 +168,10 @@ export const removeThings = (draft: MapDraft, ids: string[]) =>
     if (!ref) return;
     if (ref.kind === 'c') return draft.setCharacter(ref.character, { places: (draft.character(ref.character)?.places ?? []).filter((place) => place.key !== ref.key) });
     const file = draft.file(ref.map);
-    if (ref.kind === 'p') draft.setFile(ref.map, { placements: file.placements.filter((p) => p.uid !== ref.uid) });
+    // doors that lead to it keep their tile
+    if (ref.kind === 'p') keepArrivals(draft, ref.map, { door: ref.uid });
+    if (ref.kind === 's') keepArrivals(draft, ref.map, { spot: ref.key });
+    if (ref.kind === 'p') draft.setFile(ref.map, { placements: draft.file(ref.map).placements.filter((p) => p.uid !== ref.uid) });
     else if (ref.kind === 's') draft.setFile(ref.map, { spots: file.spots.filter((s) => s.key !== ref.key) });
     else draft.setFile(ref.map, { areas: file.areas.filter((a) => a.key !== ref.key) });
   });
@@ -187,8 +192,9 @@ type Copied = { placement: StudioEventPlacement; texts: Record<number, TextRow> 
 export type MapClipboard = { items: Copied[]; at: Tile };
 
 /** Every text id a placement's words use */
-const textsOf = (lines: StudioLine[]) => {
+const textsOf = ({ lines, behaviours }: Pick<StudioEventPlacement, 'lines' | 'behaviours'>) => {
   const ids = new Set<number>();
+  mapJobTexts(behaviours, (id) => (ids.add(id), id));
   lines.forEach((l) => {
     if (l.text !== null) ids.add(l.text);
     if (l.scene && 'blocks' in l.scene) mapSceneTexts(l.scene.blocks, (id) => (ids.add(id), id));
@@ -210,7 +216,7 @@ export const copyThings = (draft: MapDraft, ids: string[]): MapClipboard & { lef
     if (ref.kind === 'p') {
       const placement = file.placements.find((p) => p.uid === ref.uid);
       if (!placement) return [];
-      const texts = Object.fromEntries(textsOf(placement.lines).map((text) => [text, draft.readRow(peopleFile(file.mapId), text)]));
+      const texts = Object.fromEntries(textsOf(placement).map((text) => [text, draft.readRow(peopleFile(file.mapId), text)]));
       return [{ placement: cloneEntity(placement), texts }];
     }
     if (ref.kind === 's') return file.spots.filter((s) => s.key === ref.key).map((spot) => ({ spot: { ...spot } }));
@@ -242,7 +248,7 @@ export const pasteThings = (draft: MapDraft, map: string, clipboard: MapClipboar
       scene: l.scene && 'blocks' in l.scene ? { ...l.scene, blocks: mapSceneTexts(l.scene.blocks, swap) } : l.scene,
     }));
     // two things with one alias would hide each other from the events that name them
-    const id = addPlacement(draft, map, { ...item.placement, ...move(item.placement), lines, alias: '' });
+    const id = addPlacement(draft, map, { ...item.placement, ...move(item.placement), lines, behaviours: mapJobTexts(cloneEntity(item.placement.behaviours), swap), alias: '' });
     if (ids.size) draft.setFile(map, { nextTextId: file.nextTextId + ids.size });
     ids.forEach((to, from) => draft.writeRow(peopleFile(file.mapId), to, item.texts[from]));
     return id;

@@ -6,6 +6,7 @@ import { MapEditorOverlay } from '@components/world/map/editors';
 import type { MapEditorAndDeletionKeys } from '@components/world/map/editors/MapEditorOverlay';
 import { MapImportOverlay, type MapImportEditorTitle } from '@components/world/map/editors/MapImport/MapImportOverlay';
 import { AsIf } from '@components/world/mapView/AsIf';
+import { DoorPicker } from '@components/world/mapView/DoorPicker';
 import { MapCanvas, type AreaTool } from '@components/world/mapView/MapCanvas';
 import { MapSidePanel } from '@components/world/mapView/MapSidePanel';
 import { useMapView } from '@components/world/mapView/useMapView';
@@ -15,7 +16,7 @@ import { useMapPage, useOverviewPage } from '@hooks/usePage';
 import { useOpenTiled } from '@hooks/useOpenTiled';
 import type { StudioMap } from '@modelEntities/map';
 import { useGlobalState } from '@src/GlobalStateProvider';
-import { giveEvent } from '@utils/map/mapEdits';
+import { giveEvent, thingRef } from '@utils/map/mapEdits';
 import { MapPageStyle } from './Map.page';
 
 // The map used last, per project, so Studio opens where the author stopped
@@ -85,6 +86,11 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
   const [tool, setTool] = useState<AreaTool>();
   const [showNeighbours, setShowNeighbours] = useState(true);
   const [tab, setTab] = useState<'things' | 'problems'>('things');
+  /** the door whose other side is being picked */
+  const [picking, setPicking] = useState<string | undefined>();
+  const pickTarget = (id: string) => setPicking(id);
+  const picked = picking ? thingRef(picking) : undefined;
+  const pickedDoor = picked?.kind === 'p' && picked.map === map.dbSymbol && view.byId.has(picking ?? '') ? picked : undefined;
   const [focus, setFocus] = useState<{ id: string; at: number } | undefined>();
   const { undo, redo, canUndo, canRedo } = view.history;
   const warnings = view.problems.filter((problem) => problem.level === 'warning').length;
@@ -154,8 +160,10 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
         </div>
       )}
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
-        <MapCanvas view={view} ready={overview.state === 'available'} version={overview.version} tool={tool} setTool={setTool} showNeighbours={showNeighbours} focus={focus} onOpenEditor={openEditor} />
-        <MapSidePanel view={view} tab={tab} setTab={setTab} onFocus={(id) => setFocus({ id, at: Date.now() })} onOpenEditor={openEditor} setTool={setTool} />
+        <MapCanvas view={view} ready={overview.state === 'available'} version={overview.version} tool={tool} setTool={setTool} showNeighbours={showNeighbours} focus={focus} onOpenEditor={openEditor} onPickTarget={pickTarget}>
+          {pickedDoor && <DoorPicker key={pickedDoor.uid} view={view} uid={pickedDoor.uid} onClose={() => setPicking(undefined)} />}
+        </MapCanvas>
+        <MapSidePanel view={view} tab={tab} setTab={setTab} onFocus={(id) => setFocus({ id, at: Date.now() })} onOpenEditor={openEditor} setTool={setTool} onPickTarget={pickTarget} />
       </div>
       <MapEditorOverlay ref={dialogsRef} />
     </>

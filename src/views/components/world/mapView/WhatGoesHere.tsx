@@ -1,16 +1,20 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StudioCharacter } from '@modelEntities/character';
 import { addSpot, placeCharacter, placeEvent, placePerson, placeSign, type Tile } from '@utils/map/mapEdits';
+import { placeDoor, placeItem, placeTrainer } from '@utils/map/mapJobs';
 import { activePlace } from '@utils/map/mapThings';
 import { describeCondition } from '@components/world/event/commands/world/worldCommandSummary';
 import type { MapView } from './useMapView';
 import { Sprite } from './Sprite';
 
-type Group = 'Person' | 'Sign' | 'Event' | 'Spot';
+type Group = 'Person' | 'Door' | 'Item' | 'Trainer' | 'Sign' | 'Event' | 'Spot';
 type Choice = { id: string; group: Group; label: string; hint?: string; sprite?: string; run: () => void };
 
 const GROUPS: { group: Group; icon: string; hint: string }[] = [
   { group: 'Person', icon: '👤', hint: 'a character, or someone from the background' },
+  { group: 'Door', icon: '🚪', hint: 'a door or passage to another map, or to elsewhere on this one' },
+  { group: 'Item', icon: '🎒', hint: 'on the ground, to see or hidden' },
+  { group: 'Trainer', icon: '⚔', hint: 'someone from Database › Trainers who wants to fight' },
   { group: 'Sign', icon: '🪧', hint: 'words on a board, a wall, a book' },
   { group: 'Event', icon: '⚙', hint: 'an event graph, for one-off moments' },
   { group: 'Spot', icon: '⚑', hint: 'a named tile, for places of characters and memory' },
@@ -20,10 +24,10 @@ const toSymbol = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9_]
 /** Rows shown at once; typing finds the rest */
 const SHOWN = 40;
 
-type Props = { view: MapView; tile: Tile; at: { left: number; top: number }; onClose: () => void; onDrawArea: () => void };
+type Props = { view: MapView; tile: Tile; at: { left: number; top: number }; onClose: () => void; onDrawArea: () => void; /** asks where a new door leads */ onPickTarget: (id: string) => void };
 
 /** "What goes here?": the menu of an empty tile. Two clicks for a person; typing searches everything */
-export const WhatGoesHere = ({ view, tile, at, onClose, onDrawArea }: Props) => {
+export const WhatGoesHere = ({ view, tile, at, onClose, onDrawArea, onPickTarget }: Props) => {
   const { map, change, data, projectData, holds } = view;
   const ref = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
@@ -69,18 +73,30 @@ export const WhatGoesHere = ({ view, tile, at, onClose, onDrawArea }: Props) => 
       id: `e:${event.dbSymbol}`, group: 'Event', label: view.eventName(event.dbSymbol), hint: event.dbSymbol,
       run: () => done((draft) => placeEvent(draft, map.dbSymbol, tile, event.dbSymbol)),
     }));
+    const items = data.itemOptions.map(({ id, label }): Choice => ({
+      id: `i:${id}`, group: 'Item', label, hint: 'item', run: () => done((draft) => placeItem(draft, map.dbSymbol, tile, id)),
+    }));
+    const trainers = data.trainerOptions.map(({ id, label }): Choice => ({
+      id: `t:${id}`, group: 'Trainer', label, sprite: projectData.trainers?.[id]?.resources?.character, hint: `trainer, ${view.trainerClass(id)}`,
+      run: () => done((draft) => placeTrainer(draft, map.dbSymbol, tile, id, view.trainerClass(id))),
+    }));
     const byLabel = (a: Choice, b: Choice) => a.label.localeCompare(b.label);
-    return [...types.sort(byLabel), ...people.sort(byLabel), ...events.sort(byLabel)];
+    return [...types.sort(byLabel), ...people.sort(byLabel), ...events.sort(byLabel), ...items, ...trainers];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectData, data, holds, map, tile]);
 
   const sign = () => done((draft) => placeSign(draft, map.dbSymbol, tile));
   const spot = (name = 'spot') => done((draft) => addSpot(draft, map.dbSymbol, tile, name));
-  const pickGroup = (next: Group) => (next === 'Sign' ? sign() : next === 'Spot' ? spot() : setGroup(next));
+  const door = () => {
+    let id: string | undefined;
+    done((draft) => (id = placeDoor(draft, map.dbSymbol, tile)));
+    if (id) onPickTarget(id);
+  };
+  const pickGroup = (next: Group) => (next === 'Door' ? door() : next === 'Sign' ? sign() : next === 'Spot' ? spot() : setGroup(next));
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = choices.filter((choice) => (!group || choice.group === group) && words.every((word) => `${choice.label} ${choice.id} ${choice.hint}`.toLowerCase().includes(word)));
   const listing = !!group || !!words.length;
-  const extras = words.length && !group ? GROUPS.filter((entry) => (entry.group === 'Sign' || entry.group === 'Spot') && entry.group.toLowerCase().startsWith(words[0])) : [];
+  const extras = words.length && !group ? GROUPS.filter((entry) => (entry.group === 'Door' || entry.group === 'Sign' || entry.group === 'Spot') && entry.group.toLowerCase().startsWith(words[0])) : [];
   const symbol = toSymbol(query);
   const makes = SYMBOL.test(symbol) && (!group || group === 'Person');
   const taken = (collection: 'characters' | 'characterTypes') => !!projectData[collection]?.[symbol];
@@ -130,10 +146,10 @@ export const WhatGoesHere = ({ view, tile, at, onClose, onDrawArea }: Props) => 
                 <Row key={entry.group} icon={entry.icon} label={entry.group} hint={entry.hint} onPick={() => pickGroup(entry.group)} />
               ))}
               {matches.slice(0, SHOWN).map((choice) => (
-                <Row key={choice.id} sprite={choice.sprite} icon={choice.group === 'Event' ? '⚙' : '👤'} label={choice.label} hint={choice.hint} onPick={choice.run} />
+                <Row key={choice.id} sprite={choice.sprite} icon={choice.group === 'Person' ? '👤' : GROUPS.find((entry) => entry.group === choice.group)?.icon ?? ''} label={choice.label} hint={choice.hint} onPick={choice.run} />
               ))}
               {matches.length > SHOWN && <div className="muted">{matches.length - SHOWN} more: type to find them.</div>}
-              {!matches.length && !extras.length && <div className="muted">{query ? `Nothing is called “${query}”.` : 'Nobody yet. Type a name to make someone.'}</div>}
+              {!matches.length && !extras.length && <div className="muted">{query ? `Nothing is called “${query}”.` : group === 'Trainer' ? 'No trainer yet: make one in Database › Trainers.' : 'Nobody yet. Type a name to make someone.'}</div>}
               {makes && !taken('characterTypes') && <Row icon="＋" label={`New background person “${query.trim()}”`} hint="many can share the look and lines" onPick={() => create('characterTypes')} />}
               {makes && !taken('characters') && <Row icon="＋" label={`New character “${query.trim()}”`} hint="one person with a name" onPick={() => create('characters')} />}
               {group === 'Event' && <Row icon="＋" label={query.trim() ? `New event “${query.trim()}”` : 'New event'} hint="an empty graph" onPick={newEvent} />}
