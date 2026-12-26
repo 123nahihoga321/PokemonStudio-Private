@@ -16,7 +16,7 @@ import {
   speakerSymbol,
   type SpeakerCollection,
   type StudioCharacterType,
-  type StudioSpeaker,
+  type StudioNamedSpeaker,
 } from '@modelEntities/characterType';
 import { walkConversationBlocks, type StudioConversationBlock } from '@modelEntities/conversation';
 import { useDialogueData } from '@hooks/useDialogueData';
@@ -31,13 +31,13 @@ const SYMBOL = /^[a-z_][a-z0-9_]+$/;
 /** PSDK message colours by index (name box); 0 is the window's default */
 const NAME_COLORS = ['default', 'blue', 'red', 'green', 'cyan', 'magenta', 'yellow', 'gray', 'white'];
 
-const NEW: { [K in SpeakerCollection]: (id: number, dbSymbol: string, csvFileId: number) => StudioSpeaker } = {
+const NEW: { [K in SpeakerCollection]: (id: number, dbSymbol: string, csvFileId: number) => StudioNamedSpeaker } = {
   characters: (id, dbSymbol, csvFileId) => CHARACTER_VALIDATOR.parse({ klass: 'Character', id, dbSymbol, csvFileId }),
   characterTypes: (id, dbSymbol, csvFileId) => CHARACTER_TYPE_VALIDATOR.parse({ klass: 'CharacterType', id, dbSymbol, csvFileId }),
 };
 
 type Tab = 'about' | 'lines' | 'used';
-type ListRow = { heading: string } | { speaker: StudioSpeaker };
+type ListRow = { heading: string } | { speaker: StudioNamedSpeaker };
 
 const Characters = () => {
   const { characters, characterTypes, selectedCharacter, save, remove, select, allocate, text, writeTexts } = useDialogueData();
@@ -49,19 +49,19 @@ const Characters = () => {
   const types = useMemo(() => Object.values(characterTypes).sort((a, b) => a.dbSymbol.localeCompare(b.dbSymbol)), [characterTypes]);
   const rows = useMemo((): ListRow[] => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const fits = (speaker: StudioSpeaker) => {
+    const fits = (speaker: StudioNamedSpeaker) => {
       if (!words.length) return true;
       const hay = `${speaker.dbSymbol} ${text(speaker.csvFileId, CHARACTER_NAME_TEXT_ID)} ${speaker.tags.join(' ')}`.toLowerCase();
       return words.every((word) => hay.includes(word));
     };
-    const part = (heading: string, speakers: StudioSpeaker[]): ListRow[] => {
+    const part = (heading: string, speakers: StudioNamedSpeaker[]): ListRow[] => {
       const shown = speakers.filter(fits);
       return shown.length ? [{ heading: `${heading} (${shown.length})` }, ...shown.map((speaker) => ({ speaker }))] : [];
     };
     return [...part('Characters', people), ...part('Background types', types)];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [people, types, query]);
-  const speaker: StudioSpeaker | undefined =
+  const speaker: StudioNamedSpeaker | undefined =
     (selectedCharacter?.startsWith('@') ? characterTypes[speakerSymbol(selectedCharacter)] : characters[selectedCharacter]) ?? people[0] ?? types[0];
   const isCurrent = (row: ListRow) => 'speaker' in row && !!speaker && speakerKey(row.speaker) === speakerKey(speaker);
 
@@ -163,11 +163,11 @@ const Characters = () => {
 };
 
 type PageProps = {
-  source: StudioSpeaker;
+  source: StudioNamedSpeaker;
   tab: Tab;
   onTab: (tab: Tab) => void;
   text: (id: number) => string;
-  onChange: (next: StudioSpeaker, texts?: [number, string][]) => void;
+  onChange: (next: StudioNamedSpeaker, texts?: [number, string][]) => void;
   onText: (id: number, value: string) => void;
   onDelete: () => void;
 };
@@ -217,10 +217,10 @@ const SpeakerPage = ({ source, tab, onTab, text, onChange, onText, onDelete }: P
 };
 
 /** Everything that is, plays, owns or asks about this person */
-const UsedByTab = ({ speaker }: { speaker: StudioSpeaker }) => {
+const UsedByTab = ({ speaker }: { speaker: StudioNamedSpeaker }) => {
   const [state, setState] = useGlobalState();
   const navigate = useNavigate();
-  const { events, conversations, quests, characters, characterTypes } = state.projectData;
+  const { events, conversations, quests, characters, characterTypes, eventPlacements, maps } = state.projectData;
   const key = speakerKey(speaker);
   const isType = speaker.klass === 'CharacterType';
   const groups = useMemo(() => {
@@ -236,6 +236,14 @@ const UsedByTab = ({ speaker }: { speaker: StudioSpeaker }) => {
     const questList = Object.values(quests ?? {});
     const asking = (list: { dbSymbol: string }[]) => list.filter((entity) => asksAbout(entity, key)).map((entity) => entity.dbSymbol);
     return [
+      {
+        title: 'Maps they stand on',
+        path: '/world/view',
+        field: 'map',
+        names: Object.values(maps ?? {})
+          .filter((map) => (speaker.klass === 'Character' ? speaker.places.some((place) => place.map === map.id) : eventPlacements?.[map.dbSymbol]?.placements.some((p) => p.who === key)))
+          .map((map) => map.dbSymbol as string),
+      },
       {
         title: 'Events that are them',
         path: '/world/events',
@@ -279,13 +287,12 @@ const UsedByTab = ({ speaker }: { speaker: StudioSpeaker }) => {
           .map(speakerKey),
       },
     ] as const;
-  }, [events, conversations, quests, characters, characterTypes, speaker, key, isType]);
+  }, [events, conversations, quests, characters, characterTypes, eventPlacements, maps, speaker, key, isType]);
   const used = groups.filter((group) => group.names.length);
   if (!used.length)
     return (
       <div className="muted">
-        Nothing uses {speaker.dbSymbol} yet. To meet them in the game, open World › Events, make an event and choose “This event is {speaker.dbSymbol}
-        ”.
+        Nothing uses {speaker.dbSymbol} yet. To meet them in the game, open World › Maps, click a tile and choose Person.
       </div>
     );
   return (
@@ -311,13 +318,13 @@ const UsedByTab = ({ speaker }: { speaker: StudioSpeaker }) => {
   );
 };
 
-type AboutProps = Pick<PageProps, 'text' | 'onChange' | 'onText'> & { speaker: StudioSpeaker };
+type AboutProps = Pick<PageProps, 'text' | 'onChange' | 'onText'> & { speaker: StudioNamedSpeaker };
 
 /** Who they are: name, look, portraits, voice. A background type has several sprites, no portraits and no home */
 const AboutTab = ({ speaker, text, onChange, onText }: AboutProps) => {
   const [state] = useGlobalState();
   const character = speaker.klass === 'Character' ? speaker : undefined;
-  const set = (patch: Partial<StudioCharacter> | Partial<StudioCharacterType>) => onChange({ ...speaker, ...patch } as StudioSpeaker);
+  const set = (patch: Partial<StudioCharacter> | Partial<StudioCharacterType>) => onChange({ ...speaker, ...patch } as StudioNamedSpeaker);
   const maps = useMemo(() => Object.values(state.projectData.maps ?? {}).sort((a, b) => a.id - b.id), [state.projectData.maps]);
   return (
     <>

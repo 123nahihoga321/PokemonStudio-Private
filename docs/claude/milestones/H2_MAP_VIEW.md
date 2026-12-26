@@ -1,7 +1,7 @@
 # Habitat H2 — Map view
 
-Status: spec answered by the owner 2026-12-26 (section 15 has the answers and overrides the rest). Nothing is built yet;
-next is H2.1.
+Status: spec answered by the owner 2026-12-26 (section 15 has the answers and overrides the rest). **H2.1 built and tested
+2026-12-26, waiting for the owner's playtest** (section 16: what was built, decisions, playtest). Next after it: H2.2.
 Implements parts 3, 4, 5 (spots and areas) and 7 of Habitat (`claude/habitat-plan.md`) on top of M1 to M4 and H1.
 Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`). One patch per repo.
 
@@ -229,3 +229,60 @@ list when the shop opens and passes it to PSDK's `open_shop`. Limited stock (PSD
 6. Draw an area "pier"; give Tomas a line with Memory: visited the pier. Put a sign.
 7. Save, start in debug: talk to everyone, walk over the pier, talk to Tomas, wait for night while looking at him (he stays),
    leave and come back (he is at the inn), cross a map border with someone standing near it. Save, reload, look again.
+
+## 16. H2.1 as built (2026-12-26)
+Fork: `4_Systems_810_World_Places.rb` (new) and changes in 805, 806, 807, 809. Studio: `src/views/pages/world/MapView.page.tsx`,
+`src/views/components/world/mapView/*`, `src/utils/map/*`, `src/hooks/useMapHistory.ts`. File list: CUSTOM_CHANGES.md section O.
+
+**Measured first (200 x 200 tiles, 300 people, Chromium without a graphics card).** Panning and zooming stay at about 60 frames a
+second. Memory is the limit, so the map keeps a small copy of its picture (longest side 2048) and unpacks the full one only when
+zoomed in to 50% or more; neighbours always use a quarter of that. Pictures are unpacked one after another.
+
+**Decisions taken while building**
+- *One shared base.* Everyone is still a `World::PlacedEvent`; someone without an event file gets a one-state event when the project
+  is compiled. A person **away** has no page at all, like an RPG Maker event with no valid page: no sprite, no talk, no obstacle.
+- *Own and shared lines are two sources.* `World::Lines.candidates` and Studio's `chooseFrom` take a list of sources, own first,
+  each with its own marks. A person with no words of their own speaks as the type itself. One rule changed for everyone: small talk
+  looks at "not the line said last" before "not said this round", so nothing is said twice in a row at the start of a new round.
+- *Out of sight.* Checked 4 times a second, only for people who can come and go. On screen = the camera plus one tile (two below).
+  Applied at once behind a battle, a black screen, a warp, and when the map is entered. Nobody moves while a scene plays, unless
+  the screen is black; the person whose event is running stays. Nobody appears under the player.
+- *Linked maps.* People of a neighbouring map stand in the same strip PSDK shows. When the player **walks** over the border everyone
+  keeps their tile, facing and presence; through a door everyone is where they should be. Seen from next door they talk with their
+  lines, and their graphs' parallel and signal starts do not run (as PSDK does for its own events).
+- *Named characters* have ids 40000 + id, are found by events under their own name ("tomas"), and "once" and "erased" are remembered
+  for the character, not per map. Their position is worked out, never loaded from a save.
+- *Spots and areas* are named in memory by map and key (`map012.a1`), so renaming never breaks a question. `place.entered` is
+  announced once when the player walks in; the save knows where the player stands, so loading inside an area does not count again.
+- *Undo* has its own hook (`useMapHistory`): it covers every map, characters, words and events made or removed from a card. Numbers
+  (uids, keys, text ids) are never handed out twice, also after an undo.
+- *A named character is not copied* (one person); paste and duplicate say so.
+- *Signs* are read from the tile in front of them, also on a wall or without a sprite.
+- *Deleting a map* now deletes who stands there and the places of characters on it, since a new map can get its number.
+- *The old World > Map picture page is gone*; the map view replaces it. Studio opens on it after loading a project, on the map used
+  last. On a window under 1500 pixels wide the list of maps starts hidden ("Maps" button).
+
+**Not built (small, or belongs later)**: people of neighbouring maps are not drawn in Studio (only the picture); teleport nodes
+cannot pick a spot yet (with the door, H2.2); "map picture older than the map" is still told by the existing "Update maps" box;
+"Make this a simple person" is only offered for events with one state that is always on and no graph.
+
+**Checks.** `world_places_test.rb` (66 checks: every rule above, saves, speed: 300 things 5 ms to set up, a step 0.013 ms, a frame
+0.006 ms, on the build machine), `lines_studio.rb` (400 random situations, half of them with own and shared lines),
+`custom/tests/map/run.mjs` (43 checks: the playtest below with mouse and keyboard in Chromium; what it saves is then played by the
+game's code). The whole Studio window was built with Vite and starts.
+
+**Untested (Claude cannot run them).** Studio in Electron with a real project; the game itself: real camera and sprites when someone
+leaves or arrives, linked maps on screen, walking over a border; speed and memory on the target PC.
+
+### Playtest H2.1 (replaces the one in section 15)
+Before: apply both patches, start Studio, open the project, **save once** (this rebuilds the game's data).
+1. The map view opens. Pick a map with people. Move and zoom; do the same on the largest map. Smooth?
+2. Click a tile > Person > Old villager, twice. On the second: ＋ next to "Only this one says", write a line. Press "Talk to them" four times.
+3. Click a tile > Person > Tomas. On another map place Tomas again: "Also here, when..." > Add condition > Time of day > night.
+4. "As if" > time of day > night: Tomas is an outline on the first map and solid on the second.
+5. Drag someone; copy a villager (Ctrl+C), open another map, Ctrl+V; Delete; Ctrl+Z several times.
+6. "Area" > drag over the pier > name it "pier". Tomas: a line with When > Memory > Visited the spot or area > pier, role News. Put a sign.
+7. An event of yours that is only someone with lines: "Make this a simple person", then Ctrl+Z.
+8. Save, start in debug. Talk to everyone and read the sign; walk over the pier, talk to Tomas; make it night while looking at him (he
+   stays), leave and come back (he is gone, and at the other map); walk over a map border with someone near it; save, load, look again.
+9. Send: anything that looked wrong, and the console lines starting with `[World]`, `[Lines]`, `[Places]` or an error.

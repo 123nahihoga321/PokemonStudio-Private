@@ -49,6 +49,12 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_808_World_Quests.rb` (H1) | `SLOW_KINDS` gains `period`, `weather`, `map` |
 | `scripts/tools/Studio2PSDK.rb` (H1) | folder `characterTypes` -> `:world_character_types`; `:memory_reads` built from every memory question (events, conversations, characters, types, quests) |
 | `scripts/script_index.txt` (H1) | loads the 809 file after 808 |
+| `scripts/4_Systems_810_World_Places.rb` (new, H2.1) | `Studio::PlacedPerson`, `PlaceZone`, `CharacterPlace`; `World::PlacesCompiler` (people and signs made from a card, spots, areas, characters' places); `World::Places` (install of a map and its linked maps, who should be where, changes out of sight, walking over a border, `place.entered`); alias chains on `Game_Map#update` and `Interpreter#world_context` |
+| `scripts/4_Systems_805_World.rb` (H2.1) | `Game_Map#setup` notes who is where before a walk onto a linked map; `PFM::World#inside`; `place.entered` counts on arrival |
+| `scripts/4_Systems_806_World_Events.rb` (H2.1) | `Placement` gains person / here / own_event / thing / map_key (outside its Struct fields: older psdk.dat still loads); `EventPlacements#zones`; `PlacedEvent` `away`, `go_away`, `come`, `saved_map`; "once" and "erased" by `saved_map` |
+| `scripts/4_Systems_807_World_Dialogue.rb` (H2.1) | `Character#places`; people without an active state no longer bark |
+| `scripts/4_Systems_809_World_Lines.rb` (H2.1) | a speaker can have two sources of lines (own, then their type's); `candidates` rewritten around groups |
+| `scripts/script_index.txt` (H2.1) | loads the 810 file after 809 |
 
 ## A. Story events and quest graph (new Studio pages + a PSDK script)
 | File | Purpose |
@@ -203,6 +209,22 @@ Spec: `docs/claude/milestones/H1_MEMORY_AND_LINES.md`, section 18. Fork: `4_Syst
 | `src/utils/memory/memoryThings.ts`, `MemoryFields.tsx`, `ConditionEditor.tsx` | "This is the first time" only for talks and visits |
 | `src/views/components/worldLogic/askConfirm.tsx` + every former `window.confirm` | Confirm box inside the window |
 
+## O. Habitat H2.1: map view (2026-12-26)
+Spec, decisions, playtest: `docs/claude/milestones/H2_MAP_VIEW.md` (sections 15 and 16).
+| File | Purpose |
+|---|---|
+| `src/views/pages/world/MapView.page.tsx` | World's first page (`/world/view`) and what opens after loading a project; remembers the last map |
+| `src/views/components/world/mapView/*` | `MapCanvas` (React Flow: things, areas, keys, menus, area tool), `MapPicture` (small and full picture), `Sprite`, `MapNodes`, `WhatGoesHere`, `ThingCard` + `cardParts`, `MapSidePanel`, `AsIf`, `useMapView`, `useTalk`, `useOldThings` |
+| `src/utils/map/*` | `mapDraft` (one change of the project), `mapEdits` (place, move, copy, turn, convert), `mapThings` (what stands there, as-if, walls, neighbours), `mapProblems` (+ who uses a spot or area) |
+| `src/hooks/useMapHistory.ts` | Undo and redo over every map, characters, words and events |
+| `src/models/entities/eventPlacements.ts`, `characterPlace.ts`, `character.ts` | People, signs, spots, areas (all with defaults: M2 files load unchanged); `StudioPlacedPerson`; `places`, `nextPlace`. Words of a map's people: dialog file 740000 + map id |
+| `src/hooks/useDialogueData.ts`, `useEventPlacements.ts` | Speakers placed on maps; `useDeleteMapPeople` (map deletion) |
+| `src/utils/lines/chooseLine.ts` | `chooseFrom`: own and shared lines |
+| `src/utils/memory/memoryThings.ts`, `worldLogicData.ts`, `MemoryFields.tsx` | "Visited the spot or area", map names, places |
+| `StartWorldFields.tsx`, `ObjectiveCard.tsx`, `WorldCommandEditor.tsx`, `Characters.page.tsx` | Start on entering a place, quest goal "Reach a spot or area", characters as move targets, "Maps they stand on" |
+| Removed | `Overview.page.tsx`, `world/overview/*`, `MapPlacedEvents.tsx` (replaced by the map view) |
+| `custom/tests/map/*`, `custom/tests/world/world_places_test.rb` | 43 checks in Chromium, 66 in the game's code |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -213,7 +235,7 @@ Spec: `docs/claude/milestones/H1_MEMORY_AND_LINES.md`, section 18. Fork: `4_Syst
   under their old name until Story events is migrated in H4).
 - Signal listeners are not cleared between games yet (placed events release theirs on every map setup).
 - Milestone 2 playtest passed 2026-12-25; see the M2 spec section 10 for what is
-  deliberately left for later (portraits, before-transition, map-linker neighbours, visual placement).
+  deliberately left for later (portraits, before-transition; neighbours and visual placement came with H2.1).
 - Milestone 3 playtest passed 2026-12-25 except the bark bubble position (PSDK draws characters at screen position x tile
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
@@ -222,7 +244,7 @@ Spec: `docs/claude/milestones/H1_MEMORY_AND_LINES.md`, section 18. Fork: `4_Syst
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-Build Habitat H2.1 (map view: spec `docs/claude/milestones/H2_MAP_VIEW.md`, section 15 first). H1.1 playtest passed 2026-12-26.
+Owner's playtest of Habitat H2.1 (steps in `docs/claude/milestones/H2_MAP_VIEW.md`, section 16), then H2.2 (jobs).
 
 ## D. Story Debug Toolkit (branch claude/story-debug-toolkit)
 Debug mode only (`debug?`): the game prints which story steps run and which way each condition went

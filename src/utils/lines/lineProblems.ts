@@ -52,6 +52,7 @@ export const memoryReferenceProblems = (entity: unknown, data: WorldLogicData): 
     else if (kind === 'type' && !speakers.has(`@${subject}`)) missing(`background type ${subject}`);
     else if (kind === 'speaker' && !speakers.has(subject)) missing(subject);
     else if (kind === 'map' && !data.maps.some((map) => String(map.id) === subject)) missing(`map ${subject}`);
+    else if (kind === 'place' && !data.places.some((place) => place.id === subject)) missing(`the spot or area ${subject}`);
     else if (kind === 'line') {
       const [speaker, key] = splitLineSubject(subject);
       if (!speakers.has(speaker) || (key && !data.lines(speaker).some((line) => String(line.key) === key))) missing(`line ${key} of ${speaker}`);

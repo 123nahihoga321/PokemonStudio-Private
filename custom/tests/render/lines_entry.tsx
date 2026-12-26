@@ -50,7 +50,7 @@ const { EVENT_VALIDATOR } = require('../../../src/models/entities/event/event');
 const { QUEST_VALIDATOR } = require('../../../src/models/entities/quest');
 const { worldEventProblems } = require('../../../src/utils/events/worldEventProblems');
 const { lineProblems } = require('../../../src/utils/lines/lineProblems');
-const { chooseLine, lineCondition } = require('../../../src/utils/lines/chooseLine');
+const { chooseFrom, lineCondition } = require('../../../src/utils/lines/chooseLine');
 const { answerIn, collectFacts } = require('../../../src/utils/lines/situation');
 const { duplicateLine, withBarkLines } = require('../../../src/utils/lines/lineEdits');
 const { questProblems } = require('../../../src/utils/quests/questProblems');
@@ -469,25 +469,30 @@ function randomSituations(count: number, data: any, quests: any) {
     const list = Array.from({ length: random(4) }, () => condition(depth + 1));
     return roll < 9 ? { all: list } : { any: list };
   };
-  return Array.from({ length: count }, () => {
-    const lines = Array.from({ length: 1 + random(9) }, (_, i) =>
-      LINE_VALIDATOR.parse(JSON.parse(JSON.stringify({
-        key: i + 1, kind: 'talk', text: random(12) ? 2 : null, when: random(4) ? condition(0) : null, repeat: pick(['always', 'always', 'once', 'daily', 'visit']), role: pick(['must', 'news', 'news', 'small', 'small', 'small', 'fallback']),
-        owner: random(4) ? null : random(2) ? { quest: 'old_rod', stage: pick(['ask', 'find']) } : { quest: 'old_rod', ending: 'returned' },
-      }))));
-    const facts = collectFacts(lines.map(lineCondition), data, quests);
+  const someLines = () => Array.from({ length: 1 + random(9) }, (_, i) =>
+    LINE_VALIDATOR.parse(JSON.parse(JSON.stringify({
+      key: i + 1, kind: 'talk', text: random(12) ? 2 : null, when: random(4) ? condition(0) : null, repeat: pick(['always', 'always', 'once', 'daily', 'visit']), role: pick(['must', 'news', 'news', 'small', 'small', 'small', 'fallback']),
+      owner: random(4) ? null : random(2) ? { quest: 'old_rod', stage: pick(['ask', 'find']) } : { quest: 'old_rod', ending: 'returned' },
+    }))));
+  const someMarks = (keys: number[]) => {
+    const heard: Record<number, 'before' | 'today'> = {};
+    keys.forEach((key) => { const roll = random(3); if (roll) heard[key] = roll === 1 ? 'before' : 'today'; });
+    return { heard, visit: keys.filter(() => !random(3)), round: keys.filter(() => random(2)) };
+  };
+  return Array.from({ length: count }, (_, number) => {
+    // every second one is a person with words of their own, who also says what everyone of their type says (H2)
+    const files = Array.from({ length: 1 + (number % 2) }, someLines);
+    const facts = collectFacts(files.flat().map(lineCondition), data, quests);
     const situation = Object.fromEntries(facts.map((fact: any) => [fact.id,
       fact.control.type === 'yes_no' ? !!random(2) : fact.control.type === 'number' ? (fact.id === 'money' ? random(3) * 100 : random(4)) : fact.control.type === 'clock' ? pick(['05:59', '06:00', '12:00', '21:15', '23:30']) : pick(fact.control.options as [string, string][])[0]]));
     // a day's count is never above the count ever
     Object.keys(situation).filter((id) => id.endsWith('|0 days')).forEach((id) => { const ever = id.replace('|0 days', ''); if (ever in situation) situation[ever] = Math.max(situation[ever] as number, situation[id] as number); });
-    const heard: Record<number, 'before' | 'today'> = {};
-    lines.forEach((line) => { const roll = random(3); if (roll) heard[line.key] = roll === 1 ? 'before' : 'today'; });
-    const last = random(2) ? 1 + random(lines.length) : undefined;
-    const keys = lines.map((line) => line.key);
-    const marks = { heard, last, visit: keys.filter(() => !random(3)), round: keys.filter(() => random(2)) };
     const holds = answerIn(situation, facts);
-    const { best, newRound } = chooseLine(lines, (line: any) => holds(lineCondition(line)), marks);
-    return { lines, situation, ...marks, best: best.map((line: any) => line.key), newRound };
+    const sources = files.map((lines) => ({ lines, marks: someMarks(lines.map((line: any) => line.key)), holds: (line: any) => holds(lineCondition(line)) }));
+    const from = random(files.length);
+    const last = random(2) ? { from, key: 1 + random(files[from].length) } : undefined;
+    const choice = chooseFrom(sources, last);
+    return { situation, last, sources: sources.map(({ lines, marks }) => ({ lines, ...marks })), from: choice.from, best: choice.best.map((line: any) => line.key), newRound: choice.newRound };
   });
 }
 void withBarkLines;

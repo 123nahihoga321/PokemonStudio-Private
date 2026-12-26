@@ -1,4 +1,5 @@
 import { Deletion } from '@components/deletion';
+import { useDeleteMapPeople } from '@hooks/useEventPlacements';
 import { EditorHandlingClose, useEditorHandlingClose } from '@components/editor/useHandleCloseEditor';
 import { DbSymbol } from '@modelEntities/dbSymbol';
 import { mapInfoGetMapsFromMapDbSymbol, mapInfoRemoveMap } from '@utils/MapInfoUtils';
@@ -23,6 +24,7 @@ export const MapDeletion = forwardRef<EditorHandlingClose, MapDeletionProps>(({ 
   const { projectDataValues: maps, selectedDataIdentifier: currentDbSymbol, removeProjectDataValue: deleteMap, state } = useProjectMaps();
   const { projectDataValues: mapLinks, removeProjectDataValue: deleteMapLink } = useProjectMapLinks();
   const { mapInfo, setMapInfo } = useMapInfo();
+  const deletePeople = useDeleteMapPeople();
   const map = maps[dbSymbol || currentDbSymbol];
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const mapName = useMemo(() => (map ? getEntityNameText(map, state) : t('map_deleted')), []);
@@ -33,6 +35,7 @@ export const MapDeletion = forwardRef<EditorHandlingClose, MapDeletionProps>(({ 
 
   const deleteMaps = () => {
     const selectedMap = getSelectedMapDbSymbol(maps, mapDbSymbols, currentDbSymbol as DbSymbol);
+    deletePeople(mapDbSymbols);
     mapDbSymbols.forEach((dbSymbol) => deleteMap(dbSymbol, { map: selectedMap }));
     const mapLinksToDelete = getMapLinksToDelete(mapDbSymbols, maps, mapLinks);
     const selectedMapLink = getMapLinkFirstDbSymbol(mapLinks, mapLinksToDelete);

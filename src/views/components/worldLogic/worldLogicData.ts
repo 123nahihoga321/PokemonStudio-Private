@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import { useGlobalState, type ProjectData, type ProjectText } from '@src/GlobalStateProvider';
 import { walkConversationBlocks, type StudioConversationBlock } from '@modelEntities/conversation';
-import { speakerCollection, speakerKey, speakerSymbol, type StudioSpeaker } from '@modelEntities/characterType';
+import { speakerCollection, speakerKey, speakerSymbol, type StudioNamedSpeaker, type StudioSpeaker } from '@modelEntities/characterType';
+import { asPlacedPerson, isPlacedKey, splitPlacedKey, zoneSubject } from '@modelEntities/eventPlacements';
+import { MAP_NAME_TEXT_ID } from '@modelEntities/map';
 import type { StudioLineOwner } from '@modelEntities/line';
 import { QUEST_NAME_TEXT_ID } from '@modelEntities/quest';
 import { buildWorldStateRows, type WorldStateRow } from '@utils/worldState/worldStateUtils';
@@ -20,6 +22,10 @@ export type MemoryNames = {
   /** "Old Rod › Find the rod", "Old Rod › ending returned" */
   ownerName: (owner: StudioLineOwner) => string;
   maps: { id: number; label: string }[];
+  /** a map's name in the default language, else its symbol */
+  mapName: (id: number) => string;
+  /** spots and areas of every map: id "map012.a1", label "pier (Verdale Harbour)" */
+  places: { id: string; label: string }[];
   trainers: string[];
   conversations: string[];
   /** conversations, and scenes written in a line, that offer choices; read when asked for */
@@ -40,7 +46,7 @@ export type WorldLogicData = MemoryNames & {
 };
 
 type LogicSource = Pick<ProjectData, 'worldStates' | 'quests' | 'items' | 'pokemon'>;
-type NameSource = Partial<Pick<ProjectData, 'characters' | 'characterTypes' | 'conversations' | 'maps' | 'trainers' | 'quests'>>;
+type NameSource = Partial<Pick<ProjectData, 'characters' | 'characterTypes' | 'conversations' | 'maps' | 'trainers' | 'quests' | 'eventPlacements'>>;
 
 const symbols = (entities: object | undefined) => Object.keys(entities ?? {}).filter((symbol) => symbol !== '__undef__').sort();
 
@@ -74,9 +80,17 @@ export const readText = (projectText: ProjectText | undefined, language: string,
 
 export const buildMemoryNames = (source: NameSource, projectText: ProjectText | undefined, language: string): MemoryNames => {
   const text = (fileId: number, textId: number) => readText(projectText, language, fileId, textId);
-  const find = (key: string): StudioSpeaker | undefined => source[speakerCollection(key)]?.[speakerSymbol(key)];
-  const speakerName = (key: string) => {
+  const mapName = (id: number) => text(MAP_NAME_TEXT_ID, id).trim() || Object.values(source.maps ?? {}).find((map) => map.id === id)?.dbSymbol || `map ${id}`;
+  const find = (key: string): StudioSpeaker | undefined => {
+    if (!isPlacedKey(key)) return source[speakerCollection(key)]?.[speakerSymbol(key)];
+    const [map, uid] = splitPlacedKey(key);
+    const file = source.eventPlacements?.[map];
+    const placement = file?.placements.find((p) => p.uid === uid);
+    return file && placement && asPlacedPerson(file, placement);
+  };
+  const speakerName = (key: string): string => {
     const speaker = find(key);
+    if (speaker?.klass === 'PlacedPerson') return speaker.who ? speakerName(speaker.who) : 'Sign';
     return (speaker && text(speaker.csvFileId, 0).trim()) || key || '?';
   };
   const questName = (symbol: string) => {
@@ -89,19 +103,20 @@ export const buildMemoryNames = (source: NameSource, projectText: ProjectText | 
     const name = design?.stages.find((stage) => stage.key === owner.stage)?.name;
     return `${questName(owner.quest)} › ${(design && typeof name === 'number' && text(design.textFile, name).trim()) || owner.stage}`;
   };
-  const named = (speakers: StudioSpeaker[]) =>
+  const named = (speakers: StudioNamedSpeaker[]) =>
     speakers.map((speaker) => ({ key: speakerKey(speaker), name: text(speaker.csvFileId, 0).trim() || speaker.dbSymbol })).sort((a, b) => a.name.localeCompare(b.name));
   const optionsOf = (blocks: StudioConversationBlock[], fileId: number) => {
     const options: { id: string; text: string }[] = [];
     walkConversationBlocks(blocks, (block) => block.kind === 'choice' && block.options.forEach((option) => options.push({ id: String(option.text), text: text(fileId, option.text) })));
     return options;
   };
+  const placed = () => Object.values(source.eventPlacements ?? {}).flatMap((file) => file.placements.filter((p) => p.lines.length).map((p) => asPlacedPerson(file, p)));
   let scenes: { id: string; label: string }[] | undefined;
   return {
     choiceScenes: () => {
       if (scenes) return scenes;
       scenes = symbols(source.conversations).filter((symbol) => optionsOf(source.conversations?.[symbol].blocks ?? [], 0).length).map((id) => ({ id, label: id }));
-      [...Object.values(source.characters ?? {}), ...Object.values(source.characterTypes ?? {})].forEach((speaker: StudioSpeaker) =>
+      [...Object.values(source.characters ?? {}), ...Object.values(source.characterTypes ?? {}), ...placed()].forEach((speaker: StudioSpeaker) =>
         speaker.lines.forEach((line) => {
           if (!line.scene || !('blocks' in line.scene) || !optionsOf(line.scene.blocks, 0).length) return;
           const words = line.text === null ? '' : text(speaker.csvFileId, line.text).split('\n')[0].slice(0, 30);
@@ -115,6 +130,10 @@ export const buildMemoryNames = (source: NameSource, projectText: ProjectText | 
     questName,
     ownerName,
     maps: Object.values(source.maps ?? {}).sort((a, b) => a.id - b.id).map((map) => ({ id: map.id, label: `${map.id} — ${map.dbSymbol}` })),
+    mapName,
+    places: Object.values(source.eventPlacements ?? {})
+      .flatMap((file) => [...file.spots, ...file.areas].map(({ key, name }) => ({ id: zoneSubject(file.dbSymbol, key), label: `${name || key} (${mapName(file.mapId)})` })))
+      .sort((a, b) => a.label.localeCompare(b.label)),
     trainers: symbols(source.trainers),
     conversations: symbols(source.conversations),
     lines: (key) => {
@@ -135,12 +154,12 @@ export const buildMemoryNames = (source: NameSource, projectText: ProjectText | 
 /** Editor lists from the open project (rebuilt only when that data changes) */
 export const useWorldLogicData = (): WorldLogicData => {
   const [state] = useGlobalState();
-  const { worldStates, quests, items, pokemon, characters, characterTypes, conversations, maps, trainers } = state.projectData;
+  const { worldStates, quests, items, pokemon, characters, characterTypes, conversations, maps, trainers, eventPlacements } = state.projectData;
   const language = state.projectConfig?.language_config?.defaultLanguage ?? 'en';
   const lists = useMemo(() => buildLists({ worldStates, quests, items, pokemon }), [worldStates, quests, items, pokemon]);
   const names = useMemo(
-    () => buildMemoryNames({ characters, characterTypes, conversations, maps, trainers, quests }, state.projectText, language),
-    [characters, characterTypes, conversations, maps, trainers, quests, state.projectText, language],
+    () => buildMemoryNames({ characters, characterTypes, conversations, maps, trainers, quests, eventPlacements }, state.projectText, language),
+    [characters, characterTypes, conversations, maps, trainers, quests, eventPlacements, state.projectText, language],
   );
   return useMemo(() => ({ ...lists, ...names }), [lists, names]);
 };

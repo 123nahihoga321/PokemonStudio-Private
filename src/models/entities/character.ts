@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { POSITIVE_OR_ZERO_INT } from './common';
 import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
+import { CHARACTER_PLACE_VALIDATOR } from './characterPlace';
 import { EMOTION_VALIDATOR } from './emotion';
 import { LINE_VALIDATOR } from './line';
 import { CONDITION_VALIDATOR } from './worldLogic';
@@ -64,6 +65,10 @@ export const CHARACTER_VALIDATOR = z.object({
   /** tiles from the player within which barks play */
   barkDistance: z.number().int().min(1).max(15).default(3),
   homeMap: POSITIVE_OR_ZERO_INT.default(0),
+  /** where they can be (H2), first that holds; placed and moved on the map view */
+  places: z.array(CHARACTER_PLACE_VALIDATOR).default([]),
+  /** next free number of a place key */
+  nextPlace: z.number().int().positive().default(1),
   notes: z.string().default(''),
   /** next free text id in the character's file (never reused) */
   nextTextId: z.number().int().min(CHARACTER_FIRST_FREE_TEXT_ID).default(CHARACTER_FIRST_FREE_TEXT_ID),

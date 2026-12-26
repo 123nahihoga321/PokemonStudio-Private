@@ -9,7 +9,7 @@ import { afterTalk, answerIn, collectFacts, conditionLeaves, whyFalse, type Fact
 type Moment = { situation: Situation; marks: LineMarks; greeted: boolean; said: { kind: StudioLineKind; key: number }[] };
 const NEW_GAME: Moment = { situation: {}, marks: NO_MARKS, greeted: false, said: [] };
 
-const REASONS: Record<NotChosen, string> = {
+export const REASONS: Record<NotChosen, string> = {
   empty: 'nothing written',
   once: 'already said (only once)',
   daily: 'already said today',
@@ -21,9 +21,10 @@ const REASONS: Record<NotChosen, string> = {
   facts: 'a more specific line fits',
   round: 'already said this round',
   last: 'it was said last time',
+  own: 'their own words come first',
 };
 
-const pickOne = (lines: StudioLine[]) => {
+export const pickOne = (lines: StudioLine[]) => {
   let at = Math.random() * lines.reduce((sum, line) => sum + line.weight, 0);
   return lines.find((line) => (at -= line.weight) < 0) ?? lines[lines.length - 1];
 };

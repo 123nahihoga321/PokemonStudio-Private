@@ -102,7 +102,7 @@ export const EFFECT_LIST_VALIDATOR = z.array(EFFECT_VALIDATOR);
 export const KNOWN_SIGNALS = [
   'quest.started', 'quest.stage', 'quest.objective', 'quest.finished', 'quest.failed', 'quest.rewarded', 'character.talked', 'battle.won',
   'battle.lost', 'pokemon.caught', 'pokemon.seen', 'pokemon.defeated', 'egg.obtained', 'egg.hatched', 'item.obtained', 'item.lost', 'map.entered',
-  'time.day', 'type.talked', 'item.given', 'choice.made', 'line.heard',
+  'time.day', 'type.talked', 'item.given', 'choice.made', 'line.heard', 'place.entered',
 ] as const;
 
 /** A new leaf of a kind with sensible defaults */

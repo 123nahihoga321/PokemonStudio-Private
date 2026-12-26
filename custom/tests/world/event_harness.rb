@@ -79,6 +79,7 @@ end
 # Minimal Game_Character: just what Game_Event (real code) calls
 class Game_Character
   attr_accessor :x, :y, :z, :direction, :character_name, :move_route_forcing, :forced_route, :locked, :id, :opacity
+  attr_accessor :through
   attr_reader :tile_id
   def initialize = (@x = @y = @z = 0; @direction = 2; @character_name = '')
   def moveto(x, y) = (@x = x; @y = y)
@@ -136,6 +137,7 @@ class Game_Map
   def setup(map_id) = (@map_id = map_id; @events = {}; @events_sym_to_id = { player: -1 })
   def refresh = @events.each_value(&:refresh)
   def camera_moving = false
+  def update = @events&.each_value(&:update)
 end
 lines = PsdkLoader.read(dir, '0_Dependencies.rb')
 rpg = %w[AudioFile Event EventCommand MoveCommand MoveRoute].map do |name|
@@ -166,3 +168,4 @@ end
 Kernel.load(File.join(dir, '4_Systems_806_World_Events.rb'))
 Kernel.load(File.join(dir, '4_Systems_807_World_Dialogue.rb'))
 Kernel.load(File.join(dir, '4_Systems_809_World_Lines.rb')) if File.exist?(File.join(dir, '4_Systems_809_World_Lines.rb'))
+Kernel.load(File.join(dir, '4_Systems_810_World_Places.rb'))

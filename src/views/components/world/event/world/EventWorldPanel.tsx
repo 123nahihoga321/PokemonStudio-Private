@@ -2,8 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { askConfirm } from '@components/worldLogic/askConfirm';
 import { useNavigate } from 'react-router-dom';
 import type { StudioEvent, StudioEventState, StudioEventStateMovement } from '@modelEntities/event/event';
-import type { StudioEventPlacement, StudioEventPlacements } from '@modelEntities/eventPlacements';
-import type { DbSymbol } from '@modelEntities/dbSymbol';
+import { newPlacement, newPlacementsFile, type StudioEventPlacement, type StudioEventPlacements } from '@modelEntities/eventPlacements';
 import { INTERACTION_TRIGGERS } from '@modelEntities/event/startCommands/start';
 import { unknownRouteWords } from '@modelEntities/event/worldCommands/worldCommands';
 import { createEventState } from '@utils/entityCreation';
@@ -300,7 +299,7 @@ const StateEditor = ({ state, data, onChange, onDelete }: StateEditorProps) => {
 
 /** Placement file of a map (created when the first event is placed there) */
 const fileForMap = (files: Record<string, StudioEventPlacements>, map: { id: number; dbSymbol: string }): StudioEventPlacements =>
-  files[map.dbSymbol] ?? { klass: 'EventPlacements', id: map.id, dbSymbol: map.dbSymbol as DbSymbol, mapId: map.id, nextUid: 1, placements: [] };
+  files[map.dbSymbol] ?? newPlacementsFile(map);
 
 const PlacementsTab = ({ event }: { event: StudioEvent }) => {
   const { files, maps, update } = useEventPlacements();
@@ -312,16 +311,8 @@ const PlacementsTab = ({ event }: { event: StudioEvent }) => {
   const remove = (file: StudioEventPlacements, uid: number) => update({ [file.dbSymbol]: { ...file, placements: file.placements.filter((p) => p.uid !== uid) } });
   const add = (map: { id: number; dbSymbol: string }, from?: StudioEventPlacement) => {
     const file = fileForMap(files, map);
-    const placement: StudioEventPlacement = {
-      uid: file.nextUid,
-      event: event.dbSymbol,
-      x: from?.x ?? 0,
-      y: from?.y ?? 0,
-      z: 0,
-      direction: from?.direction ?? 2,
-      alias: from?.alias ?? '',
-      appearance: null,
-    };
+    // words of their own stay on the old map: their texts are in that map's file
+    const placement = newPlacement(file.nextUid, { ...from, event: event.dbSymbol, lines: [], nextLineKey: 1, appearance: null });
     return { ...file, nextUid: file.nextUid + 1, placements: [...file.placements, placement] };
   };
   const moveToMap = (file: StudioEventPlacements, placement: StudioEventPlacement, mapSymbol: string) => {
@@ -335,7 +326,7 @@ const PlacementsTab = ({ event }: { event: StudioEvent }) => {
   return (
     <>
       <div className="muted" style={{ marginBottom: 6 }}>
-        Type the tile coordinates (as in Tiled). One event can be placed many times; each placement keeps its own "once" and saved data.
+        Easier on the map: World › Maps, click a tile › Event. Here you type the tile coordinates (as in Tiled). One event can be placed many times; each placement keeps its own "once" and saved data.
       </div>
       <button className="primary" onClick={() => update({ [mapList[0].dbSymbol]: add(mapList[0]) })}>
         ＋ Place on a map

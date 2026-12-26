@@ -65,8 +65,15 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
 const TargetInput = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => {
   const [state] = useGlobalState();
   const aliases = useMemo(
-    () => [...new Set(Object.values(state.projectData.eventPlacements ?? {}).flatMap((file) => file.placements.map((p) => p.alias).filter(Boolean)))].sort(),
-    [state.projectData.eventPlacements],
+    () =>
+      [
+        ...new Set([
+          ...Object.values(state.projectData.eventPlacements ?? {}).flatMap((file) => file.placements.map((p) => p.alias).filter(Boolean)),
+          // named characters are found by their own name (H2)
+          ...Object.values(state.projectData.characters ?? {}).flatMap((character) => (character.places.length ? [character.dbSymbol as string] : [])),
+        ]),
+      ].sort(),
+    [state.projectData.eventPlacements, state.projectData.characters],
   );
   return <SymbolInput label="Target" list={['this', 'player', ...aliases]} value={value} onChange={onChange} free />;
 };

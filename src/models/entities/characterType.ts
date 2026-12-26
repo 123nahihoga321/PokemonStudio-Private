@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CHARACTER_FIRST_FREE_TEXT_ID, CHARACTER_VOICE_VALIDATOR, type StudioCharacter } from './character';
 import { POSITIVE_OR_ZERO_INT } from './common';
 import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
+import type { StudioPlacedPerson } from './eventPlacements';
 import { LINE_VALIDATOR } from './line';
 
 // Background types (Habitat H1): "Sailor", "Kid", "Old villager" share a look, a voice and lines.
@@ -28,11 +29,14 @@ export const CHARACTER_TYPE_VALIDATOR = z.object({
 });
 export type StudioCharacterType = z.infer<typeof CHARACTER_TYPE_VALIDATOR>;
 
-/** Anyone who has lines */
-export type StudioSpeaker = StudioCharacter | StudioCharacterType;
+/** Anyone with a file of their own who has lines */
+export type StudioNamedSpeaker = StudioCharacter | StudioCharacterType;
+/** Anyone who has lines, people and signs placed on a map included (H2) */
+export type StudioSpeaker = StudioNamedSpeaker | StudioPlacedPerson;
 export type SpeakerCollection = 'characters' | 'characterTypes';
 
-/** Name of a speaker in memory and in the editors: "tomas", or "@sailor" for a background type (same as the game) */
+/** Name of a speaker in memory and in the editors: "tomas", "@sailor" for a background type, "map012#7" for someone placed (same as the game) */
 export const speakerKey = (speaker: Pick<StudioSpeaker, 'klass' | 'dbSymbol'>) => (speaker.klass === 'CharacterType' ? `@${speaker.dbSymbol}` : `${speaker.dbSymbol}`);
+/** For characters and background types only (see isPlacedKey) */
 export const speakerCollection = (key: string): SpeakerCollection => (key.startsWith('@') ? 'characterTypes' : 'characters');
 export const speakerSymbol = (key: string) => key.replace(/^@/, '');

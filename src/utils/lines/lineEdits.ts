@@ -57,7 +57,7 @@ export const removeLine = (source: StudioSpeaker, key: number): StudioSpeaker =>
 };
 
 /** Every place a scene's blocks name a text: read or replaced through `map` */
-const mapSceneTexts = (blocks: StudioConversationBlock[], map: (id: number) => number): StudioConversationBlock[] => {
+export const mapSceneTexts = (blocks: StudioConversationBlock[], map: (id: number) => number): StudioConversationBlock[] => {
   const copy = cloneEntity(blocks);
   walkConversationBlocks(copy, (block) => {
     if (block.kind === 'line') {

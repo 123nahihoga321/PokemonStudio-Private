@@ -1,6 +1,6 @@
 import { useGlobalState } from '@src/GlobalStateProvider';
-import type { StudioEventPlacements } from '@modelEntities/eventPlacements';
-import { SavingMap } from '@utils/SavingUtils';
+import { peopleFile, type StudioEventPlacements } from '@modelEntities/eventPlacements';
+import { SavingMap, SavingTextMap } from '@utils/SavingUtils';
 
 /** Placement files (one per map), written together so a placement can move from one map to another in one change */
 export const useEventPlacements = () => {
@@ -19,4 +19,38 @@ export const useEventPlacements = () => {
     });
 
   return { files: state.projectData.eventPlacements ?? {}, maps: state.projectData.maps ?? {}, update };
+};
+
+/**
+ * When maps are deleted, who stands there goes too: placements, their words, and the places of named characters. A new map can
+ * get the number of a deleted one and must start empty (Habitat H2).
+ */
+export const useDeleteMapPeople = () => {
+  const [, setState] = useGlobalState();
+  return (symbols: string[]) =>
+    setState((current) => {
+      const ids = symbols.flatMap((symbol) => current.projectData.maps[symbol]?.id ?? []);
+      const savingData = new SavingMap(current.savingData.map);
+      const savingText = new SavingTextMap(current.savingText.map);
+      const eventPlacements = { ...current.projectData.eventPlacements };
+      const characters = { ...current.projectData.characters };
+      const projectText = { ...current.projectText };
+      symbols.forEach((symbol) => {
+        if (!eventPlacements[symbol]) return;
+        delete eventPlacements[symbol];
+        savingData.set({ key: 'eventPlacements', id: symbol }, 'DELETE');
+      });
+      ids.map(peopleFile).forEach((file) => {
+        if (!projectText[file]) return;
+        delete projectText[file];
+        savingText.set(file, 'DELETE');
+      });
+      Object.values(characters).forEach((character) => {
+        const places = character.places.filter((place) => !ids.includes(place.map));
+        if (places.length === character.places.length) return;
+        characters[character.dbSymbol] = { ...character, places };
+        savingData.set({ key: 'characters', id: character.dbSymbol }, 'UPDATE');
+      });
+      return { ...current, projectData: { ...current.projectData, eventPlacements, characters }, savingData, savingText, projectText };
+    });
 };

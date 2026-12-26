@@ -1,0 +1,289 @@
+// The map view (Habitat H2.1) with mouse and keyboard in a real Chromium: the owner's playtest steps, then what Studio saved is
+// written to <export>-map for the game (custom/tests/world/world_places_test.rb plays it).
+// One-time: npm i --no-save esbuild playwright    Run: node custom/tests/map/run.mjs [screenshot folder]
+// CHROMIUM = path of the browser; VERDIA_EXPORT = export folder (default /tmp/verdia-studio-export)
+import { build } from 'esbuild';
+import { createRequire } from 'module';
+import fs from 'fs/promises';
+import http from 'http';
+import os from 'os';
+import path from 'path';
+import zlib from 'zlib';
+const { chromium } = createRequire(process.env.PLAYWRIGHT ?? import.meta.url)('playwright');
+const here = path.dirname(new URL(import.meta.url).pathname);
+const out = await fs.mkdtemp(path.join(os.tmpdir(), 'verdia-map-'));
+const shots = process.argv[2];
+
+// ---- pictures: ground with walls on top, character sheets of 4 x 4 frames ------------------------------------------------------
+const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc = (bytes) => { let c = 0xffffffff; for (const b of bytes) c = crcTable[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+const chunk = (type, data) => { const body = Buffer.concat([Buffer.from(type), data]); const size = Buffer.alloc(4); size.writeUInt32BE(data.length); const sum = Buffer.alloc(4); sum.writeUInt32BE(crc(body)); return Buffer.concat([size, body, sum]); };
+const png = (width, height, color) => {
+  const rows = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const at = y * (width * 4 + 1) + 1 + x * 4; const c = color(x, y); rows[at] = c[0]; rows[at + 1] = c[1]; rows[at + 2] = c[2]; rows[at + 3] = c[3] ?? 255; }
+  const head = Buffer.alloc(13); head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head[8] = 8; head[9] = 6;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows, { level: 1 })), chunk('IEND', Buffer.alloc(0))]);
+};
+const ground = (a, b) => (x, y) => (y < 64 ? [90, 84, 100] : ((x >> 5) + (y >> 5)) % 2 ? a : b);
+const person = (shirt) => (x, y) => { const fx = x % 32, fy = y % 48, row = Math.floor(y / 48); if (fy < 8 || fx < 8 || fx > 23) return [0, 0, 0, 0]; if (fy < 22) { const face = { 0: fx > 10 && fx < 21 && fy > 13, 1: fx < 14 && fy > 13, 2: fx > 17 && fy > 13, 3: false }[row]; return face ? [240, 200, 160] : [90, 50, 30]; } return fy < 38 ? shirt : [40, 40, 70]; };
+const images = {
+  'Data/Tiled/Overviews/harbour.png': png(1280, 960, ground([96, 160, 90], [104, 170, 96])), 'Data/Tiled/Overviews/inn.png': png(480, 384, ground([150, 110, 70], [160, 120, 78])),
+  'graphics/characters/npc_a': png(128, 192, person([60, 90, 200])), 'graphics/characters/npc_b': png(128, 192, person([190, 80, 60])), 'graphics/characters/npc_c': png(128, 192, person([90, 160, 90])),
+};
+
+await build({
+  entryPoints: [path.join(here, 'map_entry.tsx')], bundle: true, platform: 'browser', format: 'iife', jsx: 'automatic', outfile: path.join(out, 'map.js'), logLevel: 'error',
+  define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}', global: 'window' },
+  loader: { '.png': 'dataurl', '.ttf': 'dataurl', '.woff': 'dataurl', '.woff2': 'dataurl', '.otf': 'dataurl' },
+  alias: { '@src/GlobalStateProvider': path.join(here, '../render/world_stub.tsx'), '@src/i18n': path.join(here, '../render/i18n_stub.ts') },
+  plugins: [
+    { name: 'svg', setup(b) { b.onLoad({ filter: /\.svg$/ }, () => ({ contents: 'export default () => null;', loader: 'js' })); } },
+    // project:// only exists in Electron
+    { name: 'images', setup(b) { b.onLoad({ filter: /ResourceImage\.tsx$/ }, async (args) => ({ contents: (await fs.readFile(args.path, 'utf8')).replace("'project://--/'", 'window.location.origin + "/project/"'), loader: 'tsx' })); } },
+    { name: 'select-options', setup(b) { b.onLoad({ filter: /hooks[\\/]useSelectOptions\.ts$/ }, async (args) => {
+      const marker = 'export const addSelectOption = (key: TextSourceKey, state: State) => {';
+      return { contents: (await fs.readFile(args.path, 'utf8')).replace(marker, `${marker}\n  if ((globalThis as any).__SKIP_SELECT_OPTIONS__) return;`), loader: 'ts' };
+    }); } },
+  ],
+});
+const api = `window.__SKIP_SELECT_OPTIONS__ = true; window.api = { isDev: false, platform: 'win32', shortcut: { on: () => {}, removeListener: () => {} }, log: { error: () => {}, info: () => {} },
+  fileExists: ({ filePath }, done) => (setTimeout(() => done({ result: !/map014|Overviews\\/\\.png/.test(filePath) })), () => {}),
+  worldStateImportSources: (_, done) => (setTimeout(() => done({ storyEvents: JSON.stringify({ npcs: { 12: [{ name: 'Old Marek', x: 5, y: 25, graphic: 'npc_a', dir: 'up', event: 'marek' }] } }) })), () => {}),
+  readRMXPEvents: ({ mapId }, done) => (setTimeout(() => done({ rmxpEvents: mapId === 12 ? [{ id: 4, name: 'EV004', x: 3, y: 25, pages: [{ graphic: { characterName: '', direction: 2 } }] }] : [] })), () => {}),
+};`;
+await fs.writeFile(path.join(out, 'index.html'), '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="map.css"><style>html,body,#root{height:100%;margin:0}#root{display:flex;height:100vh}</style><div id="root"></div><div id="dialogs"></div><script>' + api + '</script><script src="map.js"></script>');
+const server = http.createServer(async (req, res) => {
+  const url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (url.startsWith('/project/')) {
+    const name = url.slice(9);
+    images['Data/Tiled/Overviews/big.png'] ??= name.endsWith('big.png') ? png(6400, 6400, ground([96, 160, 90], [104, 170, 96])) : undefined;
+    const image = images[name];
+    res.statusCode = image ? 200 : 404;
+    return res.end(image);
+  }
+  const file = path.join(out, path.basename(url) || 'index.html');
+  try { const body = await fs.readFile(file); res.setHeader('content-type', { '.js': 'text/javascript', '.css': 'text/css' }[path.extname(file)] ?? 'text/html'); res.end(body); } catch { res.statusCode = 404; res.end(); }
+}).listen(0, '127.0.0.1');
+await new Promise((done) => server.once('listening', done));
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, args: ['--no-sandbox'] });
+
+let failed = 0;
+const expect = (label, ok) => { if (!ok) failed++; console.log(ok ? 'PASS' : 'FAIL', label); };
+let page;
+const open = async (query = '') => {
+  await page?.close();
+  page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  page.on('pageerror', (e) => { failed++; console.log('FAIL page error:', e.message, e.stack?.split('\n').slice(1, 4).join(' | ')); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) { failed++; console.log('FAIL console:', m.text().slice(0, 300)); } });
+  await page.goto(`http://127.0.0.1:${server.address().port}/?${query}`);
+  await page.waitForSelector('.react-flow__node');
+  await settle(700);
+};
+/** Longer than the time in which two changes count as one undo step */
+const settle = (ms = 320) => page.waitForTimeout(ms);
+const data = () => page.evaluate(() => { const s = window.getTestState(); return { ...s.projectData, text: s.projectText, saving: [...s.savingData.map], selected: s.selectedDataIdentifier }; });
+const file = async (map = 'map012') => (await data()).eventPlacements[map];
+const shot = async (name) => shots && page.screenshot({ path: path.join(shots, `${name}.png`) });
+/** Middle of a tile of the open map, in the window */
+const tile = (x, y) => page.evaluate(([tx, ty]) => {
+  const box = document.querySelector('.react-flow__node-picture[data-id="ground"]').getBoundingClientRect();
+  const s = window.getTestState(); const size = s.projectData.maps[s.selectedDataIdentifier.map].tileMetadata;
+  return { x: box.left + ((tx + 0.5) * box.width) / size.width, y: box.top + ((ty + 0.5) * box.height) / size.height };
+}, [x, y]);
+const clickTile = async (x, y, options) => { const p = await tile(x, y); await page.mouse.click(p.x, p.y, options); await settle(80); };
+const dragTile = async (from, to) => { const a = await tile(...from), b = await tile(...to); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(a.x + 5, a.y + 5, { steps: 3 }); await page.mouse.move(b.x, b.y, { steps: 10 }); await page.mouse.up(); await settle(); };
+const press = async (key) => { await page.keyboard.press(key); await settle(); };
+const dialog = () => page.getByRole('dialog', { name: 'What goes here?' });
+const pick = async (label) => { await dialog().locator('button.row', { hasText: label }).first().click(); await settle(); };
+const card = () => page.locator('[data-card]');
+const thing = (id) => page.locator(`[data-thing="${id}"]`).first();
+const isHere = (id) => thing(id).getAttribute('data-here').then((value) => value === 'true');
+
+try {
+  // ---- 1. open -----------------------------------------------------------------------------------------------------------------
+  await open();
+  expect('the map opens with its name, picture and everyone on it', (await page.locator('h3').first().textContent()) === 'Verdale Harbour' && (await page.locator('.react-flow__node-thing').count()) === 4);
+  expect('the page fits the window under the Windows title bar', await page.evaluate(() => { const b = document.querySelector('.react-flow').getBoundingClientRect(); return b.bottom <= innerHeight && b.bottom > innerHeight - 60 && b.right <= innerWidth - 379; }));
+  expect('its picture is drawn', await page.evaluate(() => { const c = document.querySelector('[data-id="ground"] canvas'); return c.width === 1280 && c.getContext('2d').getImageData(200, 500, 1, 1).data[1] > 100; }));
+  expect('older events are there in grey and can be hidden', (await thing('r:4').count()) === 1 && (await thing('n:0').count()) === 1);
+  await page.getByText('older (2)').click(); await settle(80);
+  expect('... hidden', (await thing('r:4').count()) === 0);
+  await page.getByText('older (2)').click(); await settle(80);
+  const hoverText = async (x, y) => { const p = await tile(x, y); await page.mouse.move(p.x, p.y); await settle(60); return page.evaluate(() => [...document.querySelectorAll('div.muted')].map((d) => d.textContent).find((t) => /^x \d+, y/.test(t))); };
+  expect('hovering tells the tile and whether it is a wall', (await hoverText(10, 1)) === 'x 10, y 1 · wall' && (await hoverText(10, 12)) === 'x 10, y 12 · walkable');
+  await shot('1-open');
+
+  // ---- 2. two villagers, one with a line of his own ---------------------------------------------------------------------------------
+  await clickTile(10, 12);
+  await pick('Person'); await shot('2-person');
+  await pick('Old villager');
+  await clickTile(12, 12); await pick('Person'); await pick('Old villager');
+  let f = await file();
+  expect('two clicks put a villager on the tile, with no event file', f.placements.length === 4 && f.placements[2].who === '@old_villager' && f.placements[2].event === '' && f.placements[2].x === 10 && f.placements[2].y === 12 && f.placements[3].uid === 4 && f.nextUid === 5);
+  expect('his card is open and he looks like his type', (await card().getAttribute('data-card')) === 'p:map012:4' && (await thing('p:map012:4').locator('.sprite').getAttribute('data-sprite')) === 'npc_b');
+  await card().getByRole('button', { name: 'Add a line: Only this one says' }).click(); await settle();
+  await card().locator('[data-lines="map012#4"] textarea').first().fill('Mind the third plank.');
+  await card().locator('[data-lines="map012#4"] textarea').first().blur(); await settle();
+  f = await file();
+  let d = await data();
+  expect('a line of his own: words in the map\'s file', f.placements[3].lines.length === 1 && f.csvFileId === 740012 && d.text[740012][f.placements[3].lines[0].text + 1][0] === 'Mind the third plank.');
+  const said = async () => { await card().getByRole('button', { name: /Talk to/ }).click(); await settle(60); return (await card().getByLabel('They said').textContent()).trim(); };
+  const talks = [await said(), await said(), await said(), await said()];
+  expect('talking: his own words, then the shared ones, then a new round', talks[0] === 'Mind the third plank.' && talks.slice(1, 3).sort().join() === 'My knees hurt.,Nice weather.' && talks[3] === 'Mind the third plank.');
+  await shot('3-own-line');
+
+  // ---- 3. a named character: one person, several places --------------------------------------------------------------------------------
+  await clickTile(20, 20); await pick('Person'); await pick('Tomas');
+  d = await data();
+  expect('Tomas stands here: the place is in his own file', d.characters.tomas.places.length === 1 && d.characters.tomas.places[0].map === 12 && d.characters.tomas.places[0].x === 20 && (await file()).placements.length === 4);
+  const openMap = (symbol) => page.evaluate((map) => { const s = window.getTestState(); window.setTestState({ ...s, selectedDataIdentifier: { ...s.selectedDataIdentifier, map } }); }, symbol);
+  await openMap('map013'); await settle(600);
+  await clickTile(4, 6);
+  await dialog().getByLabel('Search what to place').fill('tom'); await settle(60);
+  await page.keyboard.press('Enter'); await settle(80);
+  expect('placing him again asks what is meant', /is one person/.test(await dialog().textContent()));
+  await shot('4-also-here');
+  await pick('Also here, when');
+  await card().getByLabel('Add condition').selectOption('period'); await settle();
+  d = await data();
+  expect('"Also here, when…": a second place, first in his list, at night', d.characters.tomas.places.length === 2 && d.characters.tomas.places[0].map === 13 && JSON.stringify(d.characters.tomas.places[0].when) === '{"all":[{"kind":"period","periods":["night"]}]}');
+
+  // ---- 4. as if ---------------------------------------------------------------------------------------------------------------------------
+  const inn = 'c:tomas:p2', harbour = 'c:tomas:p1';
+  expect('by day he is not at the inn', !(await isHere(inn)));
+  await page.getByRole('button', { name: /^As if/ }).click(); await page.getByLabel('time of day', { exact: true }).selectOption('night'); await settle(80);
+  expect('as if night: he is', await isHere(inn));
+  await page.keyboard.press('Escape'); await openMap('map012'); await settle(600);
+  await page.getByRole('button', { name: /^As if/ }).click(); await page.getByLabel('time of day', { exact: true }).selectOption('night'); await settle(80);
+  expect('as if night at the harbour: an outline', !(await isHere(harbour)));
+  await shot('5-as-if');
+  await page.getByRole('button', { name: 'Back to a new game' }).click(); await settle(80);
+  expect('back to a new game: he is here again', await isHere(harbour));
+
+  // ---- 5. move, copy to another map, delete, undo ----------------------------------------------------------------------------------------------
+  await dragTile([12, 12], [15, 14]);
+  f = await file();
+  expect('dragging moves by whole tiles', f.placements[3].x === 15 && f.placements[3].y === 14);
+  await press('ArrowRight');
+  expect('arrow keys move what is picked', (await file()).placements[3].x === 16);
+  await page.keyboard.press('Control+C'); await openMap('map013'); await settle(600);
+  const target = await tile(8, 8); await page.mouse.move(target.x, target.y); await settle(60); await press('Control+V');
+  let innFile = await file('map013'); d = await data();
+  expect('copied to another map with words of its own', innFile.placements.length === 1 && innFile.placements[0].x === 8 && innFile.placements[0].y === 8 && innFile.placements[0].lines.length === 1 && d.text[740013][innFile.placements[0].lines[0].text + 1][0] === 'Mind the third plank.');
+  await press('Delete');
+  expect('Delete removes it', (await file('map013')).placements.length === 0);
+  await press('Control+Z');
+  expect('Ctrl+Z brings it back', (await file('map013')).placements.length === 1);
+  await press('Control+Z');
+  innFile = await file('map013');
+  expect('... and again: not pasted; its number is not used again', innFile.placements.length === 0 && innFile.nextUid === 2);
+  await openMap('map012'); await settle(600);
+  await press('Control+Z'); await press('Control+Z');
+  expect('undo reaches the other map too', (await file()).placements[3].x === 12 && (await file()).placements[3].y === 12);
+  await press('Control+Y'); await press('Control+Shift+Z');
+  expect('redo', (await file()).placements[3].x === 16);
+  const a = await tile(8, 10), b = await tile(18, 16);
+  await page.keyboard.down('Shift'); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 8 }); await page.mouse.up(); await page.keyboard.up('Shift'); await settle();
+  expect('a box picks several', /2 things/.test(await page.locator('body').textContent()));
+  await press('ArrowDown');
+  f = await file();
+  expect('... and they move together', f.placements[2].y === 13 && f.placements[3].y === 15);
+  await press('Control+Z');
+
+  // ---- 6. area, memory, sign, spot ----------------------------------------------------------------------------------------------------------------
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '▦ Area' }).click(); await settle(80);
+  await dragTile([22, 18], [27, 21]);
+  f = await file();
+  expect('an area is drawn by dragging', f.areas.length === 1 && JSON.stringify(f.areas[0].rects) === '[{"x":22,"y":18,"w":6,"h":4}]' && f.areas[0].key === 'a1');
+  await card().getByLabel('Name', { exact: true }).fill('pier'); await page.keyboard.press('Enter'); await settle();
+  await clickTile(20, 20);
+  expect('clicking Tomas opens his card', (await card().getAttribute('data-card')) === harbour);
+  await card().getByRole('button', { name: 'Add a line: Tomas says' }).click(); await settle();
+  await card().locator('[data-line="2"] textarea').first().fill('So you saw the pier!'); await card().locator('[data-line="2"] textarea').first().blur(); await settle();
+  await card().locator('[data-line="2"]').getByLabel('When', { exact: true }).click(); await settle();
+  await card().locator('[data-line="2"]').getByLabel('Add condition').selectOption('happened'); await settle();
+  await card().locator('[data-line="2"]').getByLabel('What happened').selectOption('place.entered'); await settle();
+  await card().locator('[data-line="2"]').getByLabel('Who or what').selectOption({ label: 'pier (Verdale Harbour)' }); await settle();
+  await card().locator('[data-line="2"]').getByLabel('Role').selectOption('news'); await settle();
+  d = await data();
+  expect('Memory: visited the pier', JSON.stringify(d.characters.tomas.lines[1].when).includes('"signal":"place.entered","subject":"map012.a1"'));
+  await shot('6-pier');
+  await clickTile(6, 1); await pick('Sign');
+  await card().locator('textarea').first().fill('Verdale Harbour\n\nMind the gulls.'); await card().locator('textarea').first().blur(); await settle();
+  f = await file(); d = await data();
+  const sign = f.placements.find((p) => p.behaviours.length);
+  expect('a sign with its words, and no name', sign && sign.x === 6 && sign.y === 1 && sign.who === '' && d.text[740012][sign.lines[0].text + 1][0].startsWith('Verdale Harbour'));
+  await clickTile(24, 25); await pick('Spot'); await card().getByLabel('Name', { exact: true }).fill('bench'); await page.keyboard.press('Enter'); await settle();
+  await clickTile(20, 20); await card().getByLabel('Spot', { exact: true }).selectOption({ label: 'bench' }); await settle();
+  await clickTile(24, 25);
+  // Tomas and the spot share the tile: pick the spot in the list and move it
+  await page.getByRole('button', { name: '‹ Everything on this map' }).click(); await page.locator('[data-row="s:map012:s2"]').click(); await settle(400);
+  await press('ArrowRight');
+  d = await data();
+  const box = async (id) => (await thing(id).boundingBox()).x;
+  expect('moving a spot moves who stands on it', d.eventPlacements.map012.spots[0].x === 25 && d.characters.tomas.places[1].spot === 's2' && Math.abs((await box(harbour)) - (await box('s:map012:s2'))) < 2);
+
+  // ---- here when, problems, events ------------------------------------------------------------------------------------------------------------------
+  await clickTile(10, 12); // the first villager
+  await card().getByLabel('Here when', { exact: true }).last().click(); await settle();
+  await card().getByLabel('Add condition').last().selectOption('state'); await settle();
+  expect('"Here when" a flag: in a new game he is an outline', !(await isHere('p:map012:3')) && JSON.stringify((await file()).placements[2].here).includes('"uid":1'));
+  await card().getByLabel('Movement').selectOption('wander'); await settle();
+  await card().getByRole('button', { name: 'Face left' }).click(); await settle();
+  f = await file();
+  expect('he wanders and faces left', f.placements[2].movement.moveType === 1 && f.placements[2].direction === 4);
+  await clickTile(30, 20);
+  await page.getByRole('button', { name: 'Make this a simple person' }).click(); await settle(80); await page.getByRole('alertdialog').getByRole('button', { name: 'Make simple' }).click(); await settle();
+  d = await data();
+  expect('an event that only was someone with lines becomes a simple person; its file goes', d.eventPlacements.map012.placements[0].event === '' && d.eventPlacements.map012.placements[0].who === '@old_villager' && !d.events.villager_npc && d.saving.some(([k, v]) => k === 'events/villager_npc' && v === 'DELETE'));
+  await page.keyboard.press('Escape'); await press('Control+Z');
+  d = await data();
+  expect('Ctrl+Z brings the event back', !!d.events.villager_npc && d.eventPlacements.map012.placements[0].event === 'villager_npc' && d.saving.some(([k, v]) => k === 'events/villager_npc' && v === 'UPDATE'));
+  await press('Control+Y');
+  await clickTile(15, 20); await pick('Person');
+  await dialog().getByLabel('Search what to place').fill('Sailor Jim'); await settle(60); await pick('New background person');
+  d = await data();
+  expect('someone new without leaving the map', !!d.characterTypes.sailor_jim && d.text[d.characterTypes.sailor_jim.csvFileId][1][0] === 'Sailor Jim' && d.eventPlacements.map012.placements.slice(-1)[0].who === '@sailor_jim');
+  await page.getByRole('button', { name: 'Problems' }).click(); await settle(80);
+  expect('problems of the map in a list', /has no sprite|nothing to say/.test(await page.locator('body').textContent()));
+  await shot('7-problems');
+
+  // ---- the full editor --------------------------------------------------------------------------------------------------------------------------------
+  await clickTile(16, 14); await card().getByRole('button', { name: 'Open full editor' }).click(); await settle();
+  d = await data();
+  const villager = d.eventPlacements.map012.placements.find((p) => p.uid === 4);
+  expect('"Open full editor" gives him an event graph; he keeps his words', !!villager.event && d.events[villager.event].characterType === 'old_villager' && villager.lines.length === 1 && (await page.locator('[data-page]').textContent()) === `event ${villager.event}`);
+
+  // ---- export for the game ------------------------------------------------------------------------------------------------------------------------------
+  const folder = `${process.env.VERDIA_EXPORT ?? '/tmp/verdia-studio-export'}-map`;
+  await fs.rm(folder, { recursive: true, force: true });
+  const put = async (name, entities) => { await fs.mkdir(`${folder}/Data/Studio/${name}`, { recursive: true }); for (const [id, entity] of Object.entries(entities)) await fs.writeFile(`${folder}/Data/Studio/${name}/${id}.json`, JSON.stringify(entity, null, 2)); };
+  for (const name of ['eventPlacements', 'characters', 'characterTypes', 'events', 'worldStates']) await put(name, d[name]);
+  await fs.writeFile(`${folder}/texts.json`, JSON.stringify(Object.fromEntries(Object.entries(d.text).map(([id, rows]) => [id, rows.slice(1).map((row) => row[0])]))));
+
+  // ---- the owner's screen ---------------------------------------------------------------------------------------------------------------------------------
+  await open(); await page.setViewportSize({ width: 1366, height: 768 }); await settle(); await page.locator('[data-row="p:map012:1"]').click(); await settle(500); await shot('9-small-screen');
+  expect('1366 x 768: map and card side by side', await page.evaluate(() => document.querySelector('.react-flow').clientWidth > 500 && document.querySelector('[data-card]').getBoundingClientRect().right <= innerWidth));
+
+  // ---- a big map ----------------------------------------------------------------------------------------------------------------------------------------
+  await open('page=big'); await settle(1500);
+  expect('200 x 200 tiles with 300 people opens with the small picture', await page.evaluate(() => document.querySelector('[data-id="ground"] canvas').width === 2048 && !document.querySelector('[data-id="ground"] img') && document.querySelectorAll('.react-flow__node-thing').length === 300 + 2));
+  const frames = async (run) => { await page.evaluate(() => { window.times = []; let last = performance.now(); const tick = (now) => { window.times.push(now - last); last = now; window.ticking = requestAnimationFrame(tick); }; window.ticking = requestAnimationFrame(tick); }); await run(); return page.evaluate(() => { cancelAnimationFrame(window.ticking); const t = window.times.slice(1).sort((x, y) => x - y); return [t[Math.floor(t.length / 2)], t[Math.floor(t.length * 0.95)]].map((v) => Math.round(v)); }); };
+  const pan = async () => { await page.mouse.move(500, 700); await page.mouse.down(); for (let i = 0; i < 40; i++) await page.mouse.move(500 + i * 4, 700 - i * 4); await page.mouse.up(); };
+  const far = await frames(pan);
+  await page.mouse.move(760, 450); for (let i = 0; i < 9; i++) { await page.mouse.wheel(0, -240); await settle(30); }
+  await settle(1500);
+  const near = await frames(pan);
+  expect(`moving it: ${far[0]} ms a frame zoomed out, ${near[0]} ms close up (95%: ${far[1]} and ${near[1]}), without a graphics card`, far[0] <= 34 && near[0] <= 34);
+  expect('close up the full picture is used', await page.evaluate(() => getComputedStyle(document.querySelector('[data-id="ground"] img')).visibility === 'visible'));
+  await shot('8-big');
+} catch (e) {
+  failed++;
+  console.log('FAIL stopped:', e.message.split('\n').slice(0, 6).join(' | '), e.stack?.split('\n').find((row) => row.includes('run.mjs')));
+  await shot('failed');
+}
+await browser.close();
+server.close();
+console.log(`${failed} failure(s)`);
+process.exit(failed ? 1 : 0);

@@ -21,7 +21,7 @@ export const LoadProjectButton = ({ children }: LoadProjectButtonProps) => {
       { projectDirName },
       () => {
         loaderRef.current.close();
-        navigate('/dashboard');
+        navigate('/world/view'); // the map view is Studio's home (Habitat H2)
       },
       ({ errorMessage }) => loaderRef.current.setError('loading_project_error', errorMessage),
       (count) => loaderRef.current.setError('loading_project_error', t('integrity_message', { count }), true),

@@ -4,7 +4,8 @@ import type { GraphHistory } from '@hooks/useGraphHistory';
 /** ReactFlow only knows Backspace by default */
 export const DELETE_KEYS = ['Delete', 'Backspace'];
 
-const isTextField = (target: EventTarget | null) => {
+/** Is this a field one types in? (it keeps its own keys) */
+export const isTextField = (target: EventTarget | null) => {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable || target.tagName === 'TEXTAREA') return true;
   return target.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'range', 'color'].includes((target as HTMLInputElement).type);

@@ -145,6 +145,8 @@ const subjectOptions = (kind: string, data: WorldLogicData): PickOption[] => {
       return data.choiceScenes();
     case 'map':
       return data.maps.map(({ id, label }) => ({ id: String(id), label }));
+    case 'place':
+      return data.places;
     case 'trainer':
       return words(data.trainers);
     case 'item':

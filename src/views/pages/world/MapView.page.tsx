@@ -1,0 +1,163 @@
+import React, { useEffect, useState } from 'react';
+import { ReactFlowProvider } from '@xyflow/react';
+import { useNavigate } from 'react-router-dom';
+import { MapEmptyState } from '@components/world/map';
+import { MapEditorOverlay } from '@components/world/map/editors';
+import type { MapEditorAndDeletionKeys } from '@components/world/map/editors/MapEditorOverlay';
+import { MapImportOverlay, type MapImportEditorTitle } from '@components/world/map/editors/MapImport/MapImportOverlay';
+import { AsIf } from '@components/world/mapView/AsIf';
+import { MapCanvas, type AreaTool } from '@components/world/mapView/MapCanvas';
+import { MapSidePanel } from '@components/world/mapView/MapSidePanel';
+import { useMapView } from '@components/world/mapView/useMapView';
+import { WorldBoundary, WorldShell } from '@components/worldLogic/WorldShell';
+import { useDialogsRef } from '@hooks/useDialogsRef';
+import { useMapPage, useOverviewPage } from '@hooks/usePage';
+import { useOpenTiled } from '@hooks/useOpenTiled';
+import type { StudioMap } from '@modelEntities/map';
+import { useGlobalState } from '@src/GlobalStateProvider';
+import { giveEvent } from '@utils/map/mapEdits';
+import { MapPageStyle } from './Map.page';
+
+// The map used last, per project, so Studio opens where the author stopped
+const LAST_MAPS = 'verdiaLastMaps';
+const lastMaps = (): Record<string, string> => {
+  try {
+    return JSON.parse(localStorage.getItem(LAST_MAPS) ?? '{}');
+  } catch {
+    return {};
+  }
+};
+let restoredFor: string | undefined;
+
+const useLastMap = () => {
+  const [{ projectPath, projectData, selectedDataIdentifier }, setState] = useGlobalState();
+  const map = selectedDataIdentifier.map;
+  useEffect(() => {
+    if (!projectPath) return;
+    if (restoredFor !== projectPath) {
+      restoredFor = projectPath;
+      const last = lastMaps()[projectPath];
+      if (last && last !== map && projectData.maps?.[last]) return setState((state) => ({ ...state, selectedDataIdentifier: { ...state.selectedDataIdentifier, map: last } }));
+    }
+    try {
+      localStorage.setItem(LAST_MAPS, JSON.stringify({ ...lastMaps(), [projectPath]: map }));
+    } catch {
+      // only a convenience
+    }
+    return undefined;
+  }, [projectPath, map, projectData.maps, setState]);
+};
+
+/** World's first page and Studio's home: one map with everyone and everything on it (Habitat H2) */
+type Props = { /** the list of maps and World's tabs, left of the map */ listShown: boolean; onToggleList: () => void };
+export const MapViewPage = ({ listShown, onToggleList }: Props) => {
+  useLastMap();
+  const { map, hasMap } = useMapPage();
+  const dialogsRef = useDialogsRef<MapEditorAndDeletionKeys>();
+  const importRef = useDialogsRef<MapImportEditorTitle>();
+  if (!hasMap || !map)
+    return (
+      <MapPageStyle>
+        <MapEmptyState dialogsRef={dialogsRef} dialogsMapImportRef={importRef} />
+        <MapEditorOverlay ref={dialogsRef} />
+        <MapImportOverlay ref={importRef} closeParentDialog={() => {}} />
+      </MapPageStyle>
+    );
+  return (
+    <WorldShell style={{ flexDirection: 'column', minWidth: 0 }}>
+      <WorldBoundary title="The map view">
+        <ReactFlowProvider>
+          <OneMap map={map} listShown={listShown} onToggleList={onToggleList} />
+        </ReactFlowProvider>
+      </WorldBoundary>
+    </WorldShell>
+  );
+};
+
+const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) => {
+  const view = useMapView(map);
+  const overview = useOverviewPage();
+  const { checkMapOverview } = overview;
+  const navigate = useNavigate();
+  const openTiled = useOpenTiled();
+  const dialogsRef = useDialogsRef<MapEditorAndDeletionKeys>();
+  const [, setState] = useGlobalState();
+  const [tool, setTool] = useState<AreaTool>();
+  const [showNeighbours, setShowNeighbours] = useState(true);
+  const [tab, setTab] = useState<'things' | 'problems'>('things');
+  const [focus, setFocus] = useState<{ id: string; at: number } | undefined>();
+  const { undo, redo, canUndo, canRedo } = view.history;
+  const warnings = view.problems.filter((problem) => problem.level === 'warning').length;
+
+  useEffect(() => {
+    checkMapOverview();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map]);
+
+  /** The event graph of a thing; someone made from a card gets one and keeps their words */
+  const openEditor = (id: string) => {
+    const thing = view.byId.get(id);
+    if (!thing || thing.kind === 'old') return;
+    let event: string | undefined;
+    view.change((draft) => {
+      event = giveEvent(draft, id, thing.name);
+    });
+    if (!event) return;
+    setState((state) => ({ ...state, selectedDataIdentifier: { ...state.selectedDataIdentifier, event: event as string } }));
+    navigate('/world/events');
+  };
+
+  return (
+    <>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '8px 10px', borderBottom: '1px solid var(--line)' }}>
+        <button type="button" aria-pressed={listShown} title="Show or hide the list of maps, Events and Conversations" onClick={onToggleList}>
+          {listShown ? '◂ Maps' : '▸ Maps'}
+        </button>
+        <h3 style={{ margin: 0, fontSize: 16 }}>{view.data.mapName(map.id)}</h3>
+        <button type="button" title="Music, name, Tiled file, deletion" onClick={() => navigate('/world/map')}>
+          Data
+        </button>
+        <button type="button" disabled={!map.tiledFilename} title="Change the ground itself" onClick={() => openTiled(map.tiledFilename, dialogsRef)}>
+          Tiled
+        </button>
+        <AsIf view={view} />
+        <button type="button" aria-label="Problems" className={warnings ? 'warn' : undefined} onClick={() => (view.select([]), setTab('problems'))}>
+          ⚠ {warnings}
+        </button>
+        <span style={{ flex: 1 }} />
+        <button type="button" aria-pressed={!!tool} className={tool ? 'primary' : undefined} title="Draw a named zone on the ground" onClick={() => setTool(tool ? undefined : {})}>
+          ▦ Area
+        </button>
+        <label className="muted" title="Maps shown beside this one in the game">
+          <input type="checkbox" checked={showNeighbours} onChange={(e) => setShowNeighbours(e.target.checked)} /> neighbours
+        </label>
+        {view.old.length > 0 && (
+          <label className="muted" title="RPG Maker events and Story events people, in grey">
+            <input type="checkbox" checked={view.showOld} onChange={(e) => view.setShowOld(e.target.checked)} /> older ({view.old.length})
+          </label>
+        )}
+        <button type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}>
+          ↶
+        </button>
+        <button type="button" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!canRedo} onClick={redo}>
+          ↷
+        </button>
+      </div>
+      {overview.state === 'unavailable' && (
+        <div className="warn" style={{ padding: '6px 10px', display: 'flex', gap: 8, alignItems: 'center' }}>
+          {map.tiledFilename ? 'This map has no picture yet. You can already place people; Tiled makes the picture.' : 'This map has no Tiled file yet: choose one on its Data page.'}
+          {map.tiledFilename && (
+            <button type="button" disabled={overview.disabledGenerating} title={overview.disabledGenerating ? 'Set where Tiled is in the settings first' : undefined} onClick={() => void overview.onClickGenerating()}>
+              Make the picture
+            </button>
+          )}
+        </div>
+      )}
+      <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+        <MapCanvas view={view} ready={overview.state === 'available'} version={overview.version} tool={tool} setTool={setTool} showNeighbours={showNeighbours} focus={focus} onOpenEditor={openEditor} />
+        <MapSidePanel view={view} tab={tab} setTab={setTab} onFocus={(id) => setFocus({ id, at: Date.now() })} onOpenEditor={openEditor} setTool={setTool} />
+      </div>
+      <MapEditorOverlay ref={dialogsRef} />
+    </>
+  );
+};

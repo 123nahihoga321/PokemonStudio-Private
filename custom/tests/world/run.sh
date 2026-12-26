@@ -1,5 +1,5 @@
 #!/bin/sh
-# World system, Studio event, dialogue, quest and lines tests and benchmarks (milestones 1-4, Habitat H1), against the PSDK fork's real script files.
+# World system, Studio event, dialogue, quest and lines tests and benchmarks (milestones 1-4, Habitat H1 and H2.1), against the PSDK fork's real script files.
 # Usage from the repo root: sh custom/tests/world/run.sh <path to PSDK scripts folder>   (needs Ruby 3.x)
 # Run custom/tests/render/run.sh first: it exports what the event editor saves for the round-trip test.
 set -e
@@ -15,6 +15,8 @@ WORK="$(mktemp -d)"
 ruby -W0 "$DIR/world_quests_test.rb" "$1" "$WORK" bench /tmp/verdia-studio-export
 WORK="$(mktemp -d)"
 ruby -W0 "$DIR/world_lines_test.rb" "$1" "$WORK" bench
+WORK="$(mktemp -d)"
+ruby -W0 "$DIR/world_places_test.rb" "$1" "$WORK" bench /tmp/verdia-studio-export
 WORK="$(mktemp -d)"
 ruby "$DIR/world_bench.rb" "$1" "$WORK"
 if [ -d /tmp/verdia-studio-export ]; then

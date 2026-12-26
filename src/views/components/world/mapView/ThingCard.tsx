@@ -1,0 +1,387 @@
+import React, { useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import type { StudioDirection, StudioEventPlacement } from '@modelEntities/eventPlacements';
+import type { StudioSpeaker } from '@modelEntities/characterType';
+import { OptionalCondition, Row } from '@components/database/quest/design/designFields';
+import { describeCondition } from '@components/world/event/commands/world/worldCommandSummary';
+import { askConfirm } from '@components/worldLogic/askConfirm';
+import { NumberField } from '@components/worldLogic/fields';
+import { PickSelect } from '@components/worldLogic/PickSelect';
+import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
+import { CommitInput } from '@components/worldLogic/WorldShell';
+import { readSpeaker } from '@hooks/useDialogueData';
+import { useGlobalState } from '@src/GlobalStateProvider';
+import { withBarkLines } from '@utils/lines/lineEdits';
+import {
+  changeArea, changePlace, changeSpot, makeSimple, moveThings, placeCharacter, plainAppearance, removeThings, reorderPlace, simplePersonOf, turnThings,
+} from '@utils/map/mapEdits';
+import { zoneUsage } from '@utils/map/mapProblems';
+import { KIND_LABELS, type AreaThing, type CharacterThing, type EventThing, type MapThing, type OldThing, type PersonThing, type SignThing, type SpotThing } from '@utils/map/mapThings';
+import { Facing, LinesOf, Moves, Part, Problems, TryTalk } from './cardParts';
+import type { AreaTool } from './MapCanvas';
+import { Sprite } from './Sprite';
+import { speakersOf, type MapView } from './useMapView';
+import { useTalk } from './useTalk';
+
+type Props<T extends MapThing = MapThing> = { view: MapView; thing: T; onOpenEditor: (id: string) => void; setTool: (tool: AreaTool) => void };
+
+/** Everything about one thing, on the right of the map; the map stays usable */
+export const ThingCard = (props: Props) => {
+  const { view, thing, onOpenEditor } = props;
+  const look = view.looks.get(thing.id);
+  const problems = view.problems.filter((problem) => problem.id === thing.id);
+  const turnable = thing.kind !== 'area' && thing.kind !== 'old';
+  const remove = () => {
+    view.change((draft) => removeThings(draft, [thing.id]));
+    view.select([]);
+  };
+  return (
+    <div data-card={thing.id}>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 8 }}>
+        <span style={{ width: 44, height: 44, flex: 'none', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', background: 'var(--panel)', borderRadius: 8, overflow: 'hidden' }}>
+          {look?.look.sprite ? <Sprite name={look.look.sprite} direction={thing.direction} fit={40} /> : null}
+        </span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 16, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{thing.name}</div>
+          <div className="muted">
+            {KIND_LABELS[thing.kind]}
+            {look && !look.here && ' · not here now'}
+          </div>
+        </div>
+        {turnable && <Facing value={thing.direction} onChange={(direction) => view.change((draft) => turnThings(draft, [thing.id], direction))} />}
+      </div>
+      <Problems problems={problems} />
+      {thing.kind === 'person' && <PersonCard {...props} thing={thing} />}
+      {thing.kind === 'sign' && <SignCard {...props} thing={thing} />}
+      {thing.kind === 'character' && <CharacterCard {...props} thing={thing} />}
+      {thing.kind === 'event' && <EventCard {...props} thing={thing} />}
+      {thing.kind === 'spot' && <SpotCard {...props} thing={thing} />}
+      {thing.kind === 'area' && <AreaCard {...props} thing={thing} />}
+      {thing.kind === 'old' && <OldCard thing={thing} />}
+      {thing.kind !== 'old' && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+          {(thing.kind === 'person' || thing.kind === 'character' || thing.kind === 'event') && (
+            <button type="button" title="The event graph: for what this card cannot do. They keep their words." onClick={() => onOpenEditor(thing.id)}>
+              Open full editor
+            </button>
+          )}
+          {thing.kind !== 'area' && <Position view={view} thing={thing} />}
+          <button type="button" className="danger" style={{ marginLeft: 'auto' }} onClick={remove}>
+            {thing.kind === 'character' ? 'Remove this place' : 'Delete'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const Position = ({ view, thing }: { view: MapView; thing: MapThing }) => {
+  const move = (x: number, y: number) => view.change((draft) => moveThings(draft, [thing.id], { x: x - thing.x, y: y - thing.y }, view.size));
+  return (
+    <span className="muted">
+      x <NumberField label="X" value={thing.x} min={0} max={view.size.width - 1} onChange={(x) => move(x ?? 0, thing.y)} /> y <NumberField label="Y" value={thing.y} min={0} max={view.size.height - 1} onChange={(y) => move(thing.x, y ?? 0)} />
+    </span>
+  );
+};
+
+/** Whose lines this thing says, and what it would say now */
+const useSpeakers = (view: MapView, thing: MapThing) => {
+  const keys = speakersOf(thing, view.map);
+  const id = keys.join('|');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const speakers = useMemo(() => keys.flatMap((key) => readSpeaker(view.projectData, key) ?? []).map((speaker) => withBarkLines(speaker)), [view.projectData, id]);
+  const talkedTo = thing.kind === 'character' ? thing.character.dbSymbol : thing.kind === 'person' ? thing.placement.who : '';
+  return { speakers, talk: useTalk(view, speakers, talkedTo) };
+};
+const wordsOf = (view: MapView, speakers: StudioSpeaker[]) => (from: number, text: number | null) => (text === null || !speakers[from] ? '' : view.text(speakers[from].csvFileId, text));
+
+const useOpenPage = () => {
+  const [, setState] = useGlobalState();
+  const navigate = useNavigate();
+  return (field: 'character' | 'event' | 'conversation', id: string, path: string) => {
+    setState((current) => ({ ...current, selectedDataIdentifier: { ...current.selectedDataIdentifier, [field]: id } }));
+    navigate(path);
+  };
+};
+
+const placementEdit = (view: MapView, placement: StudioEventPlacement) => (change: Partial<StudioEventPlacement>) => view.change((draft) => draft.setPlacement(view.map.dbSymbol, placement.uid, change));
+
+const Alias = ({ placement, set }: { placement: StudioEventPlacement; set: (change: Partial<StudioEventPlacement>) => void }) => (
+  <Row label="Name for events">
+    <CommitInput ariaLabel="Name for events" placeholder="none" title="Move and teleport nodes find it by this name" value={placement.alias} style={{ width: 150 }} onCommit={(value) => set({ alias: value.toLowerCase().replace(/[^a-z0-9_-]+/g, '_') })} />
+  </Row>
+);
+
+const PlacedSprite = ({ view, placement, none, set }: { view: MapView; placement: StudioEventPlacement; none: string; set: (change: Partial<StudioEventPlacement>) => void }) => {
+  const look = placement.appearance?.appearance;
+  const sprite = look && !look.isFromTileset ? look.characterName : '';
+  return (
+    <Row label="Look">
+      <ProjectFileField
+        label="Sprite"
+        folder="graphics/characters"
+        extensions={['.png']}
+        value={sprite}
+        onChange={(characterName) => set({ appearance: characterName ? { ...(placement.appearance ?? plainAppearance(placement.direction)), appearance: { isFromTileset: false, characterName, pattern: 0 } } : null })}
+      />
+      {!sprite && <span className="muted">{view.looks.get(`p:${view.map.dbSymbol}:${placement.uid}`)?.look.sprite ? `now ${none}` : none}</span>}
+    </Row>
+  );
+};
+
+const PersonCard = ({ view, thing }: Props<PersonThing>) => {
+  const { placement } = thing;
+  const set = placementEdit(view, placement);
+  const open = useOpenPage();
+  const { speakers, talk } = useSpeakers(view, thing);
+  const [own, shared] = speakers;
+  const type = view.projectData.characterTypes?.[placement.who.slice(1)];
+  return (
+    <>
+      <Part title="Says">
+        <TryTalk talk={talk} name="them" words={wordsOf(view, speakers)} />
+        {own && <LinesOf key={own.dbSymbol} view={view} speaker={own} title="Only this one says" talk={talk} from={0} hint={own.lines.length ? undefined : 'Nothing of their own: they say what every one of their type says.'} />}
+        {type && (
+          <label style={{ display: 'block', margin: '6px 0' }}>
+            <input type="checkbox" checked={placement.shared} onChange={(e) => set({ shared: e.target.checked })} /> also says what every {thing.name} says, after their own words
+          </label>
+        )}
+        {shared && <LinesOf key={shared.dbSymbol} view={view} speaker={shared} title={`Every ${thing.name} says`} talk={talk} from={1} folded={!!own?.lines.length} hint={`Changing these changes every ${thing.name}, on every map.`} />}
+      </Part>
+      <Part title="Here when">
+        <OptionalCondition label="Here when" none="Always here." value={placement.here} onChange={(here) => set({ here })} data={view.data} />
+      </Part>
+      <Part title="Moves">{placement.event ? <span className="muted">Their event graph decides how they move and look.</span> : <Moves value={placement.movement} onChange={(movement) => set({ movement })} />}</Part>
+      <Part title="More">
+        <PlacedSprite view={view} placement={placement} none="one of their type's sprites" set={set} />
+        <Alias placement={placement} set={set} />
+        <button type="button" onClick={() => open('character', placement.who, '/database/characters')}>
+          Open {thing.name} in Characters
+        </button>
+      </Part>
+    </>
+  );
+};
+
+const SignCard = ({ view, thing }: Props<SignThing>) => {
+  const { placement } = thing;
+  const set = placementEdit(view, placement);
+  const { speakers, talk } = useSpeakers(view, thing);
+  return (
+    <>
+      <Part title="Says">
+        {speakers[0] && <LinesOf key={speakers[0].dbSymbol} view={view} speaker={speakers[0]} title="Words" talk={talk} from={0} onlyTalk hint="A sign can change with the story: give its lines a When." />}
+      </Part>
+      <Part title="Here when">
+        <OptionalCondition label="Here when" none="Always here." value={placement.here} onChange={(here) => set({ here })} data={view.data} />
+      </Part>
+      <Part title="More">
+        <PlacedSprite view={view} placement={placement} none="none: the sign is part of the map picture" set={set} />
+        <Alias placement={placement} set={set} />
+      </Part>
+    </>
+  );
+};
+
+const CharacterCard = ({ view, thing }: Props<CharacterThing>) => {
+  const { character, place } = thing;
+  const { speakers, talk } = useSpeakers(view, thing);
+  const open = useOpenPage();
+  const symbol = character.dbSymbol;
+  const file = view.projectData.eventPlacements?.[view.map.dbSymbol];
+  const set = (change: Parameters<typeof changePlace>[3]) => view.change((draft) => changePlace(draft, symbol, place.key, change));
+  const goTo = (key: string, map: number) => {
+    const target = Object.values(view.projectData.maps).find((entry) => entry.id === map);
+    if (!target) return;
+    if (target.dbSymbol !== view.map.dbSymbol) view.openMap(target.dbSymbol);
+    view.select([`c:${symbol}:${key}`]);
+  };
+  return (
+    <>
+      <Part title="Says">
+        <TryTalk talk={talk} name={thing.name} words={wordsOf(view, speakers)} />
+        {speakers[0] && <LinesOf key={symbol} view={view} speaker={speakers[0]} title={`${thing.name} says`} talk={talk} from={0} folded={speakers[0].lines.length > 6} />}
+      </Part>
+      <Part title="Places">
+        <div className="muted" style={{ marginBottom: 4 }}>
+          {thing.name} is at the first place whose “when” is true. They change place when the player does not see it.
+        </div>
+        {character.places.map((entry, i) => {
+          const current = entry.key === place.key;
+          return (
+            <div key={entry.key} data-place={entry.key} style={{ background: current ? 'var(--primary-soft)' : 'var(--card)', borderRadius: 8, padding: 6, margin: '4px 0' }}>
+              <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                <span className="muted">{i + 1}.</span>
+                <span role="button" style={{ flex: 1, cursor: 'pointer' }} onClick={() => goTo(entry.key, entry.map)}>
+                  {view.data.mapName(entry.map)} <span className="muted">x {entry.x} y {entry.y}</span>
+                </span>
+                <button type="button" aria-label="Move up" disabled={!i} onClick={() => view.change((draft) => reorderPlace(draft, symbol, entry.key, -1))}>
+                  ↑
+                </button>
+                <button type="button" aria-label="Move down" disabled={i === character.places.length - 1} onClick={() => view.change((draft) => reorderPlace(draft, symbol, entry.key, 1))}>
+                  ↓
+                </button>
+              </div>
+              {!current && <div className="muted">{entry.when ? `when ${describeCondition(entry.when, view.data)}` : 'otherwise'}</div>}
+              {current && (
+                <>
+                  <OptionalCondition label="Here when" none={character.places.length > 1 ? 'Whenever no place above fits.' : 'Always here.'} value={place.when} onChange={(when) => set({ when })} data={view.data} />
+                  {!!file?.spots.length && (
+                    <Row label="On the spot">
+                      <PickSelect label="Spot" none="none, on this tile" options={file.spots.map((spot) => ({ id: spot.key, label: spot.name || spot.key }))} value={place.spot} onChange={(spot) => set({ spot, ...(spot ? {} : { x: thing.x, y: thing.y }) })} />
+                    </Row>
+                  )}
+                  <Row label="Moves">{place.event ? <span className="muted">The event graph decides.</span> : <Moves value={place.movement} onChange={(movement) => set({ movement })} />}</Row>
+                  {place.event && (
+                    <Row label="Event graph">
+                      <code>{view.eventName(place.event)}</code>
+                      <button type="button" onClick={() => set({ event: '' })}>
+                        Stop using it here
+                      </button>
+                    </Row>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })}
+        <button type="button" title="A second place, next to this one, for another moment" onClick={() => view.change((draft) => placeCharacter(draft, view.map.dbSymbol, { x: Math.min(thing.x + 1, view.size.width - 1), y: thing.y }, symbol, { when: { all: [] } }))}>
+          ＋ Another place, when…
+        </button>
+      </Part>
+      <div style={{ marginBottom: 8 }}>
+        <button type="button" onClick={() => open('character', symbol, '/database/characters')}>
+          Open {thing.name} in Characters
+        </button>
+      </div>
+    </>
+  );
+};
+
+const EventCard = ({ view, thing, onOpenEditor }: Props<EventThing>) => {
+  const { placement } = thing;
+  const set = placementEdit(view, placement);
+  const event = view.projectData.events?.[placement.event];
+  const simple = simplePersonOf({ data: view.projectData }, placement);
+  return (
+    <>
+      <Part title="Event">
+        {event ? (
+          <>
+            <div>
+              <code>{placement.event}</code> <span className="muted">{Object.keys(event.commands).length} blocks</span>
+            </div>
+            {(event.states ?? []).map((state, i) => (
+              <div key={state.id} className={view.holds(state.condition) && (event.states ?? []).findIndex((s) => view.holds(s.condition)) === i ? undefined : 'muted'}>
+                {i + 1}. {state.name}: {describeCondition(state.condition, view.data)}
+              </div>
+            ))}
+            <button type="button" style={{ marginTop: 6 }} onClick={() => onOpenEditor(thing.id)}>
+              Open the graph
+            </button>
+          </>
+        ) : (
+          <span className="warn">This event was deleted.</span>
+        )}
+      </Part>
+      {simple && (
+        <Part title="Only someone with lines">
+          <div className="muted" style={{ marginBottom: 6 }}>
+            This event has no graph and one state: the card can do all of it, without an event file.
+          </div>
+          <button
+            type="button"
+            className="primary"
+            onClick={() =>
+              void askConfirm('They become a simple person of this map. The empty event is removed if nothing else uses it. Ctrl+Z brings it back.', 'Make simple').then(
+                (ok) => ok && view.change((draft) => makeSimple(draft, view.map.dbSymbol, placement.uid)),
+              )
+            }
+          >
+            Make this a simple person
+          </button>
+        </Part>
+      )}
+      <Part title="Here when">
+        <OptionalCondition label="Here when" none="Whenever one of its states is active." value={placement.here} onChange={(here) => set({ here })} data={view.data} />
+      </Part>
+      <Part title="More">
+        <Alias placement={placement} set={set} />
+      </Part>
+    </>
+  );
+};
+
+const NameField = ({ value, onChange }: { value: string; onChange: (name: string) => void }) => (
+  <Row label="Name">
+    <CommitInput ariaLabel="Name" value={value} style={{ flex: 1 }} onCommit={(name) => onChange(name.trim() || value)} />
+  </Row>
+);
+const Usage = ({ view, zone }: { view: MapView; zone: string }) => {
+  const used = useMemo(() => zoneUsage(view.projectData, view.data, view.map, zone), [view.projectData, view.data, view.map, zone]);
+  return (
+    <Part title="Used by">
+      {used.length ? used.map((entry) => <div key={entry}>{entry}</div>) : <span className="muted">Nothing yet. Memory can ask “Visited the spot or area”; events can start and quest goals can be done when the player walks in.</span>}
+    </Part>
+  );
+};
+
+const SpotCard = ({ view, thing }: Props<SpotThing>) => {
+  const { spot } = thing;
+  const set = (change: { name?: string; direction?: StudioDirection }) => view.change((draft) => changeSpot(draft, view.map.dbSymbol, spot.key, change));
+  return (
+    <>
+      <Part title="Spot">
+        <NameField key={spot.key} value={spot.name} onChange={(name) => set({ name })} />
+        <div className="muted">Moving the spot moves everyone who stands on it.</div>
+      </Part>
+      <Usage view={view} zone={spot.key} />
+    </>
+  );
+};
+
+const AreaCard = ({ view, thing, setTool }: Props<AreaThing>) => {
+  const { area } = thing;
+  const set = (change: Parameters<typeof changeArea>[3]) => view.change((draft) => changeArea(draft, view.map.dbSymbol, area.key, change));
+  return (
+    <>
+      <Part title="Area">
+        <NameField key={area.key} value={area.name} onChange={(name) => set({ name })} />
+        {area.rects.map((rect, i) => (
+          <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '4px 0' }}>
+            <span className="muted" style={{ flex: 1 }}>
+              x {rect.x} y {rect.y}, {rect.w} × {rect.h} tiles
+            </span>
+            {area.rects.length > 1 && (
+              <button type="button" aria-label="Remove this part" onClick={() => set({ rects: area.rects.filter((_, j) => j !== i) })}>
+                ✕
+              </button>
+            )}
+          </div>
+        ))}
+        <button type="button" onClick={() => setTool({ area: thing.id })}>
+          ＋ Draw another part
+        </button>
+        <div className="muted" style={{ marginTop: 4 }}>Drag it to move it, drag its corners to change its size.</div>
+      </Part>
+      <Usage view={view} zone={area.key} />
+    </>
+  );
+};
+
+const OldCard = ({ thing }: { thing: OldThing }) => (
+  <Part title="Made elsewhere">
+    <div>{thing.about}</div>
+    <div className="muted">
+      x {thing.x}, y {thing.y}. It keeps running as before; change it in {thing.from === 'story' ? 'Database › Story events' : 'its own editor'}.
+    </div>
+  </Part>
+);
+
+export const MANY = (view: MapView, ids: string[]) => ({
+  remove: () => {
+    view.change((draft) => removeThings(draft, ids));
+    view.select([]);
+  },
+  turn: (direction: StudioDirection) => view.change((draft) => turnThings(draft, ids, direction)),
+});

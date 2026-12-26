@@ -4,4 +4,3 @@ export { MapMenu } from './MapMenu';
 export { MapUpdate } from './MapUpdate';
 export { MapBreadcrumb } from './MapBreadcrumb';
 export { MapEmptyState } from './MapEmptyState';
-export { MapPlacedEvents } from './MapPlacedEvents';

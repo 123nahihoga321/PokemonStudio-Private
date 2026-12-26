@@ -29,17 +29,19 @@ const WorldBuildingNavigationStyle = styled(NavigationDatabaseStyle)`
 export const WorldNavigation = () => {
   const { t } = useTranslation();
   const location = useLocation();
-  const isMapPage = !!location.pathname.match(/^\/world\/(map|overview|maplink)/);
+  const isMapPage = !!location.pathname.match(/^\/world\/(view|map|overview|maplink)/);
 
   const routeLinks = {
     events: '/world/events',
     conversations: '/world/conversations',
+    view: '/world/view',
     map: '/world/map',
     maplink: '/world/maplink2',
   };
 
   const getMenuComponent = (pathname: string) => {
     switch (pathname) {
+      case routeLinks.view:
       case routeLinks.map:
       case routeLinks.maplink:
         return <MapMenu />;
@@ -56,7 +58,7 @@ export const WorldNavigation = () => {
     <WorldNavigationStyle>
       <WorldBuildingNavigationStyle>
         <WorlMapsEventDiv>
-          <NavigationDatabaseItem path={routeLinks.map} label={t('maps')} activeForced={isMapPage} />
+          <NavigationDatabaseItem path={routeLinks.view} label={t('maps')} activeForced={isMapPage} />
           <NavigationDatabaseItem path={routeLinks.events} label={t('events')} />
           <NavigationDatabaseItem path={routeLinks.conversations} label="Conversations" />
         </WorlMapsEventDiv>

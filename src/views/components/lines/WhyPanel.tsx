@@ -102,7 +102,7 @@ export const WhyPanel = ({ api, now, onOpen, onHide }: { api: LineApi; now: Situ
   );
 };
 
-const FactControl = ({ fact, value, onChange }: { fact: Fact; value: FactValue; onChange: (value: FactValue) => void }) => {
+export const FactControl = ({ fact, value, onChange }: { fact: Fact; value: FactValue; onChange: (value: FactValue) => void }) => {
   const { control, label } = fact;
   switch (control.type) {
     case 'yes_no':

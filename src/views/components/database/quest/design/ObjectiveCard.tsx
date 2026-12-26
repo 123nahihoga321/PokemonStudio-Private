@@ -6,6 +6,7 @@ import type { StudioQuestObjective, StudioQuestObjectiveDesign, StudioQuestObjec
 import { KNOWN_SIGNALS } from '@modelEntities/worldLogic';
 import { ConditionEditor } from '@components/worldLogic/ConditionEditor';
 import { NumberField, SymbolInput } from '@components/worldLogic/fields';
+import { PickSelect } from '@components/worldLogic/PickSelect';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { CommitInput, TextField } from '@components/worldLogic/WorldShell';
 import { describeCondition } from '@components/world/event/commands/world/worldCommandSummary';
@@ -13,6 +14,10 @@ import type { QuestDesignApi } from '@hooks/useQuestDesign';
 import { buildGoalText } from '@utils/QuestUtils';
 import { moveObjective, newTrack, removeObjective } from '@utils/quests/questDesign';
 import { EffectsFold, Row } from './designFields';
+
+/** "Reach a spot or area" is a signal the map view gives a name to (Habitat H2) */
+const REACH_PLACE = 'reach_place';
+const isPlaceTrack = (track: StudioQuestTrack | null | undefined) => track?.kind === 'signal' && track.signal === 'place.entered';
 
 export const TRACK_LABELS: Record<StudioQuestTrackKind, string> = {
   talk_to: 'Talk to a character',
@@ -43,6 +48,7 @@ export const describeTrack = (track: StudioQuestTrack, data: WorldLogicData): st
     case 'condition':
       return describeCondition(track.condition, data);
     case 'signal':
+      if (isPlaceTrack(track)) return `Reach ${data.places.find((place) => place.id === track.subject)?.label ?? (track.subject || 'a named spot or area')}`;
       return `${track.signal}${track.subject ? ` ${track.subject}` : ''}${track.count > 1 ? ` ×${track.count}` : ''}`;
     case 'count':
       return `Counter up to ${track.count}`;
@@ -93,6 +99,7 @@ const TrackFields = ({ value, onChange, data }: { value: StudioQuestTrack; onCha
         </div>
       );
     case 'signal':
+      if (isPlaceTrack(value)) return <PickSelect label="Spot or area" required options={data.places} value={value.subject} onChange={(subject) => onChange({ ...value, subject })} />;
       return (
         <>
           <SymbolInput label="Signal" list={[...KNOWN_SIGNALS]} value={value.signal} onChange={(signal) => onChange({ ...value, signal })} free />
@@ -170,12 +177,17 @@ export const ObjectiveCard = ({ api, objective, index, data, stageName, first, l
           <Row label="Done when">
             {track ? (
               <>
-                <select aria-label="Done when" value={track.kind} onChange={(e) => set({ track: newTrack(e.target.value as StudioQuestTrackKind) })}>
+                <select
+                  aria-label="Done when"
+                  value={isPlaceTrack(track) ? REACH_PLACE : track.kind}
+                  onChange={(e) => set({ track: e.target.value === REACH_PLACE ? ({ ...newTrack('signal'), signal: 'place.entered', subject: '' } as StudioQuestTrack) : newTrack(e.target.value as StudioQuestTrackKind) })}
+                >
                   {Object.entries(TRACK_LABELS).map(([kind, label]) => (
                     <option key={kind} value={kind}>
                       {label}
                     </option>
                   ))}
+                  <option value={REACH_PLACE}>Reach a spot or area</option>
                 </select>
                 <TrackFields value={track} onChange={(next) => set({ track: next })} data={data} />
               </>

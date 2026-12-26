@@ -4,7 +4,7 @@ import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 // The things the game remembers by itself (Habitat H1), in the author's words. Every question about the past is one of
 // these, with who or what it was about and sometimes a detail. Keys: World::Memory in the PSDK fork.
 
-export type MemorySubject = 'character' | 'type' | 'speaker' | 'line' | 'scene' | 'map' | 'trainer' | 'item' | 'creature' | 'quest' | 'none';
+export type MemorySubject = 'character' | 'type' | 'speaker' | 'line' | 'scene' | 'map' | 'place' | 'trainer' | 'item' | 'creature' | 'quest' | 'none';
 export type MemoryDetail = 'period' | 'item' | 'giver' | 'option' | 'stage' | 'ending' | 'objective';
 export type MemoryThing = {
   signal: string;
@@ -29,6 +29,7 @@ export const MEMORY_THINGS: MemoryThing[] = [
   thing('item.obtained', 'Received the item', 'received', 'received any item', 'item', 'giver'),
   thing('item.lost', 'Lost or used up the item', 'lost', 'lost any item', 'item'),
   thing('map.entered', 'Visited the map', 'visited', 'entered any map', 'map', 'period'),
+  thing('place.entered', 'Visited the spot or area', 'visited', 'visited any named spot or area', 'place', 'period'),
   thing('battle.won', 'Beat the trainer', 'beat', 'won any battle', 'trainer'),
   thing('battle.lost', 'Lost to the trainer', 'lost to', 'lost any battle', 'trainer'),
   thing('pokemon.caught', 'Caught', 'caught', 'caught any Pokémon', 'creature'),
@@ -46,7 +47,7 @@ export const MEMORY_THINGS: MemoryThing[] = [
 export const memoryThing = (signal: string) => MEMORY_THINGS.find((entry) => entry.signal === signal);
 
 /** Recorded on arrival, so the first visit already counts while it lasts; everything else is recorded when it is over */
-export const ON_ARRIVAL = ['map.entered'];
+export const ON_ARRIVAL = ['map.entered', 'place.entered'];
 /**
  * "For the first time" only means something for what is happening now: this talk, this visit. For anything else the game
  * reads it as "never" (a battle won earlier can't be happening during a talk), which is never what an author means.
@@ -83,6 +84,8 @@ const subjectName = (kind: MemorySubject, subject: string, data: WorldLogicData)
     }
     case 'map':
       return `map ${data.maps.find((map) => String(map.id) === subject)?.label ?? subject}`;
+    case 'place':
+      return data.places.find((place) => place.id === subject)?.label ?? subject;
     case 'quest':
       return data.questName(subject);
     default:

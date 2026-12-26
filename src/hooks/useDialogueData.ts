@@ -1,4 +1,4 @@
-import { useGlobalState, type State } from '@src/GlobalStateProvider';
+import { useGlobalState, type ProjectData, type State } from '@src/GlobalStateProvider';
 import { CHARACTER_START_CSV_FILE_ID, type StudioCharacter } from '@modelEntities/character';
 import {
   CHARACTER_TYPE_START_CSV_FILE_ID,
@@ -6,10 +6,12 @@ import {
   speakerSymbol,
   type SpeakerCollection,
   type StudioCharacterType,
+  type StudioNamedSpeaker,
   type StudioSpeaker,
 } from '@modelEntities/characterType';
 import { CONVERSATION_START_CSV_FILE_ID, type StudioConversation } from '@modelEntities/conversation';
 import type { DbSymbol } from '@modelEntities/dbSymbol';
+import { asPlacedPerson, isPlacedKey, splitPlacedKey, withPlacedPerson, type StudioPlacedPerson } from '@modelEntities/eventPlacements';
 import type { StudioLine } from '@modelEntities/line';
 import { sceneToConversation } from '@utils/lines/lineEdits';
 import { getProjectTextChange } from './updateProjectText';
@@ -49,6 +51,26 @@ export const applyTexts = (current: State, writes: TextWrites[]): Pick<State, 'p
   return { projectText, savingText, textVersion: current.textVersion + (writes.length ? 1 : 0) };
 };
 
+/** Whoever has lines, as they are in the project: a character, a background type, or someone placed on a map ("map012#7") */
+export const readSpeaker = (projectData: ProjectData, key: string): StudioSpeaker | undefined => {
+  if (!isPlacedKey(key)) return projectData[speakerCollection(key)]?.[speakerSymbol(key)];
+  const [map, uid] = splitPlacedKey(key);
+  const file = projectData.eventPlacements?.[map];
+  const placement = file?.placements.find((p) => p.uid === uid);
+  return file && placement && asPlacedPerson(file, placement);
+};
+/** The project with a changed speaker, marked for saving */
+const withSpeaker = (projectData: ProjectData, savingData: SavingMap, key: string, speaker: StudioSpeaker): ProjectData => {
+  if (!isPlacedKey(key)) {
+    const collection = speakerCollection(key);
+    savingData.set({ key: collection, id: speakerSymbol(key) }, 'UPDATE');
+    return { ...projectData, [collection]: { ...projectData[collection], [speakerSymbol(key)]: speaker } };
+  }
+  const [map] = splitPlacedKey(key);
+  savingData.set({ key: 'eventPlacements', id: map }, 'UPDATE');
+  return { ...projectData, eventPlacements: { ...projectData.eventPlacements, [map]: withPlacedPerson(projectData.eventPlacements[map], speaker as StudioPlacedPerson) } };
+};
+
 /**
  * Characters and conversations (milestone 3). Each has a dialog file of its own; data and texts change in one state
  * update so a new character never exists without its name file, and a deleted one takes its file with it.
@@ -71,7 +93,7 @@ export const useDialogueData = () => {
 
   const remove = (key: DialogueKey, dbSymbol: string) =>
     setState((current) => {
-      const entities = { ...current.projectData[key] } as Record<string, StudioSpeaker | StudioConversation>;
+      const entities = { ...current.projectData[key] } as Record<string, StudioNamedSpeaker | StudioConversation>;
       const entity = entities[dbSymbol];
       if (!entity) return current;
       delete entities[dbSymbol];
@@ -122,17 +144,14 @@ export const useDialogueData = () => {
   /** One step: change a character or background type as it is now, with texts of its file */
   const changeSpeaker = (key: string, change: (speaker: StudioSpeaker) => { speaker: StudioSpeaker; texts?: [number, string][] } | undefined) =>
     setState((current) => {
-      const collection = speakerCollection(key);
-      const symbol = speakerSymbol(key);
-      const source = current.projectData[collection]?.[symbol];
+      const source = readSpeaker(current.projectData, key);
       const result = source && change(source);
       if (!result) return current;
       const savingData = new SavingMap(current.savingData.map);
-      savingData.set({ key: collection, id: symbol }, 'UPDATE');
       return {
         ...current,
         ...applyTexts(current, result.texts?.length ? [{ fileId: source.csvFileId, texts: result.texts }] : []),
-        projectData: { ...current.projectData, [collection]: { ...current.projectData[collection], [symbol]: result.speaker } },
+        projectData: withSpeaker(current.projectData, savingData, key, result.speaker),
         savingData,
       };
     });
@@ -141,12 +160,10 @@ export const useDialogueData = () => {
   const makeSceneReusable = (key: string, line: StudioLine, dbSymbol: string) => {
     const target = allocate('conversations', dbSymbol);
     setState((current) => {
-      const collection = speakerCollection(key);
-      const source = current.projectData[collection]?.[speakerSymbol(key)];
+      const source = readSpeaker(current.projectData, key);
       const result = source && sceneToConversation(source, line, target);
       if (!result) return current;
       const savingData = new SavingMap(current.savingData.map);
-      savingData.set({ key: collection, id: speakerSymbol(key) }, 'UPDATE');
       savingData.set({ key: 'conversations', id: dbSymbol }, 'UPDATE');
       const savingText = new SavingTextMap(current.savingText.map);
       savingText.set(target.csvFileId, 'UPDATE');
@@ -158,8 +175,7 @@ export const useDialogueData = () => {
         savingText,
         textVersion: current.textVersion + 1,
         projectData: {
-          ...current.projectData,
-          [collection]: { ...current.projectData[collection], [speakerSymbol(key)]: result.speaker },
+          ...withSpeaker(current.projectData, savingData, key, result.speaker),
           conversations: { ...current.projectData.conversations, [dbSymbol]: result.conversation },
         },
         savingData,

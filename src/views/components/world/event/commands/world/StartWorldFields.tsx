@@ -6,6 +6,7 @@ import { KNOWN_SIGNALS } from '@modelEntities/worldLogic';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { useEventData } from '../../common/EventContext';
 import { useCommandNode } from '../../hooks/useCommandNode';
+import { useWorldLogicData } from '@components/worldLogic/worldLogicData';
 
 const Fields = styled.div`
   display: flex;
@@ -45,6 +46,7 @@ export const StartWorldFields = ({ nodeId, command }: { nodeId: string; command:
   const { event } = useEventData();
   const { updateCommand } = useCommandNode<StudioEventCommandStart>(nodeId);
   const [globalState] = useGlobalState();
+  const { places } = useWorldLogicData();
   const states = event?.states ?? [];
   const wordKind = DETAIL_KINDS[command.signal];
   const quests = globalState.projectData.quests ?? {};
@@ -81,6 +83,20 @@ export const StartWorldFields = ({ nodeId, command }: { nodeId: string; command:
               ))}
             </datalist>
           </label>
+          {command.signal === 'place.entered' ? (
+          <label>
+            Where
+            <select aria-label="Subject" value={command.subject} onChange={(e) => updateCommand({ subject: e.target.value, detail: '' })}>
+              <option value="">any spot or area</option>
+              {command.subject && !places.some((place) => place.id === command.subject) && <option value={command.subject}>{command.subject} (missing)</option>}
+              {places.map((place) => (
+                <option key={place.id} value={place.id}>
+                  {place.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          ) : (
           <label>
             Subject
             <input
@@ -96,6 +112,7 @@ export const StartWorldFields = ({ nodeId, command }: { nodeId: string; command:
               ))}
             </datalist>
           </label>
+          )}
           {wordKind && (
             <label>
               {wordKind.label}

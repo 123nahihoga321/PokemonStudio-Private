@@ -104,19 +104,31 @@ if ARGV[3] && Dir.exist?("#{ARGV[3]}-lines")
       end
     end
     World::Lines.reset!
-    speaker = Studio::CharacterType.new(1, :someone, 700_001, [], 0, nil, 3)
-    speaker.define_singleton_method(:speaker_key) { :someone }
-    World::LinesCompiler.attach(speaker, { 'lines' => test['lines'] }, nil)
-    test['heard'].each { |key, mark| ($world.heard[:someone] ||= {})[key.to_i] = mark == 'today' ? 5 : 4 }
-    $world.last_said[:someone] = test['last'] if test['last']
-    $world.rounds[:someone] = test['round'].to_h { |key| [key, true] }
-    World::Lines.visit[:someone] = test['visit'].to_h { |key| [key, true] }
+    # one source: anyone; two: a person placed on the map with their own words, then their type's
+    sources = test['sources'].each_with_index.map do |source, index|
+      key = %i[someone everyone][index]
+      speaker = if test['sources'].size == 2 && index.zero? then Studio::PlacedPerson.new(:someone, 700_001, :everyone, true)
+                else Studio::CharacterType.new(1, key, 700_001, [], 0, nil, 3)
+                end
+      speaker.define_singleton_method(:speaker_key) { key }
+      World::LinesCompiler.attach(speaker, { 'lines' => source['lines'] }, nil)
+      source['heard'].each { |line, mark| ($world.heard[key] ||= {})[line.to_i] = mark == 'today' ? 5 : 4 }
+      $world.rounds[key] = source['round'].to_h { |line| [line, true] }
+      World::Lines.visit[key] = source['visit'].to_h { |line| [line, true] }
+      speaker
+    end
+    speaker = sources.first
+    speaker.define_singleton_method(:sources) { sources } if sources.size == 2
+    $world.last_said[:someone] = test['last']['from'].zero? ? test['last']['key'] : "@#{test['last']['key']}" if test['last']
     why = []
     best, new_round = World::Lines.candidates(speaker, :talk, World::Context.new(nil, nil, nil, :someone), why)
     left = best.map(&:key)
-    reasons = why.map { |reason| reason[/\A#(\d+)/, 1].to_i }
-    explained = (left + reasons).sort == speaker.lines.map(&:key).sort # every other line has its reason
-    differences << "#{number}: Studio #{test['best']} #{test['newRound']}, game #{left} #{new_round} #{why.join(' | ')} #{JSON.generate(test)}" unless left.sort == test['best'].sort && new_round == test['newRound'] && explained
+    from = sources.index { |source| source.lines.any? { |line| line.equal?(best.first) } } || 0
+    explained = sources.each_with_index.all? do |source, index| # every other line has its reason
+      reasons = why.filter_map { |reason| reason[index.zero? ? /\A#(\d+)/ : /\Ashared #(\d+)/, 1]&.to_i }
+      ((index == from ? left : []) + reasons).sort == source.lines.map(&:key).sort
+    end
+    differences << "#{number}: Studio #{test['from']} #{test['best']} #{test['newRound']}, game #{from} #{left} #{new_round} #{why.join(' | ')} #{JSON.generate(test)}" unless left.sort == test['best'].sort && new_round == test['newRound'] && explained && (left.empty? || from == test['from'])
   end
   $actors, PFM.game_state.money = keep
   sizes = cases.map { |test| test['best'].size }

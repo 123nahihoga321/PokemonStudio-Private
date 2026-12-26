@@ -40,9 +40,12 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   `docs/claude/milestones/H1_MEMORY_AND_LINES.md`: sections 15 (answers), 16 (game), 17 (Studio) and 18 (H1.1, playtest
   steps) override the rest. Use `askConfirm`, never `window.confirm` (Electron typing bug). The choice of a line exists twice (game: `4_Systems_809_World_Lines.rb`; Studio's Why?: `src/utils/lines/`);
   `custom/tests/world/lines_studio.rb` fails when they differ.
-- **H2 Map view: spec answered 2026-12-26, nothing built. Next: build H2.1** (map, people, places, own lines, signs, events, spots
-  and areas), playtest, then H2.2 (jobs: door, item, gift, trainer, shop, healer, blocks). `docs/claude/milestones/H2_MAP_VIEW.md`;
-  section 15 overrides the rest.
+- **H2.1 Map view: built and tested 2026-12-26, waiting for the owner's playtest.** Map, people, places, own lines, signs, events,
+  spots and areas. `docs/claude/milestones/H2_MAP_VIEW.md`, sections 15 (answers) and 16 (as built, playtest steps). **Next: fix what
+  the playtest finds, then H2.2** (jobs: door, item, gift, trainer, shop, healer, blocks). A job is an entry of a placement's
+  `behaviours` (`BEHAVIOUR_VALIDATOR`, today only `sign`); the game reads them in `World::PlacesCompiler`.
+- Edits on the map go through a `MapDraft` (`src/utils/map/mapDraft.ts`): one draft = one saved and undone step. Someone placed with
+  own words is a speaker named `map012#7` (`StudioPlacedPerson`), so `useLineApi` and `LineCard` edit them like a character.
 - **Story model (decided 2026-12-26): three kinds of logic, state, rules and scenes**, on one base; conversations and
   cutscenes are one Scenes library with script, timeline and graph views; quest stages own their lines and scenes, written on
   the quest page. ARCHITECTURE.md section 1C. The H1 spec must follow it (a line's result plays any scene).
@@ -72,5 +75,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - `sh custom/tests/world/run.sh <PSDK fork scripts folder>` (world, event, dialogue and quest tests + benchmarks + Studio -> game round trips; every line PASS)
 - `npm i --no-save esbuild playwright && node custom/tests/graph/run.mjs [screenshot folder]` (mouse and keyboard on the three
   graphs in a real Chromium; `CHROMIUM` = path of the browser, `PLAYWRIGHT` = a file next to a global playwright's node_modules)
+- `npm i --no-save esbuild playwright && node custom/tests/map/run.mjs [screenshot folder]` (the map view in Chromium; run it before
+  `custom/tests/world/run.sh`, which plays what it saved). Close other programs first: the speed checks are sensitive.
 - New screens can also be looked at for real: bundle the page with Vite against `custom/tests/render/world_stub.tsx` and drive it with
   Playwright (Chromium is in Claude's workspace). The page needs `<div id="dialogs">` and `window.api` set before the bundle loads.

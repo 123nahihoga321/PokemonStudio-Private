@@ -1,18 +1,21 @@
-import React from 'react';
-import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import MapLinkPage from '@pages/world/MapLink.page';
 import { WorldNavigation } from '@components/world/WorldNavigation';
 import { MapPage } from '@pages/world/Map.page';
 import { RouterPageStyle } from '@components/pages';
-import { OverviewPage } from '@pages/world/Overview.page';
+import { MapViewPage } from '@pages/world/MapView.page';
 import MapLinkV2Page from './MapLinkV2.page';
 import { EventPage } from './Event.page';
 import { ConversationsPage } from './Conversations.page';
 
 const WorldRouterComponent = () => {
+  // on a small screen the map view needs the room of the list
+  const [showList, setShowList] = useState(() => window.innerWidth >= 1500);
+  const isView = useLocation().pathname === '/world/view';
   return (
     <RouterPageStyle>
-      <WorldNavigation />
+      {(showList || !isView) && <WorldNavigation />}
       <Routes>
         <Route path="maplink" element={<MapLinkPage />} />
         <Route path="maplink2" element={<MapLinkV2Page />} />
@@ -20,8 +23,9 @@ const WorldRouterComponent = () => {
         <Route path="conversations" element={<ConversationsPage />} />
         <Route path="region" element={<Outlet />} />
         <Route path="map" element={<MapPage />} />
-        <Route path="overview" element={<OverviewPage />} />
-        <Route path="/" element={<Navigate to="map" />} />
+        <Route path="view" element={<MapViewPage listShown={showList} onToggleList={() => setShowList(!showList)} />} />
+        <Route path="overview" element={<Navigate to="/world/view" replace />} />
+        <Route path="/" element={<Navigate to="view" replace />} />
       </Routes>
     </RouterPageStyle>
   );
