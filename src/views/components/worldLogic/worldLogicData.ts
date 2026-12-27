@@ -8,6 +8,7 @@ import { MAP_NAME_TEXT_ID } from '@modelEntities/map';
 import { TRAINER_NAME_TEXT_ID } from '@modelEntities/trainer';
 import type { StudioLineOwner } from '@modelEntities/line';
 import { QUEST_NAME_TEXT_ID } from '@modelEntities/quest';
+import { MEMORY_CSV_FILE_ID, sortedBands, type StudioWorldStateEntry } from '@modelEntities/worldState';
 import { buildWorldStateRows, type WorldStateRow } from '@utils/worldState/worldStateUtils';
 
 /** What can be picked inside a quest: objectives in order (key: undefined for a quest older than milestone 4) */
@@ -40,13 +41,19 @@ export type MemoryNames = {
   choiceScenes: () => { id: string; label: string }[];
   /** lines of a speaker, read when asked for */
   lines: (speaker: string) => { key: number; text: string }[];
+  /** bands of a meter by their beginning, with their names (H4.2) */
+  bands: (entry: StudioWorldStateEntry) => { key: string; from: number; name: string }[];
   /** options of a conversation, or of the scene written in a line ("tomas.4") */
   options: (subject: string) => { id: string; text: string }[];
 };
 
 /** What the condition and effect editors offer in their lists */
 export type WorldLogicData = MemoryNames & {
+  /** what can be asked about and set, by name; without situations */
   rows: WorldStateRow[];
+  /** situations by name */
+  situations: WorldStateRow[];
+  row: (uid: number) => WorldStateRow | undefined;
   quests: string[];
   questInfo: Record<string, QuestPickInfo>;
   items: string[];
@@ -58,8 +65,14 @@ type NameSource = Partial<Pick<ProjectData, 'characters' | 'characterTypes' | 'c
 
 const symbols = (entities: object | undefined) => Object.keys(entities ?? {}).filter((symbol) => symbol !== '__undef__').sort();
 
+const buildMemoryLists = (worldStates: LogicSource['worldStates'] | undefined) => {
+  const all = buildWorldStateRows(worldStates ?? {});
+  const byUid = new Map(all.map((row) => [row.entry.uid, row]));
+  return { rows: all.filter((row) => row.entry.type !== 'situation'), situations: all.filter((row) => row.entry.type === 'situation'), row: (uid: number) => byUid.get(uid) };
+};
+
 const buildLists = (projectData: LogicSource) => ({
-  rows: buildWorldStateRows(projectData.worldStates ?? {}),
+  ...buildMemoryLists(projectData.worldStates),
   quests: Object.keys(projectData.quests ?? {}).sort(),
   questInfo: Object.fromEntries(
     Object.entries(projectData.quests ?? {}).map(([symbol, quest]) => [
@@ -130,6 +143,7 @@ export const buildMemoryNames = (source: NameSource, projectText: ProjectText | 
   const trainers = databaseNames(source.trainers, TRAINER_NAME_TEXT_ID);
   let scenes: { id: string; label: string }[] | undefined;
   return {
+    bands: (entry) => sortedBands(entry).map(({ key, from, name }, i) => ({ key, from, name: (name !== null && text(MEMORY_CSV_FILE_ID, name).trim()) || `band ${i + 1}` })),
     choiceScenes: () => {
       if (scenes) return scenes;
       scenes = symbols(source.conversations).filter((symbol) => optionsOf(source.conversations?.[symbol].blocks ?? [], 0).length).map((id) => ({ id, label: id }));

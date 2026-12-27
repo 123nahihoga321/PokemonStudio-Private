@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import type { z } from 'zod';
 import type { StudioWorldStateEntry, StudioWorldStateScope } from '@modelEntities/worldState';
+import { PickSelect, type PickOption } from './PickSelect';
 
 type StateValue = boolean | number | string | (boolean | number | string)[];
 
@@ -74,16 +75,35 @@ const OWNER_HINT: Record<StudioWorldStateScope, string> = {
   quest: 'this quest, or a quest db_symbol',
 };
 
+type OwnerNames = { speakers: { key: string; name: string }[]; maps: { id: number; label: string }[]; quests: string[]; questName: (symbol: string) => string };
+const ownerOptions = (scope: StudioWorldStateScope, data: OwnerNames): PickOption[] | undefined => {
+  if (scope === 'character') return data.speakers.filter(({ key }) => !key.startsWith('@')).map(({ key, name }) => ({ id: key, label: name }));
+  if (scope === 'map') return data.maps.map(({ id, label }) => ({ id: String(id), label }));
+  if (scope === 'quest') return data.quests.map((id) => ({ id, label: data.questName(id) }));
+  return undefined;
+};
+
 /** Whose value a scoped entry reads or writes: "this" (the running event / map / character / quest) or a named owner */
 export const OwnerInput = ({
   scope,
   value,
   onChange,
+  data,
 }: {
   scope: StudioWorldStateScope;
+  data: OwnerNames;
   value: string | number | number[] | undefined;
   onChange: (owner: string | number | number[] | undefined) => void;
 }) => {
+  const known = ownerOptions(scope, data);
+  if (known) {
+    const picked = value === undefined || value === 'this' ? '' : String(value);
+    return (
+      <span className="muted" title={OWNER_HINT[scope]}>
+        of <PickSelect label="Owner" none={`this ${scope}`} options={known} value={picked} onChange={(id) => onChange(!id ? undefined : scope === 'map' ? Number(id) : id)} />
+      </span>
+    );
+  }
   const text = value === undefined ? 'this' : Array.isArray(value) ? value.join(',') : String(value);
   const parse = (raw: string) => {
     const t = raw.trim();

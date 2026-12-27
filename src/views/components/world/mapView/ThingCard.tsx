@@ -166,7 +166,7 @@ const PersonCard = ({ view, thing, setTool }: Props<PersonThing>) => {
       <Part title="More">
         <PlacedSprite view={view} placement={placement} none="one of their type's sprites" set={set} />
         <Alias placement={placement} set={set} />
-        <button type="button" onClick={() => open('character', placement.who, '/database/characters')}>
+        <button type="button" onClick={() => open('character', placement.who, '/world/characters')}>
           Open {typeName} in Characters
         </button>
       </Part>
@@ -320,7 +320,7 @@ const CharacterCard = ({ view, thing, setTool }: Props<CharacterThing>) => {
         </button>
       </Part>
       <div style={{ marginBottom: 8 }}>
-        <button type="button" onClick={() => open('character', symbol, '/database/characters')}>
+        <button type="button" onClick={() => open('character', symbol, '/world/characters')}>
           Open {thing.name} in Characters
         </button>
       </div>

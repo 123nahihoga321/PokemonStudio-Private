@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { POSITIVE_OR_ZERO_INT } from './common';
 import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
+import { ALWAYS, CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR } from './worldLogic';
 
-// World state database (milestone 1). One file per group in Data/Studio/worldStates/<dbSymbol>.json.
-// Runtime: PSDK fork, scripts/4_Systems_805_World.rb (Studio::StateGroup, World::State).
+// Memory: what the author's game knows (milestone 1: world state; meters and situations since H4.2). One file per group in Data/Studio/worldStates/<dbSymbol>.json.
+// Runtime: PSDK fork, scripts/4_Systems_805_World.rb (Studio::StateGroup, World::State) and 4_Systems_813_World_Meters.rb.
 
-export const WORLD_STATE_TYPES = ['flag', 'number', 'choice', 'reference', 'text'] as const;
+export const WORLD_STATE_TYPES = ['flag', 'number', 'choice', 'reference', 'text', 'situation'] as const;
 export type StudioWorldStateType = (typeof WORLD_STATE_TYPES)[number];
 export const WORLD_STATE_SCOPES = ['global', 'event', 'character', 'map', 'quest'] as const;
 export type StudioWorldStateScope = (typeof WORLD_STATE_SCOPES)[number];
@@ -21,6 +22,46 @@ export const MAX_STORAGE_ID = 99_999;
 
 export const WORLD_STATE_KEY_VALIDATOR = z.string().regex(/^[a-z_][a-z0-9_]*$/, 'Use lowercase letters, digits and _');
 export const WORLD_STATE_PATH_VALIDATOR = z.string().regex(/^([a-z_][a-z0-9_]*(\/[a-z_][a-z0-9_]*)*)?$/, 'Use folder/sub_folder with lowercase letters');
+
+/** Dialog file with the names in Memory the player can see (World::MEMORY_TEXTS) */
+export const MEMORY_CSV_FILE_ID = 760000;
+
+/** A named range of a meter: it begins at `from` and ends where the next one begins */
+export const METER_BAND_VALIDATOR = z.object({
+  key: z.string().min(1),
+  from: z.number().int(),
+  name: z.number().int().nonnegative().nullable().default(null),
+  then: EFFECT_LIST_VALIDATOR.default([]),
+});
+export type StudioMeterBand = z.infer<typeof METER_BAND_VALIDATOR>;
+export const METER_DAILY_VALIDATOR = z.object({
+  by: z.number().int().positive(),
+  unit: z.enum(['number', 'percent']).default('number'),
+  way: z.enum(['up', 'down', 'toward']).default('up'),
+  /** toward: where it stops */
+  to: z.number().int().default(0),
+  when: CONDITION_VALIDATOR.nullable().default(null),
+});
+export type StudioMeterDaily = z.infer<typeof METER_DAILY_VALIDATOR>;
+/** What the player gets to see; nothing unless the author says so */
+export const METER_SHOW_VALIDATOR = z.object({
+  see: z.enum(['never', 'always', 'when']).default('never'),
+  when: CONDITION_VALIDATOR.nullable().default(null),
+  /** owners it is shown for; none = all of them */
+  who: z.array(z.string()).default([]),
+  as: z.enum(['word', 'number', 'bar']).default('word'),
+  message: z.boolean().default(false),
+  title: z.number().int().nonnegative().nullable().default(null),
+});
+export type StudioMeterShow = z.infer<typeof METER_SHOW_VALIDATOR>;
+export const METER_VALIDATOR = z.object({
+  bands: z.array(METER_BAND_VALIDATOR).default([]),
+  /** number of the next band key: a key is never used again, conditions may name it */
+  nextBand: z.number().int().positive().default(1),
+  daily: METER_DAILY_VALIDATOR.nullable().default(null),
+  show: METER_SHOW_VALIDATOR.default({}),
+});
+export type StudioMeter = z.infer<typeof METER_VALIDATOR>;
 
 export const WORLD_STATE_ENTRY_VALIDATOR = z
   .object({
@@ -38,6 +79,14 @@ export const WORLD_STATE_ENTRY_VALIDATOR = z
     description: z.string().default(''),
     tags: z.array(z.string()).default([]),
     owner: z.object({ kind: z.enum(WORLD_STATE_OWNER_KINDS), dbSymbol: z.string() }).optional(),
+    /** name for people; the key is made from it once and stays (scripts use it) */
+    label: z.string().optional(),
+    /** a number with bands, a change per day or something to show */
+    meter: METER_VALIDATOR.optional(),
+    /** a situation: its When, and what happens when it becomes true */
+    when: CONDITION_VALIDATOR.optional(),
+    then: EFFECT_LIST_VALIDATOR.optional(),
+    repeat: z.enum(['once', 'every']).optional(),
   })
   .superRefine((entry, ctx) => {
     const problem = worldStateEntryProblem(entry as StudioWorldStateEntry);
@@ -60,7 +109,12 @@ export const WORLD_STATE_IDS_VALIDATOR = z.object({
   nextUid: z.number().int().positive(),
   nextSwitch: z.number().int().positive(),
   nextVariable: z.number().int().positive(),
+  /** next text of MEMORY_CSV_FILE_ID */
+  nextText: z.number().int().nonnegative().optional(),
+  /** days that count at once for changes per day when the game follows the computer's clock (7 when not said) */
+  daysAway: z.number().int().positive().optional(),
 });
+export const DAYS_AWAY = 7;
 export type StudioWorldStateIds = z.infer<typeof WORLD_STATE_IDS_VALIDATOR>;
 
 /** Does this entry own a switch? (global flags) */
@@ -75,7 +129,12 @@ export const worldStateEntryProblem = (entry: StudioWorldStateEntry): string | u
   if (ownsVariable(entry) && entry.variableId === undefined) return `${entry.key}: a global ${entry.type} needs a variable id`;
   if (!ownsSwitch(entry) && entry.switchId !== undefined) return `${entry.key}: only global flags own a switch`;
   if (!ownsVariable(entry) && entry.variableId !== undefined) return `${entry.key}: only global numbers, choices and references own a variable`;
+  if (entry.meter && entry.type !== 'number') return `${entry.key}: only a number can be a meter`;
   switch (entry.type) {
+    case 'situation':
+      if (entry.scope !== 'global') return `${entry.key}: a situation is the same for everyone`;
+      if (!entry.when) return `${entry.key}: a situation needs a When`;
+      break;
     case 'flag':
       if (typeof entry.default !== 'boolean') return `${entry.key}: a flag's default is on or off`;
       break;
@@ -120,16 +179,32 @@ export const toWorldStateKey = (text: string) => {
 };
 
 /** Default value for a type */
-export const defaultForType = (type: StudioWorldStateType): boolean | number | string => (type === 'flag' ? false : type === 'text' ? '' : 0);
+export const defaultForType = (type: StudioWorldStateType): boolean | number | string => (type === 'flag' || type === 'situation' ? false : type === 'text' ? '' : 0);
+
+export type StudioSituationEntry = StudioWorldStateEntry & { type: 'situation' };
+export const isSituation = (entry: StudioWorldStateEntry): entry is StudioSituationEntry => entry.type === 'situation';
+export const situationWhen = (entry: StudioWorldStateEntry) => entry.when ?? ALWAYS;
+/** Bands by their beginning, as the game sorts them */
+export const sortedBands = (entry: Pick<StudioWorldStateEntry, 'meter'>): StudioMeterBand[] => [...(entry.meter?.bands ?? [])].sort((a, b) => a.from - b.from);
+/** Position of the band a value is in (World::Meters.band_index): below the first band is still the first band */
+export const bandIndex = (bands: Pick<StudioMeterBand, 'from'>[], value: number) => {
+  let index = bands.length - 1;
+  while (index > 0 && bands[index].from > value) index--;
+  return index;
+};
+export const NEW_METER: StudioMeter = METER_VALIDATOR.parse({});
 
 /** Counters computed from the data (used when worldStateIds.json is missing or behind the data) */
 export const computeWorldStateIds = (groups: StudioStateGroup[], known?: StudioWorldStateIds): StudioWorldStateIds => {
-  const ids = { nextUid: 1, nextSwitch: FIRST_FREE_SWITCH, nextVariable: FIRST_FREE_VARIABLE, ...known };
+  const ids: StudioWorldStateIds = { nextUid: 1, nextSwitch: FIRST_FREE_SWITCH, nextVariable: FIRST_FREE_VARIABLE, ...known };
   groups.forEach((group) =>
     group.entries.forEach((entry) => {
       ids.nextUid = Math.max(ids.nextUid, entry.uid + 1);
       if (entry.switchId !== undefined) ids.nextSwitch = Math.max(ids.nextSwitch, entry.switchId + 1);
       if (entry.variableId !== undefined) ids.nextVariable = Math.max(ids.nextVariable, entry.variableId + 1);
+      [entry.meter?.show.title, ...(entry.meter?.bands ?? []).map((band) => band.name)].forEach((text) => {
+        if (typeof text === 'number') ids.nextText = Math.max(ids.nextText ?? 0, text + 1);
+      });
     }),
   );
   return ids;

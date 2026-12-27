@@ -9,6 +9,7 @@ import { QuestProblems, QuestUsedBy } from '@components/database/quest/design/Qu
 import { WorldBoundary, WorldSection, WorldShell } from '@components/worldLogic/WorldShell';
 import { useQuestPage } from '@src/hooks/usePage';
 import { useDialogsRef } from '@src/hooks/useDialogsRef';
+import { useOpenRequest } from '@src/hooks/useProjectUsage';
 import { useQuestProblemContext, useStoryEventsFile } from '@src/hooks/useQuestDesign';
 import { QuestEditorAndDeletionKeys, QuestEditorOverlay } from '@components/database/quest/editors/QuestEditorOverlay';
 import { isClassicQuest, START_NODE } from '@utils/quests/questDesign';
@@ -35,6 +36,7 @@ export const QuestPage = () => {
     setSelection({ quest: quest.dbSymbol, node: next });
     setTab('stages');
   };
+  useOpenRequest(({ node: wanted }) => wanted && openNode(wanted));
   const tabs: [Tab, string][] = [
     ['quest', 'Quest'],
     ['stages', 'Stages'],

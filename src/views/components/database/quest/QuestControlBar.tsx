@@ -3,7 +3,6 @@ import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ControlBar } from '@components/ControlBar';
 import { SelectQuest } from '@components/selects';
-import { useSetCurrentDatabasePath } from '@hooks/useSetCurrentDatabasePage';
 import { QuestDialogsRef } from './editors/QuestEditorOverlay';
 import { useProjectQuests } from '@src/hooks/useProjectData';
 import { StudioShortcutActions, useShortcut } from '@src/hooks/useShortcuts';
@@ -15,7 +14,6 @@ type QuestControlBarProps = {
 export const QuestControlBar = ({ dialogsRef }: QuestControlBarProps) => {
   const { t } = useTranslation();
   const { selectedDataIdentifier: questDbSymbol, setSelectedDataIdentifier, getPreviousDbSymbol, getNextDbSymbol } = useProjectQuests();
-  useSetCurrentDatabasePath();
 
   const shortcutMap = useMemo<StudioShortcutActions>(() => {
     const isShortcutEnabled = () => dialogsRef?.current?.currentDialog === undefined;

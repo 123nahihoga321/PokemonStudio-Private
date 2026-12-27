@@ -3,7 +3,7 @@ import { speakerKey, type StudioSpeaker } from '@modelEntities/characterType';
 import type { StudioConversation } from '@modelEntities/conversation';
 import type { StudioLine, StudioLineKind } from '@modelEntities/line';
 import type { StudioQuest } from '@modelEntities/quest';
-import type { StudioCondition, StudioConditionLeaf, StudioMemoryKey } from '@modelEntities/worldLogic';
+import { isBandOp, type StudioCondition, type StudioConditionLeaf, type StudioMemoryKey } from '@modelEntities/worldLogic';
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
@@ -13,6 +13,7 @@ import { walkJson } from '@utils/quests/questDesign';
 import { questReferenceProblems } from '@utils/quests/questProblems';
 import { missingOwner } from './lineUsage';
 import { isPlayable, lineFacts } from './chooseLine';
+import { expandWhen } from '@utils/memory/situations';
 import { sceneAsConversation } from './lineEdits';
 
 export type LineProblem = {
@@ -62,6 +63,11 @@ export const memoryReferenceProblems = (entity: unknown, data: WorldLogicData): 
     } else if (lists[kind] && !lists[kind]?.includes(subject)) missing(`${kind === 'creature' ? 'Pokémon' : kind} ${subject}`);
   };
   walkJson(entity, (node) => {
+    if (node.kind === 'situation' && !data.row(Number(node.uid))) problems.add('Asks about a situation that does not exist: it is false.');
+    if (node.kind === 'state' && typeof node.op === 'string' && isBandOp(node.op)) {
+      const row = data.row(Number(node.uid));
+      if (!row || !data.bands(row.entry).some(({ key }) => key === node.value)) problems.add(`Asks about a band of ${row?.name ?? 'a meter'} that does not exist: it is false.`);
+    }
     if (node.kind !== 'happened' || typeof node.signal !== 'string') return;
     check(node as unknown as StudioMemoryKey);
     const since = (node.window as { since?: StudioMemoryKey } | undefined)?.since;
@@ -86,7 +92,7 @@ const contradictsOwner = (line: StudioLine) => {
 };
 
 /** Always possible, however often it was said */
-const alwaysThere = (line: StudioLine) => isPlayable(line) && line.repeat === 'always' && !line.owner && lineFacts(line) === 0 && !required(line.when).length && !(line.when && ('any' in line.when || 'not' in line.when));
+const alwaysThere = (line: StudioLine, data: WorldLogicData) => isPlayable(line) && line.repeat === 'always' && !line.owner && lineFacts(line, data) === 0 && !required(line.when).length && !(line.when && ('any' in line.when || 'not' in line.when));
 
 const KIND_NAMES: Record<StudioLineKind, string> = { talk: 'talk line', greeting: 'greeting', bark: 'bark' };
 
@@ -97,7 +103,7 @@ export const lineProblems = (speaker: StudioSpeaker, context: LineProblemContext
   /** per kind, a must-say line said every time and always fitting (nothing else is ever said), and a small talk line always fitting (fallbacks are never said) */
   const blocker = new Map<StudioLineKind, StudioLine>();
   const smallAlways = new Map<StudioLineKind, StudioLine>();
-  speaker.lines.filter(alwaysThere).forEach((line) => {
+  speaker.lines.filter((line) => alwaysThere(line, data)).forEach((line) => {
     if (line.role === 'must' && !blocker.has(line.kind)) blocker.set(line.kind, line);
     if ((line.role === 'small' || line.role === 'news') && !smallAlways.has(line.kind)) smallAlways.set(line.kind, line);
   });
@@ -108,7 +114,7 @@ export const lineProblems = (speaker: StudioSpeaker, context: LineProblemContext
     if (!words && (!line.scene || !isPlayable({ ...line, text: null }))) add('Nothing is said: write its text, or a scene.');
     const gone = missingOwner(line.owner, quests);
     if (gone) add(`It belongs to ${gone}, which does not exist, so it is never said.`, 'warning', true);
-    else if (contradictsOwner(line)) add('Its When can never be true during the quest stage or ending it belongs to.');
+    else if (contradictsOwner({ ...line, when: expandWhen(line.when, data) })) add('Its When can never be true during the quest stage or ending it belongs to.');
     const must = blocker.get(line.kind);
     if (must && must !== line) add(`Never said: ${quote(must)} must be said every time and always fits.`);
     else if (line.role === 'fallback' && smallAlways.has(line.kind)) add(`Never said: small talk like ${quote(smallAlways.get(line.kind) as StudioLine)} always fits.`);
@@ -129,7 +135,7 @@ export const lineProblems = (speaker: StudioSpeaker, context: LineProblemContext
     }
   });
   const talks = speaker.lines.filter((line) => line.kind === 'talk');
-  if (talks.length && !talks.some(alwaysThere)) problems.push({ text: `Sometimes nothing is said: no ${KIND_NAMES.talk} is always possible (no When, not from a quest, repeated).`, level: 'info' });
+  if (talks.length && !talks.some((line) => alwaysThere(line, data))) problems.push({ text: `Sometimes nothing is said: no ${KIND_NAMES.talk} is always possible (no When, not from a quest, repeated).`, level: 'info' });
   if (speaker.lines.length && speaker.klass === 'CharacterType' && !speaker.sprites.length) problems.push({ text: `${speakerKey(speaker)} has no sprite: events of this type need one in their states.`, level: 'info' });
   return problems;
 };

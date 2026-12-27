@@ -1,5 +1,6 @@
 import React from 'react';
 import { EFFECT_VALIDATOR, newEffect, QUEST_EFFECT_ACTIONS, type StudioEffect, type StudioEffectKind } from '@modelEntities/worldLogic';
+import { bandIndex, type StudioWorldStateEntry } from '@modelEntities/worldState';
 import type { WorldLogicData } from './worldLogicData';
 import { PickSelect } from './PickSelect';
 import { StatePicker } from './StatePicker';
@@ -7,9 +8,9 @@ import { NumberField, ObjectiveSelect, OwnerInput, QuestWordSelect, StateValueIn
 import { firstObjective } from './ConditionEditor';
 
 export const EFFECT_KIND_LABELS: Record<StudioEffectKind, string> = {
-  set_state: 'Set world state',
-  add_state: 'Add to a number',
-  toggle_state: 'Toggle a flag',
+  set_state: 'Set a yes / no, number, meter…',
+  add_state: 'Add to a number or meter',
+  toggle_state: 'Switch a yes / no',
   give_item: 'Give item',
   take_item: 'Take item',
   money: 'Give / take money',
@@ -31,7 +32,15 @@ const QUEST_ACTION_LABELS: Record<string, string> = {
   restart: 'start again',
 };
 
-type Props = { value: StudioEffect[]; onChange: (value: StudioEffect[]) => void; data: WorldLogicData };
+const freshValue = (entry: StudioWorldStateEntry | undefined) => (entry?.type === 'text' ? '' : entry?.type === 'choice' ? entry.choices?.[0] ?? '' : entry?.type === 'number' || entry?.type === 'reference' ? 0 : true);
+/** A new effect on the first thing in Memory it fits */
+const freshEffect = (kind: StudioEffectKind, data: WorldLogicData): StudioEffect => {
+  const wanted = kind === 'add_state' ? 'number' : kind === 'toggle_state' ? 'flag' : undefined;
+  const entry = data.rows.find((row) => !wanted || row.entry.type === wanted)?.entry;
+  return kind === 'set_state' ? { kind, uid: entry?.uid ?? 1, value: freshValue(entry) } : newEffect(kind, entry?.uid ?? 1);
+};
+
+type Props = { value: StudioEffect[]; onChange: (value: StudioEffect[]) => void; data: WorldLogicData; /** nobody is talking when these run (a meter, a situation): gifts are always silent */ silent?: boolean };
 
 /** Problems of each effect, numbered like the list */
 export const effectProblems = (effects: StudioEffect[]): string[] =>
@@ -53,21 +62,21 @@ const Announce = ({ value, onChange }: { value: boolean; onChange: (announce: bo
 );
 
 /** One effect: its kind and the fields of that kind */
-export const EffectRow = ({ value, onChange, data }: { value: StudioEffect; onChange: (value: StudioEffect) => void; data: WorldLogicData }) => (
+export const EffectRow = ({ value, onChange, data, silent }: { value: StudioEffect; onChange: (value: StudioEffect) => void; data: WorldLogicData; silent?: boolean }) => (
   <>
-    <select aria-label="Effect kind" value={value.kind} onChange={(e) => onChange(newEffect(e.target.value as StudioEffectKind, data.rows[0]?.entry.uid ?? 1))}>
+    <select aria-label="Effect kind" value={value.kind} onChange={(e) => onChange(freshEffect(e.target.value as StudioEffectKind, data))}>
       {Object.entries(EFFECT_KIND_LABELS).map(([kind, label]) => (
         <option key={kind} value={kind}>
           {label}
         </option>
       ))}
     </select>
-    <EffectFields value={value} onChange={onChange} data={data} />
+    <EffectFields value={value} onChange={onChange} data={data} silent={silent} />
   </>
 );
 
 /** An ordered list of changes to the world (state, items, money, Pokémon, quests, signals) */
-export const EffectEditor = ({ value, onChange, data }: Props) => {
+export const EffectEditor = ({ value, onChange, data, silent }: Props) => {
   const set = (i: number, effect: StudioEffect) => onChange(value.map((e, j) => (j === i ? effect : e)));
   const move = (i: number, by: number) => {
     const list = [...value];
@@ -76,14 +85,13 @@ export const EffectEditor = ({ value, onChange, data }: Props) => {
     onChange(list);
   };
   const problems = effectProblems(value);
-  const firstUid = data.rows[0]?.entry.uid ?? 1;
   return (
     <div>
       {!value.length && <div className="muted">No effect yet.</div>}
       {value.map((effect, i) => (
         <div key={i} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '3px 0', borderBottom: '1px solid var(--line)' }}>
           <span className="muted">{i + 1}.</span>
-          <EffectRow value={effect} onChange={(next) => set(i, next)} data={data} />
+          <EffectRow value={effect} onChange={(next) => set(i, next)} data={data} silent={silent} />
           <span style={{ marginLeft: 'auto' }}>
             <button type="button" title="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
               ↑
@@ -101,7 +109,7 @@ export const EffectEditor = ({ value, onChange, data }: Props) => {
         aria-label="Add effect"
         value=""
         style={{ marginTop: 6 }}
-        onChange={(e) => e.target.value && onChange([...value, newEffect(e.target.value as StudioEffectKind, firstUid)])}
+        onChange={(e) => e.target.value && onChange([...value, freshEffect(e.target.value as StudioEffectKind, data)])}
       >
         <option value="">＋ Add effect…</option>
         {Object.entries(EFFECT_KIND_LABELS).map(([kind, label]) => (
@@ -129,34 +137,36 @@ const questEffect = (data: WorldLogicData, quest: string, action: (typeof QUEST_
   return base;
 };
 
-const EffectFields = ({ value, onChange, data }: { value: StudioEffect; onChange: (v: StudioEffect) => void; data: WorldLogicData }) => {
+const EffectFields = ({ value, onChange, data, silent }: { value: StudioEffect; onChange: (v: StudioEffect) => void; data: WorldLogicData; silent?: boolean }) => {
   switch (value.kind) {
     case 'set_state': {
-      const row = data.rows.find((r) => r.entry.uid === value.uid);
+      const row = data.row(value.uid);
+      const bands = row ? data.bands(row.entry) : [];
       return (
         <>
-          <StatePicker
-            rows={data.rows}
-            value={value.uid}
-            onChange={(uid) => {
-              const entry = data.rows.find((r) => r.entry.uid === uid)?.entry;
-              const fresh = entry?.type === 'flag' ? true : entry?.type === 'text' ? '' : entry?.type === 'choice' ? entry.choices?.[0] ?? '' : 0;
-              onChange({ kind: 'set_state', uid, value: fresh });
-            }}
-          />
+          <StatePicker rows={data.rows} value={value.uid} onChange={(uid, entry) => onChange({ kind: 'set_state', uid, value: freshValue(entry) })} />
           to
+          {bands.length > 0 && typeof value.value === 'number' && (
+            <select aria-label="Band" title="Sets the number at which the band begins" value={bands[bandIndex(bands, value.value)].key} onChange={(e) => onChange({ ...value, value: bands.find(({ key }) => key === e.target.value)?.from ?? 0 })}>
+              {bands.map((band) => (
+                <option key={band.key} value={band.key}>
+                  {band.name}
+                </option>
+              ))}
+            </select>
+          )}
           {row && <StateValueInput entry={row.entry} value={value.value} onChange={(v) => !Array.isArray(v) && onChange({ ...value, value: v })} />}
-          {row && row.entry.scope !== 'global' && <OwnerInput scope={row.entry.scope} value={value.owner} onChange={(owner) => onChange({ ...value, owner })} />}
+          {row && row.entry.scope !== 'global' && <OwnerInput data={data} scope={row.entry.scope} value={value.owner} onChange={(owner) => onChange({ ...value, owner })} />}
         </>
       );
     }
     case 'add_state': {
-      const row = data.rows.find((r) => r.entry.uid === value.uid);
+      const row = data.row(value.uid);
       return (
         <>
           <StatePicker rows={data.rows} types={['number']} value={value.uid} onChange={(uid) => onChange({ ...value, uid })} />
           <NumberField label="Amount (negative removes)" value={value.amount} onChange={(amount) => onChange({ ...value, amount: amount ?? 0 })} />
-          {row && row.entry.scope !== 'global' && <OwnerInput scope={row.entry.scope} value={value.owner} onChange={(owner) => onChange({ ...value, owner })} />}
+          {row && row.entry.scope !== 'global' && <OwnerInput data={data} scope={row.entry.scope} value={value.owner} onChange={(owner) => onChange({ ...value, owner })} />}
           {row && (row.entry.min !== undefined || row.entry.max !== undefined) && (
             <span className="muted">
               kept between {row.entry.min ?? '…'} and {row.entry.max ?? '…'}
@@ -166,11 +176,11 @@ const EffectFields = ({ value, onChange, data }: { value: StudioEffect; onChange
       );
     }
     case 'toggle_state': {
-      const row = data.rows.find((r) => r.entry.uid === value.uid);
+      const row = data.row(value.uid);
       return (
         <>
           <StatePicker rows={data.rows} types={['flag']} value={value.uid} onChange={(uid) => onChange({ ...value, uid })} />
-          {row && row.entry.scope !== 'global' && <OwnerInput scope={row.entry.scope} value={value.owner} onChange={(owner) => onChange({ ...value, owner })} />}
+          {row && row.entry.scope !== 'global' && <OwnerInput data={data} scope={row.entry.scope} value={value.owner} onChange={(owner) => onChange({ ...value, owner })} />}
         </>
       );
     }
@@ -180,7 +190,8 @@ const EffectFields = ({ value, onChange, data }: { value: StudioEffect; onChange
         <>
           <PickSelect label="Item" required options={data.itemOptions} value={value.item} onChange={(item) => onChange({ ...value, item })} /> ×
           <NumberField label="Count" value={value.count} min={1} onChange={(count) => onChange({ ...value, count: count ?? 1 })} />
-          {value.kind === 'give_item' && <Announce value={!!value.announce} onChange={(announce) => onChange({ ...value, announce })} />}
+          {value.kind === 'give_item' && silent && <span className="muted">without a message</span>}
+          {value.kind === 'give_item' && !silent && <Announce value={!!value.announce} onChange={(announce) => onChange({ ...value, announce })} />}
         </>
       );
     case 'money':

@@ -5,6 +5,10 @@ import { z } from 'zod';
 
 export const STATE_OPS = ['is', 'eq', 'ne', 'gt', 'ge', 'lt', 'le', 'in'] as const;
 export type StudioStateOp = (typeof STATE_OPS)[number];
+/** Questions about the band of a meter (H4.2); their value is the band's key, so its limits can move */
+export const BAND_OPS = ['band_is', 'band_ge', 'band_le'] as const;
+export type StudioBandOp = (typeof BAND_OPS)[number];
+export const isBandOp = (op: string): op is StudioBandOp => (BAND_OPS as readonly string[]).includes(op);
 export const COMPARE_OPS = ['eq', 'ne', 'gt', 'ge', 'lt', 'le'] as const;
 /** at_stage and ended_with (milestone 4) also name a stage or an ending */
 export const QUEST_CONDITION_STATES = [
@@ -30,7 +34,9 @@ export type StudioMemoryWindow = z.infer<typeof MEMORY_WINDOW>;
 const TIME_RANGE = z.string().regex(/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/, 'Use HH:MM-HH:MM');
 
 export const CONDITION_LEAF_VALIDATOR = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('state'), uid: z.number().int().positive(), op: z.enum(STATE_OPS), value: z.union([STATE_VALUE, z.array(STATE_VALUE)]), owner: OWNER }),
+  // a named When (H4.2): an entry of Memory with a When of its own, the same for everyone
+  z.object({ kind: z.literal('situation'), uid: z.number().int().positive() }),
+  z.object({ kind: z.literal('state'), uid: z.number().int().positive(), op: z.enum([...STATE_OPS, ...BAND_OPS]), value: z.union([STATE_VALUE, z.array(STATE_VALUE)]), owner: OWNER }),
   z.object({ kind: z.literal('quest'), quest: z.string(), is: z.enum(QUEST_CONDITION_STATES), stage: z.string().optional(), ending: z.string().optional() }),
   // objectives have a key that never changes since milestone 4; the position is what older quests and files use
   z.object({ kind: z.literal('objective'), quest: z.string(), key: z.string().optional(), index: z.number().int().nonnegative().optional() }),
@@ -103,12 +109,14 @@ export const EFFECT_LIST_VALIDATOR = z.array(EFFECT_VALIDATOR);
 export const KNOWN_SIGNALS = [
   'quest.started', 'quest.stage', 'quest.objective', 'quest.finished', 'quest.failed', 'quest.rewarded', 'character.talked', 'battle.won',
   'battle.lost', 'pokemon.caught', 'pokemon.seen', 'pokemon.defeated', 'egg.obtained', 'egg.hatched', 'item.obtained', 'item.lost', 'map.entered',
-  'time.day', 'type.talked', 'item.given', 'choice.made', 'line.heard', 'place.entered',
+  'time.day', 'type.talked', 'item.given', 'choice.made', 'line.heard', 'place.entered', 'meter.band',
 ] as const;
 
 /** A new leaf of a kind with sensible defaults */
 export const newConditionLeaf = (kind: StudioConditionLeafKind, firstUid = 1): StudioConditionLeaf => {
   switch (kind) {
+    case 'situation':
+      return { kind, uid: firstUid };
     case 'state':
       return { kind, uid: firstUid, op: 'is', value: true };
     case 'quest':

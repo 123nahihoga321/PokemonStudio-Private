@@ -33,9 +33,9 @@ export const Fold = ({ title, summary, children, startOpen }: { title: string; s
 };
 
 /** Effects, folded to one line per effect */
-export const EffectsFold = ({ title, value, onChange, data }: { title: string; value: StudioEffect[]; onChange: (value: StudioEffect[]) => void; data: WorldLogicData }) => (
+export const EffectsFold = ({ title, value, onChange, data, silent }: { title: string; value: StudioEffect[]; onChange: (value: StudioEffect[]) => void; data: WorldLogicData; silent?: boolean }) => (
   <Fold title={title} summary={value.length ? value.map((effect) => describeEffect(effect, data)).join('; ') : 'nothing'}>
-    <EffectEditor value={value} onChange={onChange} data={data} />
+    <EffectEditor value={value} onChange={onChange} data={data} silent={silent} />
   </Fold>
 );
 

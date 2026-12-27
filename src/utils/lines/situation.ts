@@ -1,10 +1,11 @@
 import type { StudioCondition, StudioConditionLeaf } from '@modelEntities/worldLogic';
-import { PERIODS, WEATHERS } from '@modelEntities/worldLogic';
+import { isBandOp, PERIODS, WEATHERS } from '@modelEntities/worldLogic';
 import type { StudioQuest } from '@modelEntities/quest';
-import type { StudioWorldStateEntry } from '@modelEntities/worldState';
+import { bandIndex, type StudioWorldStateEntry } from '@modelEntities/worldState';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { describeCondition } from '@components/world/event/commands/world/worldCommandSummary';
 import { describeMemoryKey, memoryKey, ON_ARRIVAL } from '@utils/memory/memoryThings';
+import { expandCondition } from '@utils/memory/situations';
 
 // A made-up moment of the game for the Why? panel: only the facts some line asks about, each starting as in a new game.
 // Conditions are answered with the game's rules (World::Conditions in 4_Systems_805_World.rb).
@@ -12,7 +13,7 @@ import { describeMemoryKey, memoryKey, ON_ARRIVAL } from '@utils/memory/memoryTh
 export type FactValue = boolean | number | string;
 /** fact id -> value; a fact that is not there has its starting value */
 export type Situation = Record<string, FactValue>;
-export type FactGroup = 'Quests' | 'Memory' | 'World state' | 'Now' | 'Player' | 'Luck and scripts';
+export type FactGroup = 'Quests' | 'What happened' | 'Memory' | 'Now' | 'Player' | 'Luck and scripts';
 export type Fact = {
   id: string;
   group: FactGroup;
@@ -20,7 +21,7 @@ export type Fact = {
   start: FactValue;
   /** written after the control */
   unit?: string;
-  control: { type: 'yes_no' } | { type: 'number'; min?: number; max?: number } | { type: 'pick'; options: [string, string][] } | { type: 'text' } | { type: 'clock' };
+  control: { type: 'yes_no' } | { type: 'number'; min?: number; max?: number; bands?: { key: string; from: number; name: string }[] } | { type: 'pick'; options: [string, string][] } | { type: 'text' } | { type: 'clock' };
 };
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -33,6 +34,8 @@ export const factId = (leaf: StudioConditionLeaf): string => {
   switch (leaf.kind) {
     case 'state':
       return `state:${leaf.uid}:${leaf.owner === undefined ? 'this' : String(leaf.owner)}`;
+    case 'situation':
+      return `situation:${leaf.uid}`; // never a fact: it follows from what its own When asks (collectFacts looks inside)
     case 'quest':
       return `quest:${leaf.quest}`;
     case 'objective':
@@ -54,7 +57,7 @@ export const factId = (leaf: StudioConditionLeaf): string => {
   }
 };
 
-/** Every question of a condition */
+/** Every question of a condition, situations as they are: expandCondition first to look inside */
 export const conditionLeaves = (condition: StudioCondition | null): StudioConditionLeaf[] => {
   if (!condition) return [];
   if ('all' in condition) return condition.all.flatMap(conditionLeaves);
@@ -82,10 +85,12 @@ const describeFact = (leaf: StudioConditionLeaf, data: WorldLogicData, quests: R
   const id = factId(leaf);
   switch (leaf.kind) {
     case 'state': {
-      const row = data.rows.find((r) => r.entry.uid === leaf.uid);
-      const owner = leaf.owner === undefined || leaf.owner === 'this' ? '' : ` of ${String(leaf.owner)}`;
-      return { id, group: 'World state', label: `${row?.fullName ?? `#${leaf.uid}`}${owner}`, start: row ? stateStart(row.entry) : false, control: row ? stateControl(row.entry) : yesNo };
+      const row = data.row(leaf.uid);
+      const owner = leaf.owner === undefined || leaf.owner === 'this' ? '' : ` of ${row?.entry.scope === 'character' ? data.speakerName(String(leaf.owner)) : String(leaf.owner)}`;
+      return { id, group: 'Memory', label: `${row?.name ?? `#${leaf.uid}`}${owner}`, start: row ? stateStart(row.entry) : false, control: row ? stateControl(row.entry, data) : yesNo };
     }
+    case 'situation':
+      return { id, group: 'Memory', label: describeCondition(leaf, data), start: false, control: yesNo };
     case 'quest': {
       const quest = quests[leaf.quest];
       const locked = !!quest?.requires?.length || !!quest?.verdia?.availableWhen;
@@ -118,27 +123,27 @@ const describeFact = (leaf: StudioConditionLeaf, data: WorldLogicData, quests: R
     case 'happened': {
       const { window } = leaf;
       const what = describeMemoryKey(leaf, data);
-      if (window && 'days' in window && window.days > 0) return { id, group: 'Memory', label: `${what} in the last ${window.days} days`, start: 0, control: yesNo };
+      if (window && 'days' in window && window.days > 0) return { id, group: 'What happened', label: `${what} in the last ${window.days} days`, start: 0, control: yesNo };
       const when = !window ? '' : 'since' in window ? ` since the player ${describeMemoryKey(window.since, data)} (set by hand)` : ' today';
-      return { id, group: 'Memory', label: `${what}${when}`, unit: 'times', start: 0, control: { type: 'number', min: 0 } };
+      return { id, group: 'What happened', label: `${what}${when}`, unit: 'times', start: 0, control: { type: 'number', min: 0 } };
     }
   }
 };
 
 /** A choice is stored by its position and asked about by its word */
 const stateStart = (entry: StudioWorldStateEntry): FactValue => (entry.type === 'choice' && typeof entry.default === 'number' ? entry.choices?.[entry.default] ?? '' : entry.default);
-const stateControl = (entry: StudioWorldStateEntry): Fact['control'] => {
+const stateControl = (entry: StudioWorldStateEntry, data: WorldLogicData): Fact['control'] => {
   if (entry.type === 'flag') return yesNo;
   if (entry.type === 'choice') return { type: 'pick', options: (entry.choices ?? []).map((choice) => [choice, choice]) };
   if (entry.type === 'text') return { type: 'text' };
-  return { type: 'number', min: entry.min, max: entry.max };
+  return { type: 'number', min: entry.min, max: entry.max, ...(entry.meter?.bands.length && { bands: data.bands(entry) }) };
 };
 
-const GROUPS: FactGroup[] = ['Quests', 'Memory', 'World state', 'Now', 'Player', 'Luck and scripts'];
+const GROUPS: FactGroup[] = ['Quests', 'What happened', 'Memory', 'Now', 'Player', 'Luck and scripts'];
 /** What the conditions ask about, each fact once, in a steady order */
 export const collectFacts = (conditions: (StudioCondition | null)[], data: WorldLogicData, quests: Record<string, StudioQuest>): Fact[] => {
   const facts = new Map<string, Fact>();
-  conditions.flatMap(conditionLeaves).forEach((leaf) => {
+  conditions.flatMap((condition) => (condition ? conditionLeaves(expandCondition(condition, data)) : [])).forEach((leaf) => {
     const id = factId(leaf);
     if (!facts.has(id)) facts.set(id, describeFact(leaf, data, quests));
   });
@@ -194,10 +199,20 @@ const questHolds = (leaf: Extract<StudioConditionLeaf, { kind: 'quest' }>, place
   }
 };
 
-const leafHolds = (leaf: StudioConditionLeaf, value: FactValue): boolean => {
+/** The band the value is in, against the band asked about (World::Conditions.band_test) */
+const bandHolds = (leaf: Extract<StudioConditionLeaf, { kind: 'state' }>, value: FactValue, data: WorldLogicData) => {
+  const entry = data.row(leaf.uid)?.entry;
+  const bands = entry ? data.bands(entry) : [];
+  const wanted = bands.findIndex((band) => band.key === leaf.value);
+  if (wanted < 0) return false;
+  const now = bandIndex(bands, Number(value));
+  return leaf.op === 'band_is' ? now === wanted : leaf.op === 'band_ge' ? now >= wanted : now <= wanted;
+};
+
+const leafHolds = (leaf: StudioConditionLeaf, value: FactValue, data: WorldLogicData): boolean => {
   switch (leaf.kind) {
     case 'state':
-      return compare(leaf.op, value, leaf.value);
+      return isBandOp(leaf.op) ? bandHolds(leaf, value, data) : compare(leaf.op, value, leaf.value);
     case 'quest':
       return questHolds(leaf, String(value));
     case 'item':
@@ -232,15 +247,16 @@ const leafHolds = (leaf: StudioConditionLeaf, value: FactValue): boolean => {
 
 export type Answer = (condition: StudioCondition | null) => boolean;
 /** Answers conditions in a situation */
-export const answerIn = (situation: Situation, facts: Fact[]): Answer => {
+export const answerIn = (situation: Situation, facts: Fact[], data: WorldLogicData): Answer => {
   const starts = new Map(facts.map((fact) => [fact.id, fact.start]));
   const holds: Answer = (condition) => {
     if (!condition) return true;
     if ('all' in condition) return condition.all.every(holds);
     if ('any' in condition) return condition.any.some(holds);
     if ('not' in condition) return !holds(condition.not);
+    if (condition.kind === 'situation') return holds(expandCondition(condition, data));
     const id = factId(condition);
-    return leafHolds(condition, situation[id] ?? starts.get(id) ?? false);
+    return leafHolds(condition, situation[id] ?? starts.get(id) ?? false, data);
   };
   return holds;
 };
@@ -251,6 +267,10 @@ export const whyFalse = (condition: StudioCondition | null, holds: Answer, data:
   if ('all' in condition) return condition.all.flatMap((child) => whyFalse(child, holds, data));
   if ('any' in condition) return [condition.any.length ? `none of: ${condition.any.map((child) => describeCondition(child, data)).join(', ')}` : 'an empty "any" group'];
   if ('not' in condition) return [`it is true that ${describeCondition(condition.not, data)}`];
+  if (condition.kind === 'situation') {
+    const inside = whyFalse(expandCondition(condition, data), holds, data).map((reason) => reason.replace(/^not true: /, 'not: '));
+    return [`not true: ${describeCondition(condition, data)}${inside.length ? ` (${inside.join('; ')})` : ''}`];
+  }
   return [`not true: ${describeCondition(condition, data)}`];
 };
 

@@ -3,7 +3,7 @@ import { speakerKey, type StudioSpeaker } from '@modelEntities/characterType';
 import { LINE_KINDS, type StudioLine, type StudioLineKind } from '@modelEntities/line';
 import type { StudioQuest } from '@modelEntities/quest';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
-import { afterSaying, chooseLine, lineCondition, NO_MARKS, type LineChoice, type LineMarks, type NotChosen } from '@utils/lines/chooseLine';
+import { afterSaying, chooseLine, lineCondition, lineFacts, NO_MARKS, type LineChoice, type LineMarks, type NotChosen } from '@utils/lines/chooseLine';
 import { afterTalk, answerIn, collectFacts, conditionLeaves, whyFalse, type FactValue, type Situation } from '@utils/lines/situation';
 
 type Moment = { situation: Situation; marks: LineMarks; greeted: boolean; said: { kind: StudioLineKind; key: number }[] };
@@ -34,13 +34,13 @@ export const useSituation = (speaker: StudioSpeaker, data: WorldLogicData, quest
   const [moment, setMoment] = useState<Moment>(NEW_GAME);
   const facts = useMemo(() => collectFacts(speaker.lines.map(lineCondition), data, quests), [speaker.lines, data, quests]);
   const { situation, marks } = moment;
-  const holds = useMemo(() => answerIn(situation, facts), [situation, facts]);
+  const holds = useMemo(() => answerIn(situation, facts, data), [situation, facts, data]);
   const choices = useMemo(
     () =>
       Object.fromEntries(
-        LINE_KINDS.map((kind) => [kind, chooseLine(speaker.lines.filter((line) => line.kind === kind), (line) => holds(lineCondition(line)), marks)]),
+        LINE_KINDS.map((kind) => [kind, chooseLine(speaker.lines.filter((line) => line.kind === kind), (line) => holds(lineCondition(line)), (line) => lineFacts(line, data), marks)]),
       ) as Record<StudioLineKind, LineChoice>,
-    [speaker.lines, holds, marks],
+    [speaker.lines, holds, marks, data],
   );
 
   /** why a line would not be said now; undefined when it would */
@@ -62,7 +62,7 @@ export const useSituation = (speaker: StudioSpeaker, data: WorldLogicData, quest
     let next = marks;
     const say = (kind: StudioLineKind) => {
       const lines = speaker.lines.filter((line) => line.kind === kind);
-      const choice = chooseLine(lines, (line) => holds(lineCondition(line)), next);
+      const choice = chooseLine(lines, (line) => holds(lineCondition(line)), (l) => lineFacts(l, data), next);
       if (!choice.best.length) return undefined;
       const line = pickOne(choice.best);
       next = afterSaying(next, lines.map((l) => l.key), choice, line);

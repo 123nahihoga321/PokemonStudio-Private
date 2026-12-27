@@ -77,7 +77,7 @@ export const useMapView = (map: StudioMap) => {
   const owners = useCallback(
     (id: string): string[] => {
       const uid = Number(id.split(':')[1]);
-      const scope = data.rows.find((row) => row.entry.uid === uid)?.entry.scope;
+      const scope = data.row(uid)?.entry.scope;
       if (scope === 'map') return [String(map.id)];
       if (scope !== 'character' && scope !== 'event') return [];
       const asks = (thing: MapThing) => {
@@ -101,7 +101,7 @@ export const useMapView = (map: StudioMap) => {
   const situation = useMemo<Situation>(() => ({ ...base, map: String(map.id), ...changes }), [base, changes, map]);
   /** The game as "As if" shows it, on a tile of this map */
   const playFrom = (at: Omit<StudioCheckpointPlace, 'map'>) => checkpoints.play(startOf(chosen, settledFacts(changes, owners), { ...at, map: map.id }));
-  const holds = useMemo(() => answerIn(situation, facts.all), [situation, facts]);
+  const holds = useMemo(() => answerIn(situation, facts.all, data), [situation, facts, data]);
   const looks = useMemo(() => new Map([...things, ...old].map((thing) => [thing.id, appearanceOf(projectData, thing, holds)])), [things, old, projectData, holds]);
   const problems = useMemo(() => mapProblems(things, { projectData, map, size, data, text }), [things, projectData, map, size, data, text]);
 

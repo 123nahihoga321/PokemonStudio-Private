@@ -2,6 +2,7 @@ import React from 'react';
 import { LINE_KINDS, type StudioLine, type StudioLineKind } from '@modelEntities/line';
 import { CommitInput } from '@components/worldLogic/WorldShell';
 import { NumberField } from '@components/worldLogic/fields';
+import { bandIndex } from '@modelEntities/worldState';
 import type { LineApi } from '@hooks/useLineApi';
 import type { Fact, FactValue } from '@utils/lines/situation';
 import type { SituationApi } from './useSituation';
@@ -108,6 +109,19 @@ export const FactControl = ({ fact, value, onChange }: { fact: Fact; value: Fact
     case 'yes_no':
       return <input type="checkbox" aria-label={label} checked={!!value} onChange={(e) => onChange(typeof fact.start === 'number' ? Number(e.target.checked) : e.target.checked)} />;
     case 'number':
+      if (control.bands)
+        return (
+          <span style={{ display: 'inline-flex', gap: 4 }}>
+            <NumberField label={label} value={Number(value)} min={control.min} max={control.max} onChange={(next) => onChange(next ?? 0)} />
+            <select aria-label={`${label}: band`} value={control.bands[bandIndex(control.bands, Number(value))].key} style={{ maxWidth: 110 }} onChange={(e) => onChange(control.bands?.find(({ key }) => key === e.target.value)?.from ?? 0)}>
+              {control.bands.map((band) => (
+                <option key={band.key} value={band.key}>
+                  {band.name}
+                </option>
+              ))}
+            </select>
+          </span>
+        );
       return <NumberField label={label} value={Number(value)} min={control.min} max={control.max} onChange={(next) => onChange(next ?? 0)} />;
     case 'clock':
       return <input type="time" aria-label={label} value={String(value)} onChange={(e) => onChange(e.target.value || '12:00')} />;

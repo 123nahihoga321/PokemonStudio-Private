@@ -21,6 +21,8 @@ export type WorldStateRow = {
   group: StudioStateGroup;
   entry: StudioWorldStateEntry;
   fullName: string;
+  /** name for people: the label, or the full name */
+  name: string;
   /** lowercase text searched by the filter box: name, tags, description */
   haystack: string;
 };
@@ -31,10 +33,10 @@ export const buildWorldStateRows = (groups: Record<string, StudioStateGroup>): W
   Object.values(groups).forEach((group) => {
     group.entries.forEach((entry) => {
       const fullName = worldStateFullName(group, entry);
-      rows.push({ group, entry, fullName, haystack: `${fullName} ${entry.tags.join(' ')} ${entry.description} ${group.description}`.toLowerCase() });
+      rows.push({ group, entry, fullName, name: entry.label?.trim() || fullName, haystack: `${entry.label ?? ''} ${fullName} ${entry.tags.join(' ')} ${entry.description} ${group.description}`.toLowerCase() });
     });
   });
-  return rows.sort((a, b) => a.fullName.localeCompare(b.fullName));
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
 };
 
 /** Rows matching every word of the query */
@@ -137,6 +139,7 @@ export const changeEntryType = (entry: StudioWorldStateEntry, type: StudioWorldS
     delete next.min;
     delete next.max;
   }
+  if (type !== 'number') delete next.meter;
   if (type === 'choice') next.choices = entry.choices?.length ? entry.choices : ['first', 'second'];
   else delete next.choices;
   if (type === 'reference') next.refKind = entry.refKind ?? 'item';

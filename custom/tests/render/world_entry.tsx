@@ -1,5 +1,5 @@
-// Renders Database › World state with 10,000 generated entries in a simulated browser, edits it, imports, builds a
-// condition, and checks that everything it saves still passes the validators used when Studio loads a project.
+// Renders World › Memory (H4.2) with 10,000 generated entries in a simulated browser: search, new things, meters, situations,
+// the pickers of When and Then, used by, problems, import; checks that everything saved passes the validators used on loading.
 import React from 'react';
 import { JSDOM } from 'jsdom';
 const dom = new JSDOM('<div id="root"></div>', { pretendToBeVisual: true });
@@ -15,7 +15,16 @@ window.addEventListener('error', (e: any) => errors.push('window error: ' + e.me
 const { createRoot } = require('react-dom/client'); const { act } = require('react-dom/test-utils');
 const { ThemeProvider } = require('styled-components'); const theme = require('../../../src/AppTheme').default;
 const { setTestState, getTestState } = require('./world_stub');
-const { WorldStatePage } = require('../../../src/views/pages/database/WorldState.page');
+const { MemoryRouter } = require('react-router-dom');
+const { MemoryPage } = require('../../../src/views/pages/world/Memory.page');
+const { ConditionEditor } = require('../../../src/views/components/worldLogic/ConditionEditor');
+const { EffectEditor } = require('../../../src/views/components/worldLogic/EffectEditor');
+const { WorldShell } = require('../../../src/views/components/worldLogic/WorldShell');
+const { useWorldLogicData } = require('../../../src/views/components/worldLogic/worldLogicData');
+const { SavingMap, SavingTextMap } = require('../../../src/utils/SavingUtils');
+const { buildQuestUsage } = require('../../../src/utils/quests/questUsage');
+const { canBe } = require('../../../src/utils/memory/reachable');
+const { withSituationIn, situationProblem } = require('../../../src/utils/memory/situations');
 const { STATE_GROUP_VALIDATOR, WORLD_STATE_IDS_VALIDATOR } = require('../../../src/models/entities/worldState');
 const { importWorldStates } = require('../../../src/utils/worldState/importWorldStates');
 const { WorldStateIdAllocator, createWorldStateEntry, buildWorldStateRows, filterWorldStateRows } = require('../../../src/utils/worldState/worldStateUtils');
@@ -36,12 +45,16 @@ for (let g = 0; g < 200; g++) {
   worldStates[`group_${g}`] = { klass: 'StateGroup', id: g + 1, dbSymbol: `group_${g}`, path: `region_${g % 10}/group_${g}`, description: '', entries };
 }
 const quest = { klass: 'Quest', id: 1, dbSymbol: 'fix_bridge', objectives: [{}, {}], earnings: [] };
+const night = { kind: 'period', periods: ['night'] };
+const dark = { all: [night, { kind: 'state', uid: 1, op: 'is', value: true }] };
+const speaker = (symbol: string, lines: object[]) => ({ klass: 'Character', id: 1, dbSymbol: symbol, csvFileId: 700000, lines, places: [], behaviours: [], portraits: [], tags: [] });
 setTestState({
   projectPath: '/project',
-  projectData: { worldStates, quests: { fix_bridge: quest }, items: { potion: {}, plank: {} }, pokemon: { pikachu: {} } },
+  projectConfig: { language_config: { defaultLanguage: 'en' } }, projectStudio: { languagesTranslation: [{ code: 'en' }, { code: 'fr' }] }, projectText: { 700000: [['en', 'fr'], ['Doran', '']] }, textVersion: 0, savingText: new SavingTextMap(),
+  projectData: { characters: { doran: speaker('doran', [{ key: 1, kind: 'talk', text: null, when: dark, then: [], owner: null, scene: null }, { key: 2, kind: 'talk', text: null, when: { all: [{ kind: 'state', uid: 1, op: 'is', value: true }, night] }, then: [{ kind: 'set_state', uid: 1, value: false }], owner: null, scene: null }]) }, conversations: {}, events: {}, characterTypes: {}, eventPlacements: {}, shops: {}, groups: {}, maps: {}, trainers: {}, worldStates, quests: { fix_bridge: quest }, items: { potion: {}, plank: {} }, pokemon: { pikachu: {} } },
   worldStateIds: { nextUid: uid + 1, nextSwitch: 9001, nextVariable: 8000 }, // generated data uses switches up to 6200, variables up to 4100
   savingWorldStateIds: false,
-  savingData: { map: new Map() },
+  savingData: new SavingMap(),
   selectedDataIdentifier: { worldState: 'group_0' },
 });
 // RMXP names (switch 5 is an engine switch, 9500 is named so it is reserved) and a Story events doc (ids 9001, 9002)
@@ -64,103 +77,148 @@ const group = (symbol: string) => getTestState().projectData.worldStates[symbol]
 const valid = () => Object.values(getTestState().projectData.worldStates).every((g: any) => STATE_GROUP_VALIDATOR.safeParse(g).success) &&
   WORLD_STATE_IDS_VALIDATOR.safeParse(getTestState().worldStateIds).success;
 
+
+const entries = () => Object.values(getTestState().projectData.worldStates).flatMap((g: any) => g.entries) as any[];
+const byName = (label: string) => entries().find((entry) => entry.label === label);
+const memoryText = (id: number) => getTestState().projectText[760000]?.[id + 1]?.[0];
+const wrap = (node: React.ReactNode) => <ThemeProvider theme={theme}><MemoryRouter>{node}</MemoryRouter></ThemeProvider>;
+const commit = async (label: string, value: string, at = 0) => { const el = fields(label)[at]; await type(el, value); await blur(el); };
+
 (async () => {
   const reactRoot = createRoot(root());
   try {
     let t = Date.now();
-    await act(async () => { reactRoot.render(<ThemeProvider theme={theme}><WorldStatePage /></ThemeProvider>); });
+    await act(async () => { reactRoot.render(wrap(<MemoryPage />)); });
     const opened = Date.now() - t;
-    expect(`opens with 10,000 entries (${opened} ms)`, text().includes('10000 entries in 200 groups') && opened < 5000);
-    expect('only visible rows are in the DOM (virtualised)', fields('Entry name').length > 5 && fields('Entry name').length < 80);
-    expect('groups shown by folder', text().includes('region_0') && text().includes('region_0.group_0'));
-
+    expect(`opens with 10,000 entries (${opened} ms)`, text().includes('Things 10000') && opened < 5000);
+    expect('only visible rows are in the DOM', document.querySelectorAll('[role="button"]').length < 80);
     t = Date.now();
-    await type(field('Search world state')!, 'group_77 count');
+    await type(field('Search Memory')!, 'group_77 count_7');
     const searched = Date.now() - t;
-    expect(`search across 10,000 entries (${searched} ms)`, text().includes('matching entries') && text().includes('region_7.group_77.count_6') && searched < 1500);
-    const hit = [...document.querySelectorAll('[role="button"]')].find((d) => (d.textContent ?? '').startsWith('region_7.group_77.count_7'));
+    const hit = [...document.querySelectorAll('[role="button"]')].find((d) => (d.textContent ?? '').includes('count_7'));
+    expect(`search across 10,000 entries (${searched} ms)`, !!hit && document.querySelectorAll('[role="button"]').length === 1 && searched < 1500);
     await click(hit);
-    expect('clicking a search hit opens its group', getTestState().selectedDataIdentifier.worldState === 'group_77');
-    await type(field('Search world state')!, '');
+    const number = group('group_77').entries.find((e: any) => e.key === 'count_7');
+    expect('a click opens it', (field('Name') as HTMLInputElement).value === 'count_7' && !!document.querySelector(`[data-memory="${number.uid}"]`));
+    await type(field('Search Memory')!, '');
 
-    // rename keeps uid and storage
-    const firstName = fields('Entry name')[0] as HTMLInputElement;
-    const before = group('group_77').entries[0];
-    await type(firstName, 'Bridge Repaired!');
-    await blur(firstName);
-    const after = group('group_77').entries[0];
-    expect('rename cleans the name and keeps uid and switch', after.key === 'bridge_repaired' && after.uid === before.uid && after.switchId === before.switchId);
+    // name, limits, kind
+    await commit('Name', 'Coins owed');
+    const now = () => entries().find((e) => e.uid === number.uid);
+    expect('a new name keeps key, uid and variable', now().label === 'Coins owed' && now().key === 'count_7' && now().variableId === number.variableId);
     expect('the changed group is marked for saving', getTestState().savingData.map.has('worldStates/group_77'));
-    // a name already used in the group gets a suffix
-    const second = fields('Entry name')[1] as HTMLInputElement;
-    await type(second, 'bridge_repaired');
-    await blur(second);
-    expect('duplicate name in a group gets a suffix', group('group_77').entries[1].key === 'bridge_repaired_2');
+    await commit('Highest', '5'); await commit('Lowest', '9');
+    expect('lowest above highest is corrected, the start follows', now().min === 9 && now().max === 9 && now().default === 9);
+    await type(field('Kind')!, 'flag');
+    expect('another kind takes an id of its own, none that an old event uses', now().type === 'flag' && now().switchId === 9003 && now().variableId === undefined && getTestState().savingWorldStateIds);
+    await type(fields('Kept')[0], 'map');
+    expect('kept for each map: no switch', now().scope === 'map' && now().switchId === undefined);
+    await click(button('▸ Details'));
+    await commit('Folder', 'Oars Rest/debts');
+    const moved = Object.values(getTestState().projectData.worldStates).find((g: any) => g.path === 'oars_rest/debts') as any;
+    expect('moved to a new folder with its uid', moved?.entries.length === 1 && moved.entries[0].uid === number.uid && !group('group_77').entries.some((e: any) => e.uid === number.uid));
 
-    // type change flag -> number: switch dropped, a variable from the counters
-    const nextVariable = getTestState().worldStateIds.nextVariable;
-    await type(fields('Type')[0], 'number');
-    const changed = group('group_77').entries[0];
-    expect('flag -> number takes a new variable id and drops the switch', changed.variableId === nextVariable && changed.switchId === undefined && changed.default === 0);
-    expect('counters move on and are marked for saving', getTestState().worldStateIds.nextVariable === nextVariable + 1 && getTestState().savingWorldStateIds);
-    await type(fields('Max')[0], '5');
-    await blur(fields('Max')[0]);
-    await type(fields('Min')[0], '9');
-    await blur(fields('Min')[0]);
-    expect('min above max is corrected', group('group_77').entries[0].min === 9 && group('group_77').entries[0].max === 9 && group('group_77').entries[0].default === 9);
-    await type(fields('Scope')[0], 'map');
-    expect('global -> per map: no storage id', group('group_77').entries[0].variableId === undefined && group('group_77').entries[0].scope === 'map');
+    // a meter
+    await click(button('Meters'));
+    await type(field('New name')!, 'oars_rest/Debt'); await click(button('＋ meter'));
+    const debt = () => byName('Debt');
+    expect('a new meter: a number from 0 to 100 in its folder', debt().type === 'number' && debt().max === 100 && !!debt().meter && debt().variableId !== undefined && debt().key === 'debt');
+    await commit('Highest', '5000');
+    await click(button('＋ Band')); await click(button('＋ Band')); await click(button('＋ Band'));
+    expect('bands start apart from each other', new Set(debt().meter.bands.map((b: any) => b.from)).size === 3);
+    await commit('From', '1', 1); await commit('From', '500', 2);
+    await commit('Name of the band', 'Clear', 0); await commit('Name of the band', 'Owing', 1); await commit('Name of the band', 'Pressed', 2);
+    expect('their names are texts to translate, in the file of Memory', debt().meter.bands.map((b: any) => memoryText(b.name)).join() === 'Clear,Owing,Pressed' && debt().meter.bands.map((b: any) => b.from).join() === '0,1,500' && [...getTestState().savingText.map.keys()].map(String).includes('760000'));
+    expect('the scale shows them', document.querySelector('[aria-label="Scale"]')!.textContent === 'ClearOwingPressed');
+    await type(field('Each day')!, 'up'); await type(field('By')!, '2'); await type(field('Unit')!, 'percent');
+    expect('2 % a day', JSON.stringify(debt().meter.daily) === JSON.stringify({ by: 2, unit: 'percent', to: 0, when: null, way: 'up' }));
+    expect('hidden from the player unless said otherwise', debt().meter.show.see === 'never');
+    await type(field('Player sees it')!, 'always'); await type(field('Shown as')!, 'number');
+    await click([...document.querySelectorAll('label')].find((l) => (l.textContent ?? '').includes('short message'))!.querySelector('input')!);
+    await commit('Name for the player', 'What you owe');
+    expect('shown as a number, with a message and a name of its own', debt().meter.show.message && memoryText(debt().meter.show.title) === 'What you owe' && document.querySelector('[aria-label="Example"]')!.textContent === 'What you owe: 0 (+5)');
 
-    // add / delete entries
-    const count = group('group_77').entries.length;
-    await click(button('＋ Choice'));
-    const added = group('group_77').entries[count];
-    expect('new choice entry gets a uid and variable', added.type === 'choice' && added.uid === getTestState().worldStateIds.nextUid - 1 && added.variableId !== undefined);
-    await click([...document.querySelectorAll('button[title="Delete entry"]')].pop());
-    expect('delete entry', group('group_77').entries.length === count || group('group_77').entries.length === count - 1);
+    // a situation, with a band in it, made on the page
+    await click(button('Situations'));
+    await type(field('New name')!, 'The collector is after you'); await click(button('＋ situation'));
+    const chased = () => byName('The collector is after you');
+    expect('a new situation says that it is always true', !!chased() && text().includes('It has no When'));
+    await type(field('Add condition')!, 'state');
+    await click(document.querySelector('button[title="Pick from Memory"]')!);
+    await type([...fields('Search Memory')].pop()!, 'debt');
+    await click([...document.querySelectorAll('[role="option"]')].find((o) => (o.textContent ?? '').includes('Debt')));
+    expect('a meter is asked about by its bands', chased().when.all[0].op === 'band_is' && chased().when.all[0].uid === debt().uid);
+    await type(field('Comparison')!, 'band_ge'); await type(field('Band')!, 'b3');
+    expect('... is at least Pressed', JSON.stringify(chased().when.all[0]) === JSON.stringify({ kind: 'state', uid: debt().uid, op: 'band_ge', value: 'b3' }));
+    await click(button('▸ Then'));
+    await type(field('Add effect')!, 'set_state');
+    await click([...document.querySelectorAll('button[title="Pick from Memory"]')].pop());
+    await type([...fields('Search Memory')].pop()!, 'oars_rest/Collector sent');
+    await click(button('＋ yes / no'));
+    const sent = byName('Collector sent');
+    expect('a new yes / no made from the picker, in the folder it names', !!sent && sent.type === 'flag' && sent.switchId !== undefined && chased().then[0].uid === sent.uid && chased().then[0].value === true);
+    expect('a switch used by an old event or Story events is never taken', ![9001, 9002, 9500].includes(sent.switchId));
+    await click(button('Meters')); await click([...document.querySelectorAll('[role="button"]')].find((d) => (d.textContent ?? '').includes('Debt')));
+    expect('the meter knows who reads it; a click goes there', document.querySelector('[aria-label="Read by"]')!.textContent!.includes('The collector is after youDebt is at least Pressed'));
 
-    // new group
-    await type(field('New group path')!, 'Verdale/Bridge');
-    await click(button('＋ Group'));
-    expect('new group from a path', !!group('verdale_bridge') && group('verdale_bridge').path === 'verdale/bridge' && getTestState().selectedDataIdentifier.worldState === 'verdale_bridge');
-    await click(button('＋ Flag'));
-    const flag = group('verdale_bridge').entries[0];
-    expect('new flag skips switches used outside the database (Story events 9001-9002)', flag.switchId === 9003);
-
-    // import (and again: nothing new)
-    await click(button('Import'));
+    // problems
+    await click([...document.querySelectorAll('button.tab')].find((b) => (b.textContent ?? '').includes('Problems')));
+    expect('problems: changed but never asked about', text().includes('Collector sent') && text().includes('nothing asks about it'));
+    await click(button('▸ Details'));
+    await type(field('Days away')!, '3');
+    expect('days away', getTestState().worldStateIds.daysAway === 3);
+    await click(button('Import RPG Maker'));
     const imported = group('imported');
-    expect('import: RMXP names keep their ids, engine ones tagged', !!imported && imported.entries.some((e: any) => e.key === 'gender' && e.switchId === 1 && e.tags.includes('engine')) &&
-      imported.entries.some((e: any) => e.key === 'door_opened' && e.switchId === 9500) && imported.entries.some((e: any) => e.key === 'player_id' && e.variableId === 1));
-    const storyGroup = group('story_events');
-    expect('import: Story events flag and value keep their ids and types', storyGroup.entries.some((e: any) => e.key === 'met_marek' && e.type === 'flag' && e.switchId === 9001) &&
-      storyGroup.entries.some((e: any) => e.key === 'rel_lyra_trust' && e.type === 'number' && e.variableId === 9002));
-    const totalAfterImport = buildWorldStateRows(getTestState().projectData.worldStates).length;
-    await click(button('Import'));
-    expect('import twice adds nothing', buildWorldStateRows(getTestState().projectData.worldStates).length === totalAfterImport && text().includes('Nothing new to import'));
+    expect('import: names keep their ids, engine ones tagged', !!imported && imported.entries.some((e: any) => e.key === 'gender' && e.switchId === 1 && e.tags.includes('engine')) && imported.entries.some((e: any) => e.key === 'door_opened' && e.switchId === 9500));
+    const total = entries().length;
+    await click(button('Import RPG Maker'));
+    expect('import twice adds nothing', entries().length === total && text().includes('Nothing new'));
     expect('everything Studio would save passes the load validators', valid());
 
-    // delete a group
-    const shown = getTestState().selectedDataIdentifier.worldState;
-    await click(button('Delete group'));
-    expect('delete group removes it and marks its file for deletion', !group(shown) && getTestState().savingData.map.get(`worldStates/${shown}`) === 'DELETE');
+    // delete
+    await click(button('Situations')); await click([...document.querySelectorAll('[role="button"]')].find((d) => (d.textContent ?? '').includes('The collector')));
+    await click(button('Delete'));
+    expect('deleted', !chased());
+    await act(async () => reactRoot.unmount());
 
-    // condition builder
-    await click(button('Condition builder'));
-    await type(field('Add condition')!, 'state');
-    await click(document.querySelector('button[title="Pick a world state entry"]')!);
-    await type(field('Search world state')!, 'verdale bridge');
-    const option = [...document.querySelectorAll('[role="option"]')][0];
-    await click(option);
-    await type(field('Add condition')!, 'time');
-    await type(field('Add effect')!, 'give_item');
-    await type(field('Item')!, 'potion');
-    const condition = JSON.parse(document.querySelector('[aria-label="Condition JSON"]')!.textContent!);
-    const effects = JSON.parse(document.querySelector('[aria-label="Effects JSON"]')!.textContent!);
-    expect('condition builder produces valid condition JSON', CONDITION_VALIDATOR.safeParse(condition).success && condition.all.length === 2 && condition.all[0].uid === flag.uid);
-    expect('effect editor produces valid effect JSON', EFFECT_LIST_VALIDATOR.safeParse(effects).success && effects[0].item === 'potion');
+    // ---- in a When and a Then ----------------------------------------------------------------------------------------------------
+    let saved: any = getTestState().projectData.characters.doran.lines[0].when;
+    let effects: any[] = [];
+    const Editors = () => {
+      const data = useWorldLogicData();
+      const [when, setWhen] = React.useState(saved);
+      const [then, setThen] = React.useState<any[]>([]);
+      return <WorldShell><ConditionEditor value={when} data={data} onChange={(next: any) => { saved = next; setWhen(next); const s = getTestState(); const doran = s.projectData.characters.doran; setTestState({ ...s, projectData: { ...s.projectData, characters: { doran: { ...doran, lines: doran.lines.map((l: any, i: number) => (i ? l : { ...l, when: next })) } } } }); }} /><EffectEditor value={then} data={data} onChange={(next: any) => { effects = next; setThen(next); }} /></WorldShell>;
+    };
+    const second = createRoot(root());
+    await act(async () => { second.render(wrap(<Editors />)); });
+    await click(button('◆ Save as a situation'));
+    await type(field('Name of the situation')!, 'Dark harbour');
+    await click(button('Save'));
+    const harbour = byName('Dark harbour');
+    const lines = getTestState().projectData.characters.doran.lines;
+    expect('"Save as a situation": the When becomes one', harbour?.type === 'situation' && JSON.stringify(harbour.when) === JSON.stringify(dark) && JSON.stringify(saved) === JSON.stringify({ all: [{ kind: 'situation', uid: harbour.uid }] }));
+    expect('... and the same When elsewhere, in another order, too', JSON.stringify(lines[1].when) === JSON.stringify({ kind: 'situation', uid: harbour.uid }) && getTestState().savingData.map.get('characters/doran') === 'UPDATE');
+    await type(field('Add effect')!, 'set_state');
+    await click([...document.querySelectorAll('button[title="Pick from Memory"]')].pop());
+    await type(field('Search Memory')!, 'debt'); await click([...document.querySelectorAll('[role="option"]')].find((o) => (o.textContent ?? '').startsWith('◐'))!);
+    await type(field('Band')!, 'b3');
+    expect('a Then sets a meter to where a band begins', effects[0].value === 500 && EFFECT_LIST_VALIDATOR.safeParse(effects).success && CONDITION_VALIDATOR.safeParse(saved).success);
+    await act(async () => second.unmount());
 
-    // pure functions
+    // ---- pure functions ------------------------------------------------------------------------------------------------------------
+    const table = new Map(entries().map((entry) => [entry.uid, { entry, name: entry.label ?? entry.key }]));
+    const data: any = { row: (id: number) => table.get(id), rows: [...table.values()], bands: (entry: any) => [...(entry.meter?.bands ?? [])].sort((a: any, b: any) => a.from - b.from).map((b: any) => ({ ...b, name: b.key })), questInfo: {}, questName: (q: string) => q, speakerName: (q: string) => q, maps: [], lines: () => [] };
+    const owes = (op: string, value: string) => ({ kind: 'state', uid: debt().uid, op, value });
+    expect('can it ever be true? bands that exclude each other', canBe({ all: [owes('band_is', 'b1'), owes('band_ge', 'b2')] } as any, data, {})!.possible === false && canBe({ any: [owes('band_is', 'b1'), owes('band_ge', 'b2')] } as any, data, {})!.certain === true);
+    expect('... numbers outside the limits', canBe({ kind: 'state', uid: debt().uid, op: 'gt', value: 5000 } as any, data, {})!.possible === false && canBe({ kind: 'chance', percent: 5 } as any, data, {}) === undefined);
+    expect('luck and "this character" are not for situations', !!situationProblem({ kind: 'chance', percent: 5 } as any, data) && !!situationProblem({ kind: 'state', uid: 10, op: 'is', value: true } as any, data) && !situationProblem({ kind: 'state', uid: 10, op: 'is', value: true, owner: 'doran' } as any, data));
+    expect('things that only look like a condition stay', withSituationIn({ jobs: [{ kind: 'quest', quest: 'a', action: 'start' }], here: { kind: 'quest', quest: 'a', is: 'active' } }, { kind: 'quest', quest: 'a', is: 'active' }, 7)!.count === 1);
+    const people = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`c${i}`, speaker(`c${i}`, Array.from({ length: 10 }, (_l, l) => ({ key: l, when: { all: [{ kind: 'state', uid: 1 + ((i * 10 + l) % 10000), op: 'is', value: true }, night] }, then: [{ kind: 'add_state', uid: 1 + l, amount: 1 }] })))]));
+    t = Date.now();
+    const usage = buildQuestUsage({ ...getTestState().projectData, characters: people });
+    const took = Date.now() - t;
+    expect(`used-by index: 10,000 entries, 10,000 lines (${took} ms, < 1000)`, usage.byUid.size >= 10000 && took < 1000);
     const fresh = importWorldStates({}, { nextUid: 1, nextSwitch: 201, nextVariable: 101 }, sources);
     const again = importWorldStates(fresh.changed, fresh.ids, sources);
     expect('importWorldStates is idempotent', Object.keys(again.changed).length === 0 && JSON.stringify(again.ids) === JSON.stringify(fresh.ids));
@@ -172,7 +230,8 @@ const valid = () => Object.values(getTestState().projectData.worldStates).every(
     const rows = buildWorldStateRows(worldStates);
     t = Date.now();
     for (let i = 0; i < 20; i++) filterWorldStateRows(rows, `odd flag_${i % 9}`, 50);
-    expect(`state picker search over 10,000 entries (${((Date.now() - t) / 20).toFixed(1)} ms each)`, (Date.now() - t) / 20 < 50);
-  } catch (e: any) { console.log('THROWN:', e.message, e.stack?.split('\n').slice(0, 3).join(' | ')); }
+    expect(`picker search over 10,000 entries (${((Date.now() - t) / 20).toFixed(1)} ms each)`, (Date.now() - t) / 20 < 50);
+  } catch (e: any) { console.log('THROWN:', e.message, e.stack?.split('\n').slice(0, 5).join(' | ')); }
   console.log('console.error entries:', errors.length); errors.slice(0, 4).forEach((x) => console.log(' -', x));
+  process.exit(0);
 })();

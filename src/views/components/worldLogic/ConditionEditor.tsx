@@ -6,20 +6,24 @@ import {
   PERIODS,
   WEATHERS,
   QUEST_CONDITION_STATES,
+  isBandOp,
   type StudioCondition,
   type StudioConditionLeaf,
   type StudioConditionLeafKind,
 } from '@modelEntities/worldLogic';
+import type { StudioWorldStateEntry } from '@modelEntities/worldState';
 import { firstTimeFits, memoryThing } from '@utils/memory/memoryThings';
 import { MemoryFields } from './MemoryFields';
 import { PickSelect } from './PickSelect';
+import { NO_SITUATION, SaveAsSituation, SituationSelect } from './SituationFields';
 import type { WorldLogicData } from './worldLogicData';
 import { StatePicker } from './StatePicker';
 import { StateValueInput, ObjectiveSelect, OwnerInput, QuestWordSelect, SymbolInput, NumberField, zodProblems } from './fields';
 
 export const CONDITION_KIND_LABELS: Record<StudioConditionLeafKind, string> = {
-  happened: 'Memory (what the player did)',
-  state: 'World state',
+  happened: 'What the player did',
+  situation: 'A situation',
+  state: 'Yes / no, number, meter…',
   quest: 'Quest is…',
   objective: 'Quest objective done',
   item: 'Has item',
@@ -35,6 +39,28 @@ export const CONDITION_KIND_LABELS: Record<StudioConditionLeafKind, string> = {
   script: 'Ruby script',
 };
 const OP_LABELS: Record<string, string> = { is: 'is', eq: '=', ne: '≠', gt: '>', ge: '≥', lt: '<', le: '≤', in: 'is one of' };
+const BAND_LABELS: Record<string, string> = { band_is: 'is', band_ge: 'is at least', band_le: 'is at most' };
+
+/** A question about a value with an answer that fits its type */
+export const freshStateLeaf = (entry: StudioWorldStateEntry | undefined, uid = entry?.uid ?? 1): Extract<StudioConditionLeaf, { kind: 'state' }> => {
+  if (entry?.meter?.bands.length) return { kind: 'state', uid, op: 'band_is', value: entry.meter.bands[0].key };
+  switch (entry?.type) {
+    case 'text':
+      return { kind: 'state', uid, op: 'eq', value: '' };
+    case 'choice':
+      return { kind: 'state', uid, op: 'eq', value: entry.choices?.[0] ?? '' };
+    case 'number':
+    case 'reference':
+      return { kind: 'state', uid, op: 'ge', value: 0 };
+    default:
+      return { kind: 'state', uid, op: 'is', value: true };
+  }
+};
+const freshLeaf = (kind: StudioConditionLeafKind, data: WorldLogicData): StudioConditionLeaf => {
+  if (kind === 'state') return freshStateLeaf(data.rows[0]?.entry);
+  return newConditionLeaf(kind, NO_SITUATION);
+};
+
 const QUEST_STATE_LABELS: Record<string, string> = {
   not_started: 'not started',
   available: 'available (can start)',
@@ -48,7 +74,7 @@ const QUEST_STATE_LABELS: Record<string, string> = {
 };
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-type Props = { value: StudioCondition; onChange: (value: StudioCondition) => void; data: WorldLogicData };
+type Props = { value: StudioCondition; onChange: (value: StudioCondition) => void; data: WorldLogicData; /** no "Save as a situation" */ unnamed?: boolean; /** situations that would lead back to themselves here */ without?: number[] };
 
 /** Builds a condition from blocks: any world state comparison, quests, items, time… in All / Any / Not groups */
 /** Problems of every block, each checked on its own so the message names the block */
@@ -61,6 +87,7 @@ export const conditionProblems = (value: StudioCondition, where = 'condition'): 
   if ((value.kind === 'quest' || value.kind === 'objective') && !value.quest) problems.push(`${label}: pick a quest`);
   if (value.kind === 'quest' && value.quest && value.is === 'at_stage' && !value.stage) problems.push(`${label}: pick a stage`);
   if (value.kind === 'quest' && value.quest && value.is === 'ended_with' && !value.ending) problems.push(`${label}: pick an ending`);
+  if (value.kind === 'situation' && value.uid === NO_SITUATION) problems.push(`${label}: pick a situation`);
   if (value.kind === 'item' && !value.item) problems.push(`${label}: pick an item`);
   if (value.kind === 'pokemon' && !value.pokemon) problems.push(`${label}: pick a Pokémon`);
   if (value.kind === 'happened' && value.op !== undefined && value.op !== 'never' && value.op !== 'ge' && value.window && 'days' in value.window && value.window.days > 0)
@@ -75,11 +102,22 @@ export const conditionProblems = (value: StudioCondition, where = 'condition'): 
   return problems;
 };
 
-export const ConditionEditor = ({ value, onChange, data }: Props) => {
+export const ConditionEditor = ({ value, onChange, data, unnamed, without }: Props) => {
   const problems = conditionProblems(value);
+  const questions = 'all' in value ? value.all.length : 'any' in value ? value.any.length : 1;
+  const only = 'all' in value && value.all.length === 1 ? value.all[0] : value;
+  const isNamed = 'kind' in only && only.kind === 'situation';
   return (
     <div>
-      <ConditionNode value={value} onChange={onChange} data={data} depth={0} />
+      <ConditionNode value={value} onChange={onChange} data={data} depth={0} without={without} />
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, margin: '4px 0 0 11px' }}>
+        {!('all' in value || 'any' in value) && (
+          <button type="button" title="Ask something else too" onClick={() => onChange({ all: [value] })}>
+            ＋ And…
+          </button>
+        )}
+        {!unnamed && questions > 0 && !isNamed && !problems.length && <SaveAsSituation condition={value} data={data} onSaved={(uid) => onChange({ all: [{ kind: 'situation', uid }] })} />}
+      </div>
       {problems.length > 0 && (
         <div className="warn" style={{ marginTop: 6 }}>
           {problems.slice(0, 5).map((problem) => (
@@ -99,7 +137,7 @@ export const firstObjective = (data: WorldLogicData, quest: string): { key?: str
 
 type NodeProps = Props & { depth: number; onRemove?: () => void };
 
-const ConditionNode = ({ value, onChange, data, depth, onRemove }: NodeProps) => {
+const ConditionNode = ({ value, onChange, data, depth, onRemove, without }: NodeProps) => {
   const remove = onRemove && (
     <button type="button" className="danger" title="Remove" onClick={onRemove}>
       ✕
@@ -109,7 +147,7 @@ const ConditionNode = ({ value, onChange, data, depth, onRemove }: NodeProps) =>
     return (
       <div style={{ borderLeft: '3px solid var(--warning)', paddingLeft: 8, margin: '4px 0' }}>
         <b>NOT</b> <button type="button" onClick={() => onChange(value.not)}>Remove NOT</button> {remove}
-        <ConditionNode value={value.not} onChange={(inner) => onChange({ not: inner })} data={data} depth={depth + 1} />
+        <ConditionNode value={value.not} onChange={(inner) => onChange({ not: inner })} data={data} depth={depth + 1} without={without} />
       </div>
     );
   }
@@ -117,7 +155,6 @@ const ConditionNode = ({ value, onChange, data, depth, onRemove }: NodeProps) =>
     const mode = 'all' in value ? 'all' : 'any';
     const children = 'all' in value ? value.all : value.any;
     const setChildren = (list: StudioCondition[]) => onChange(mode === 'all' ? { all: list } : { any: list });
-    const firstUid = data.rows[0]?.entry.uid ?? 1;
     return (
       <div style={{ borderLeft: `3px solid ${depth ? 'var(--line)' : 'var(--primary)'}`, paddingLeft: 8, margin: '4px 0' }}>
         <select aria-label="Group mode" value={mode} onChange={(e) => onChange(e.target.value === 'all' ? { all: children } : { any: children })}>
@@ -132,6 +169,7 @@ const ConditionNode = ({ value, onChange, data, depth, onRemove }: NodeProps) =>
             value={child}
             data={data}
             depth={depth + 1}
+            without={without}
             onChange={(next) => setChildren(children.map((c, j) => (j === i ? next : c)))}
             onRemove={() => setChildren(children.filter((_, j) => j !== i))}
           />
@@ -140,7 +178,7 @@ const ConditionNode = ({ value, onChange, data, depth, onRemove }: NodeProps) =>
           <select
             aria-label="Add condition"
             value=""
-            onChange={(e) => e.target.value && setChildren([...children, newConditionLeaf(e.target.value as StudioConditionLeafKind, firstUid)])}
+            onChange={(e) => e.target.value && setChildren([...children, freshLeaf(e.target.value as StudioConditionLeafKind, data)])}
           >
             <option value="">＋ Add condition…</option>
             {Object.entries(CONDITION_KIND_LABELS).map(([kind, label]) => (
@@ -159,7 +197,7 @@ const ConditionNode = ({ value, onChange, data, depth, onRemove }: NodeProps) =>
       <select
         aria-label="Condition kind"
         value={value.kind}
-        onChange={(e) => onChange(newConditionLeaf(e.target.value as StudioConditionLeafKind, data.rows[0]?.entry.uid ?? 1))}
+        onChange={(e) => onChange(freshLeaf(e.target.value as StudioConditionLeafKind, data))}
       >
         {Object.entries(CONDITION_KIND_LABELS).map(([kind, label]) => (
           <option key={kind} value={kind}>
@@ -167,35 +205,57 @@ const ConditionNode = ({ value, onChange, data, depth, onRemove }: NodeProps) =>
           </option>
         ))}
       </select>
-      <LeafFields value={value} onChange={onChange} data={data} />
+      <LeafFields value={value} onChange={onChange} data={data} without={without} />
       {remove}
     </div>
   );
 };
 
-const LeafFields = ({ value, onChange, data }: { value: StudioConditionLeaf; onChange: (v: StudioConditionLeaf) => void; data: WorldLogicData }) => {
+const LeafFields = ({ value, onChange, data, without }: { value: StudioConditionLeaf; onChange: (v: StudioConditionLeaf) => void; data: WorldLogicData; without?: number[] }) => {
   switch (value.kind) {
+    case 'situation':
+      return <SituationSelect value={value.uid} onChange={(uid) => onChange({ kind: 'situation', uid })} data={data} without={without} />;
     case 'state': {
-      const row = data.rows.find((r) => r.entry.uid === value.uid);
+      const row = data.row(value.uid);
+      const bands = row ? data.bands(row.entry) : [];
       const type = row?.entry.type;
       const ops = type === 'flag' ? ['is'] : type === 'text' ? ['eq', 'ne'] : type === 'choice' ? ['eq', 'ne', 'in'] : ['eq', 'ne', 'gt', 'ge', 'lt', 'le'];
       const freshValue = (op: string) => (type === 'flag' ? true : op === 'in' ? [] : type === 'choice' ? row?.entry.choices?.[0] ?? '' : type === 'text' ? '' : 0);
       return (
         <>
-          <StatePicker rows={data.rows} value={value.uid} onChange={(uid) => {
-            const next = data.rows.find((r) => r.entry.uid === uid)?.entry.type;
-            const op = next === 'flag' ? 'is' : next === 'text' || next === 'choice' ? 'eq' : 'ge';
-            onChange({ kind: 'state', uid, op, value: next === 'flag' ? true : next === 'text' ? '' : next === 'choice' ? data.rows.find((r) => r.entry.uid === uid)?.entry.choices?.[0] ?? '' : 0 });
-          }} />
-          <select aria-label="Comparison" value={value.op} onChange={(e) => onChange({ ...value, op: e.target.value as typeof value.op, value: freshValue(e.target.value) })}>
+          <StatePicker rows={data.rows} value={value.uid} onChange={(uid, entry) => onChange(freshStateLeaf(entry, uid))} />
+          <select
+            aria-label="Comparison"
+            value={value.op}
+            onChange={(e) => {
+              const op = e.target.value as typeof value.op;
+              const same = isBandOp(op) && isBandOp(value.op);
+              onChange({ ...value, op, value: same ? value.value : isBandOp(op) ? bands[0]?.key ?? '' : freshValue(op) });
+            }}
+          >
+            {(bands.length || isBandOp(value.op) ? Object.keys(BAND_LABELS) : []).map((op) => (
+              <option key={op} value={op}>
+                {BAND_LABELS[op]}
+              </option>
+            ))}
             {ops.map((op) => (
               <option key={op} value={op}>
                 {OP_LABELS[op]}
               </option>
             ))}
           </select>
-          {row && <StateValueInput entry={row.entry} value={value.value} multiple={value.op === 'in'} onChange={(v) => onChange({ ...value, value: v })} />}
-          {row && row.entry.scope !== 'global' && <OwnerInput scope={row.entry.scope} value={value.owner} onChange={(owner) => onChange({ ...value, owner })} />}
+          {isBandOp(value.op) && (
+            <select aria-label="Band" value={String(value.value)} style={{ borderColor: bands.some(({ key }) => key === value.value) ? undefined : 'var(--warning)' }} onChange={(e) => onChange({ ...value, value: e.target.value })}>
+              {!bands.some(({ key }) => key === value.value) && <option value={String(value.value)}>(gone)</option>}
+              {bands.map((band) => (
+                <option key={band.key} value={band.key}>
+                  {band.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {row && !isBandOp(value.op) && <StateValueInput entry={row.entry} value={value.value} multiple={value.op === 'in'} onChange={(v) => onChange({ ...value, value: v })} />}
+          {row && row.entry.scope !== 'global' && <OwnerInput data={data} scope={row.entry.scope} value={value.owner} onChange={(owner) => onChange({ ...value, owner })} />}
         </>
       );
     }

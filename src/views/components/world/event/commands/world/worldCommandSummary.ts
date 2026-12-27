@@ -1,5 +1,5 @@
 import type { StudioEventCommand } from '@modelEntities/event/command';
-import type { StudioCondition, StudioEffect } from '@modelEntities/worldLogic';
+import { isBandOp, type StudioCondition, type StudioEffect } from '@modelEntities/worldLogic';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { describeMemory, periodWords } from '@utils/memory/memoryThings';
 import { conversationOutputLabels } from '@utils/dialogue/conversationOutputs';
@@ -12,8 +12,16 @@ export const describeCondition = (condition: StudioCondition, data: WorldLogicDa
   if ('any' in condition) return condition.any.length ? `(${condition.any.map((c) => describeCondition(c, data)).join(' or ')})` : 'never';
   if ('not' in condition) return `not ${describeCondition(condition.not, data)}`;
   switch (condition.kind) {
+    case 'situation':
+      return data.row(condition.uid)?.name ?? 'a situation that is gone';
     case 'state': {
-      const name = data.rows.find((row) => row.entry.uid === condition.uid)?.fullName ?? `#${condition.uid}`;
+      const row = data.row(condition.uid);
+      const owner = condition.owner === undefined || condition.owner === 'this' ? '' : ` of ${row?.entry.scope === 'character' ? data.speakerName(String(condition.owner)) : String(condition.owner)}`;
+      const name = `${row?.name ?? `#${condition.uid}`}${owner}`;
+      if (isBandOp(condition.op)) {
+        const band = row && data.bands(row.entry).find(({ key }) => key === condition.value)?.name;
+        return `${name} is ${condition.op === 'band_ge' ? 'at least ' : condition.op === 'band_le' ? 'at most ' : ''}${band ?? '(a band that is gone)'}`;
+      }
       const value = Array.isArray(condition.value) ? condition.value.join('/') : String(condition.value);
       return condition.op === 'is' ? `${name} is ${condition.value === true ? 'on' : 'off'}` : `${name} ${condition.op} ${value}`;
     }
@@ -52,10 +60,10 @@ export const describeCondition = (condition: StudioCondition, data: WorldLogicDa
 
 /** One readable line per effect */
 export const describeEffect = (effect: StudioEffect, data: WorldLogicData): string => {
-  const name = (uid: number) => data.rows.find((row) => row.entry.uid === uid)?.fullName ?? `#${uid}`;
+  const name = (uid: number) => data.row(uid)?.name ?? `#${uid}`;
   switch (effect.kind) {
     case 'set_state':
-      return `${name(effect.uid)} = ${String(effect.value)}`;
+      return `${name(effect.uid)} = ${effect.value === true ? 'on' : effect.value === false ? 'off' : String(effect.value)}`;
     case 'add_state':
       return `${name(effect.uid)} ${effect.amount >= 0 ? '+' : '-'} ${Math.abs(effect.amount)}`;
     case 'toggle_state':

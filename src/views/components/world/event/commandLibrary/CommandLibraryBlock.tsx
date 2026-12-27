@@ -81,8 +81,8 @@ type CommandLibraryBlockProps = {
 };
 
 const getCommands = (category: StudioEventCommandCategory, t: TFunction, research?: string) => {
-  const isDev = window.api.isDev;
-  const commandsAvailable = isDev ? COMMANDS_FROM_CATEGORY[category] : COMMANDS_FROM_CATEGORY[category].filter(({ enabled }) => enabled);
+  // a block that does nothing in the game is never offered, in development mode neither (H4.2)
+  const commandsAvailable = COMMANDS_FROM_CATEGORY[category].filter(({ enabled }) => enabled);
   if (!research) return commandsAvailable;
 
   return commandsAvailable

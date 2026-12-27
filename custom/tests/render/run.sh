@@ -1,6 +1,6 @@
 #!/bin/sh
-# Renders the Story events page (all tabs + old-format events), the World state page (10,000 entries, edits, import,
-# condition builder), World > Events (Verdia nodes, states, placements, problems), Database > Characters,
+# Renders the Story events page (all tabs + old-format events), World > Memory (10,000 entries, meters, situations, import,
+# pickers), World > Events (Verdia nodes, states, placements, problems), Database > Characters,
 # World > Conversations (outline, script box, Conversation node) and Database > Quests (stages, used by, problems) in a
 # simulated browser; lines, background types, Why? and quest-owned lines (Habitat H1).
 # The event, dialogue and quest tests also export what the editor saves to /tmp/verdia-studio-export for the game-side round trip.

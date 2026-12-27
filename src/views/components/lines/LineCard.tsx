@@ -51,7 +51,7 @@ export const LineCard = ({ api, line, open, onToggle, onOpened, mark, hideOwner 
   const { first, more } = firstWords(line.text === null ? '' : api.text(line.text));
   const problems = api.problemsOf(line.key);
   const warnings = problems.filter((problem) => problem.level === 'warning').length;
-  const facts = lineFacts(line);
+  const facts = lineFacts(line, api.data);
   return (
     <div
       data-line={line.key}

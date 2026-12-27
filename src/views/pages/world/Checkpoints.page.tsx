@@ -15,6 +15,7 @@ import { useCheckpoints, type Checkpoints } from '@hooks/useCheckpoints';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { canBeSet, checkpointTitle, describeFacts, factId, situationOf, startOf, withFact } from '@utils/checkpoints/checkpointFacts';
 import { checkpointProblems } from '@utils/checkpoints/checkpointProblems';
+import { expandCondition } from '@utils/memory/situations';
 import { conditionLeaves, type Fact, type FactValue } from '@utils/lines/situation';
 
 const FACING: [StudioCheckpointPlace['direction'], string][] = [[2, 'down'], [4, 'left'], [6, 'right'], [8, 'up']];
@@ -292,13 +293,15 @@ const AddFacts = ({ data, onAdd }: { data: WorldLogicData; onAdd: (ids: string[]
         ＋ Add anything…
       </button>
     );
-  const ids = conditionLeaves(draft).map(factId);
-  const missing = conditionLeaves(draft).some((leaf) => leaf.kind === 'state' && leaf.owner === undefined && (data.rows.find(({ entry }) => entry.uid === leaf.uid)?.entry.scope ?? 'global') !== 'global');
+  // a situation is set by setting what it depends on
+  const leaves = conditionLeaves(expandCondition(draft, data));
+  const ids = leaves.map(factId);
+  const missing = leaves.some((leaf) => leaf.kind === 'state' && leaf.owner === undefined && (data.row(leaf.uid)?.entry.scope ?? 'global') !== 'global');
   const fits = ids.filter(canBeSet);
   return (
     <div style={{ background: 'var(--field)', borderRadius: 8, padding: 8 }} aria-label="Add facts">
       <div className="muted">Pick what to set, as in a When. Its value is chosen afterwards.</div>
-      <ConditionEditor value={draft} onChange={setDraft} data={data} />
+      <ConditionEditor value={draft} onChange={setDraft} data={data} unnamed />
       {fits.length < ids.length && <div className="warn">Luck, scripts and the map can't be set.</div>}
       {missing && <div className="warn">Say whose value it is: there is no “this” in a checkpoint.</div>}
       <div style={{ ...row, justifyContent: 'flex-end' }}>

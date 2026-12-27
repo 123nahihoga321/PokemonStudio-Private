@@ -14,9 +14,10 @@ import { WorldBoundary, WorldShell } from '@components/worldLogic/WorldShell';
 import { useDialogsRef } from '@hooks/useDialogsRef';
 import { useMapPage, useOverviewPage } from '@hooks/usePage';
 import { useOpenTiled } from '@hooks/useOpenTiled';
+import { useOpenRequest } from '@hooks/useProjectUsage';
 import type { StudioMap } from '@modelEntities/map';
 import { useGlobalState } from '@src/GlobalStateProvider';
-import { giveEvent, thingRef } from '@utils/map/mapEdits';
+import { giveEvent, placementId, thingRef } from '@utils/map/mapEdits';
 import { MapPageStyle } from './Map.page';
 
 // The map used last, per project, so Studio opens where the author stopped
@@ -95,6 +96,7 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
   const { undo, redo, canUndo, canRedo } = view.history;
   const warnings = view.problems.filter((problem) => problem.level === 'warning').length;
 
+  useOpenRequest(({ thing }) => thing !== undefined && view.select([placementId(map.dbSymbol, thing)]));
   useEffect(() => {
     checkMapOverview();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,8 +118,8 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
   return (
     <>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '8px 10px', borderBottom: '1px solid var(--line)' }}>
-        <button type="button" aria-pressed={listShown} title="Show or hide the list of maps, Events and Conversations" onClick={onToggleList}>
-          {listShown ? '◂ Maps' : '▸ Maps'}
+        <button type="button" aria-pressed={listShown} title="The list of maps, and Characters, Conversations, Quests, Memory, Checkpoints" onClick={onToggleList}>
+          {listShown ? '◂ Menu' : '☰ Menu'}
         </button>
         <h3 style={{ margin: 0, fontSize: 16 }}>{view.data.mapName(map.id)}</h3>
         <button type="button" title="Music, name, Tiled file, deletion" onClick={() => navigate('/world/map')}>

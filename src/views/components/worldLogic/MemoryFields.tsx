@@ -1,6 +1,6 @@
 import React from 'react';
 import { PERIODS, type StudioMemoryKey, type StudioMemoryOp, type StudioMemoryQuestion } from '@modelEntities/worldLogic';
-import { firstTimeFits, MEMORY_THINGS, memoryThing, ON_ARRIVAL, periodWords, splitLineSubject, type MemoryDetail } from '@utils/memory/memoryThings';
+import { firstTimeFits, MEMORY_THINGS, memoryThing, ON_ARRIVAL, periodWords, splitLineSubject, splitMeterSubject, type MemoryDetail } from '@utils/memory/memoryThings';
 import { NumberField } from './fields';
 import { PickSelect, type PickOption } from './PickSelect';
 import type { WorldLogicData } from './worldLogicData';
@@ -153,6 +153,20 @@ const subjectOptions = (kind: string, data: WorldLogicData): PickOption[] => {
       return words(data.items);
     case 'creature':
       return words(data.creatures);
+    case 'meter':
+      return data.rows
+        .filter((row) => row.entry.meter?.bands.length)
+        .flatMap((row) =>
+          row.entry.scope === 'character'
+            ? data.speakers.filter(({ key }) => !key.startsWith('@')).map(({ key, name }) => ({ id: `${row.entry.uid}.${key}`, label: `${row.name} — ${name}` }))
+            : row.entry.scope === 'map'
+              ? data.maps.map(({ id, label }) => ({ id: `${row.entry.uid}.${id}`, label: `${row.name} — ${label}` }))
+              : row.entry.scope === 'quest'
+                ? data.quests.map((quest) => ({ id: `${row.entry.uid}.${quest}`, label: `${row.name} — ${data.questName(quest)}` }))
+                : row.entry.scope === 'global'
+                  ? [{ id: String(row.entry.uid), label: row.name }]
+                  : [],
+        );
     case 'quest':
       return data.quests.map((id) => ({ id, label: data.questName(id) === id ? id : `${data.questName(id)} (${id})` }));
     default:
@@ -168,10 +182,15 @@ const DETAIL_NONE: Record<MemoryDetail, string> = {
   stage: 'any stage',
   ending: 'any ending',
   objective: 'any objective',
+  band: 'any band',
 };
 const detailOptions = (kind: MemoryDetail, subject: string, data: WorldLogicData): PickOption[] => {
   const quest = data.questInfo[subject];
   switch (kind) {
+    case 'band': {
+      const row = data.row(splitMeterSubject(subject)[0]);
+      return row ? data.bands(row.entry).map(({ key, name }) => ({ id: key, label: name })) : [];
+    }
     case 'period':
       return PERIODS.map((id) => ({ id, label: periodWords(id) }));
     case 'item':

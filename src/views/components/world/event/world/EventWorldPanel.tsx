@@ -88,7 +88,7 @@ const CharacterPicker = ({ event }: { event: StudioEvent }) => {
     updateEvent((value.startsWith('@') ? { character: '', characterType: value.slice(1) } : { character: value, characterType: '' }) as Partial<StudioEvent>);
   const openLines = () => {
     setState((current) => ({ ...current, selectedDataIdentifier: { ...current.selectedDataIdentifier, character: who } }));
-    navigate('/database/characters');
+    navigate('/world/characters');
   };
   return (
     <div style={{ background: 'var(--panel)', borderRadius: 8, padding: 8, marginBottom: 8 }}>

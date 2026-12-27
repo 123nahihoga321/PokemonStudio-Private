@@ -110,7 +110,7 @@ const Shops = () => {
               {!clerks.length && <div className="muted">Nobody yet. On the map: a person › Does › Add › Shop.</div>}
               {clerks.map((clerk) => (
                 <div key={clerk.id} style={{ margin: '4px 0' }}>
-                  <button type="button" onClick={() => (clerk.map ? open('map', clerk.map, '/world/view') : open('character', clerk.id, '/database/characters'))}>
+                  <button type="button" onClick={() => (clerk.map ? open('map', clerk.map, '/world/view') : open('character', clerk.id, '/world/characters'))}>
                     {clerk.label}
                   </button>
                 </div>

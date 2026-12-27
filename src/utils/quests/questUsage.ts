@@ -1,10 +1,14 @@
 import type { ProjectData } from '@src/GlobalStateProvider';
 import type { StudioSpeaker } from '@modelEntities/characterType';
+import type { StudioConditionLeaf, StudioEffect, StudioMemoryKey, StudioMemoryQuestion } from '@modelEntities/worldLogic';
+import { memoryKey, splitMeterSubject } from '@utils/memory/memoryThings';
 import { walkJson } from './questDesign';
+
+// Who reads and changes what, for the whole project, from one walk through its data: quests (milestone 4) and Memory (H4.2).
 
 /** One place that reads or changes a quest */
 export type QuestUsage = {
-  source: 'event' | 'conversation' | 'character' | 'type' | 'map' | 'shop' | 'quest' | 'story';
+  source: 'event' | 'conversation' | 'character' | 'type' | 'map' | 'shop' | 'quest' | 'memory' | 'group' | 'story';
   /** dbSymbol of the event, conversation, character, map, shop or quest; name of the Story event */
   name: string;
   /** changes: an effect; reads: a condition; starts: an event that begins on the quest's signal; is: giver or turn-in */
@@ -14,22 +18,54 @@ export type QuestUsage = {
   /** objective key or position, stage or ending it names */
   target?: string | number;
 };
+/** Where in the character, quest or map: a line, a stage or ending (node of the graph), someone or something on the map, an entry of Memory */
+export type UsagePart = { line?: number; node?: string; thing?: number; uid?: number };
+/** One question about, or change of, something in Memory */
+export type MemoryUse = UsagePart & {
+  source: QuestUsage['source'];
+  name: string;
+  kind: 'changes' | 'reads';
+  /** the question or change itself; absent for an encounter group's switch */
+  what?: StudioConditionLeaf | StudioEffect;
+};
 export type QuestUsageIndex = {
   byQuest: Map<string, QuestUsage[]>;
+  /** uid of a value, meter or situation -> who uses it */
+  byUid: Map<number, MemoryUse[]>;
+  /** what the game records by itself (memoryKey) -> who asks about it */
+  byMemory: Map<string, MemoryUse[]>;
+  /** Ruby code in conditions and effects: it may name anything */
+  scripts: string[];
   /** characters some event is (so the player can talk to them) */
   eventCharacters: Set<string>;
   /** custom signals something sends */
   signalsSent: Set<string>;
 };
-type UsageData = Pick<ProjectData, 'events' | 'conversations' | 'characters' | 'quests'> & Partial<Pick<ProjectData, 'characterTypes' | 'eventPlacements' | 'shops'>>;
+type UsageData = Pick<ProjectData, 'events' | 'conversations' | 'characters' | 'quests'> & Partial<Pick<ProjectData, 'characterTypes' | 'eventPlacements' | 'shops' | 'worldStates' | 'groups'>>;
 type Json = Record<string, unknown>;
 type Add = (quest: string, usage: Omit<QuestUsage, 'source' | 'name'>) => void;
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const NODE_ACTIONS: Record<string, string> = { start_quest: 'start', complete_quest: 'finish', fail_quest: 'fail' };
 
-const scan = (entity: unknown, add: Add, signals: Set<string>) =>
+type AddMemory = (key: number | string, kind: MemoryUse['kind'], what: MemoryUse['what']) => void;
+const CHANGES = ['set_state', 'add_state', 'toggle_state'];
+const scanMemory = (node: Json, add: AddMemory, scripts: string[]) => {
+  if (node.kind === 'state' || node.kind === 'situation') add(Number(node.uid), 'reads', node as unknown as StudioConditionLeaf);
+  else if (CHANGES.includes(text(node.kind))) add(Number(node.uid), 'changes', node as unknown as StudioEffect);
+  else if (node.kind === 'happened' && text(node.signal)) {
+    const question = node as unknown as StudioMemoryQuestion;
+    const since = question.window && 'since' in question.window ? [question.window.since] : [];
+    [question, ...since].forEach((key: StudioMemoryKey) => {
+      add(memoryKey(key), 'reads', question);
+      if (key.signal === 'meter.band' && key.subject) add(splitMeterSubject(key.subject)[0], 'reads', question);
+    });
+  } else if (node.kind === 'script' && text(node.code)) scripts.push(text(node.code));
+};
+
+const scan = (entity: unknown, add: Add, signals: Set<string>, memory?: { add: AddMemory; scripts: string[] }) =>
   walkJson(entity, (node: Json) => {
+    if (memory) scanMemory(node, memory.add, memory.scripts);
     const quest = text(node.quest);
     if (node.kind === 'quest' && quest) {
       if (typeof node.action === 'string') {
@@ -56,8 +92,22 @@ export const questsUsedBy = (entity: unknown) => {
 };
 
 /** Who reads and changes every quest of the project, built once from the open data (then kept until that data changes) */
-export const buildQuestUsage = ({ events, conversations, characters, characterTypes, quests, eventPlacements, shops }: UsageData, storyEvents?: string): QuestUsageIndex => {
-  const index: QuestUsageIndex = { byQuest: new Map(), eventCharacters: new Set(), signalsSent: new Set() };
+export const buildQuestUsage = ({ events, conversations, characters, characterTypes, quests, eventPlacements, shops, worldStates, groups }: UsageData, storyEvents?: string): QuestUsageIndex => {
+  const index: QuestUsageIndex = { byQuest: new Map(), byUid: new Map(), byMemory: new Map(), scripts: [], eventCharacters: new Set(), signalsSent: new Set() };
+  const keep = <K,>(map: Map<K, MemoryUse[]>, key: K, use: MemoryUse) => {
+    const list = map.get(key);
+    if (list) list.push(use);
+    else map.set(key, [use]);
+  };
+  /** what goes to Memory from one part of something */
+  const memory = (source: MemoryUse['source'], name: string, part: UsagePart = {}) => ({
+    scripts: index.scripts,
+    add: ((key, kind, what) => {
+      const use = { source, name, kind, what, ...part };
+      if (typeof key === 'number') keep(index.byUid, key, use);
+      else keep(index.byMemory, key, use);
+    }) as AddMemory,
+  });
   const push = (quest: string, usage: QuestUsage) => {
     if (!quest) return;
     const list = index.byQuest.get(quest);
@@ -66,23 +116,45 @@ export const buildQuestUsage = ({ events, conversations, characters, characterTy
   };
   const add = (source: QuestUsage['source'], name: string): Add => (quest, usage) => push(quest, { source, name, ...usage });
   Object.values(events ?? {}).forEach((event) => {
-    scan(event, add('event', event.dbSymbol), index.signalsSent);
+    scan(event, add('event', event.dbSymbol), index.signalsSent, memory('event', event.dbSymbol));
     if ('character' in event && event.character) index.eventCharacters.add(event.character);
   });
-  Object.values(conversations ?? {}).forEach((conversation) => scan(conversation, add('conversation', conversation.dbSymbol), index.signalsSent));
+  Object.values(conversations ?? {}).forEach((conversation) => scan(conversation, add('conversation', conversation.dbSymbol), index.signalsSent, memory('conversation', conversation.dbSymbol)));
   const speaks = (source: 'character' | 'type', speaker: StudioSpeaker) => {
-    scan(speaker, add(source, speaker.dbSymbol), index.signalsSent);
-    speaker.lines.forEach(({ owner }) => {
+    scan({ ...speaker, lines: [] }, add(source, speaker.dbSymbol), index.signalsSent, memory(source, speaker.dbSymbol));
+    speaker.lines.forEach((line) => {
+      scan(line, add(source, speaker.dbSymbol), index.signalsSent, memory(source, speaker.dbSymbol, { line: line.key }));
+      const { owner } = line;
       if (owner) push(owner.quest, { source, name: speaker.dbSymbol, kind: 'reads', what: 'line', target: 'stage' in owner ? owner.stage : owner.ending });
     });
   };
   Object.values(characters ?? {}).forEach((character) => speaks('character', character));
   Object.values(characterTypes ?? {}).forEach((type) => speaks('type', type));
   // who and what stands on maps: own lines, here when, doors, jobs (H2)
-  Object.values(eventPlacements ?? {}).forEach((file) => scan(file.placements, add('map', file.dbSymbol), index.signalsSent));
-  Object.values(shops ?? {}).forEach((shop) => scan(shop, add('shop', shop.dbSymbol), index.signalsSent));
+  Object.values(eventPlacements ?? {}).forEach((file) =>
+    file.placements.forEach((placement) => scan(placement, add('map', file.dbSymbol), index.signalsSent, memory('map', file.dbSymbol, { thing: placement.uid }))),
+  );
+  Object.values(shops ?? {}).forEach((shop) => scan(shop, add('shop', shop.dbSymbol), index.signalsSent, memory('shop', shop.dbSymbol)));
+  Object.values(worldStates ?? {}).forEach((group) =>
+    group.entries.forEach((entry) => {
+      if (entry.meter || entry.when) scan(entry, add('memory', entry.label || entry.key), index.signalsSent, memory('memory', entry.label || entry.key, { uid: entry.uid }));
+    }),
+  );
+  // encounter groups know switches by number
+  const switches = new Map(Object.values(worldStates ?? {}).flatMap((group) => group.entries.flatMap((entry): [number, number][] => (entry.switchId === undefined ? [] : [[entry.switchId, entry.uid]]))));
+  Object.values(groups ?? {}).forEach((group) =>
+    group.customConditions?.forEach(({ type, value }) => {
+      const uid = type === 'enabledSwitch' ? switches.get(value) : undefined;
+      if (uid !== undefined) memory('group', group.dbSymbol).add(uid, 'reads', undefined);
+    }),
+  );
   Object.values(quests ?? {}).forEach((quest) => {
-    scan(quest, add('quest', quest.dbSymbol), index.signalsSent);
+    const { verdia, objectives, ...rest } = quest;
+    const part = (entity: unknown, node?: string) => scan(entity, add('quest', quest.dbSymbol), index.signalsSent, memory('quest', quest.dbSymbol, node ? { node } : {}));
+    part({ ...rest, verdia: verdia && { ...verdia, stages: [], endings: [] } });
+    (objectives ?? []).forEach((objective) => part(objective, objective.verdia?.stage && `stage:${objective.verdia.stage}`));
+    verdia?.stages.forEach((stage) => part(stage, `stage:${stage.key}`));
+    verdia?.endings.forEach((ending) => part(ending, `ending:${ending.key}`));
     (quest.requires ?? []).forEach((required) => push(required, { source: 'quest', name: quest.dbSymbol, kind: 'reads', what: 'requires' }));
     if (quest.verdia?.giver) push(quest.dbSymbol, { source: 'character', name: quest.verdia.giver, kind: 'is', what: 'giver' });
     if (quest.verdia?.turnIn) push(quest.dbSymbol, { source: 'character', name: quest.verdia.turnIn, kind: 'is', what: 'turn-in' });

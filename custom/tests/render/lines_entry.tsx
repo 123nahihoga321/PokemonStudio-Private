@@ -46,11 +46,12 @@ const { CHARACTER_TYPE_VALIDATOR } = require('../../../src/models/entities/chara
 const { CONVERSATION_VALIDATOR } = require('../../../src/models/entities/conversation');
 const { LINE_VALIDATOR } = require('../../../src/models/entities/line');
 const { CONDITION_VALIDATOR } = require('../../../src/models/entities/worldLogic');
+const { STATE_GROUP_VALIDATOR } = require('../../../src/models/entities/worldState');
 const { EVENT_VALIDATOR } = require('../../../src/models/entities/event/event');
 const { QUEST_VALIDATOR } = require('../../../src/models/entities/quest');
 const { worldEventProblems } = require('../../../src/utils/events/worldEventProblems');
 const { lineProblems } = require('../../../src/utils/lines/lineProblems');
-const { chooseFrom, lineCondition } = require('../../../src/utils/lines/chooseLine');
+const { chooseFrom, lineCondition, lineFacts } = require('../../../src/utils/lines/chooseLine');
 const { answerIn, collectFacts } = require('../../../src/utils/lines/situation');
 const { duplicateLine, withBarkLines } = require('../../../src/utils/lines/lineEdits');
 const { questProblems } = require('../../../src/utils/quests/questProblems');
@@ -59,6 +60,16 @@ const { newQuestDesign, newStage } = require('../../../src/utils/quests/questDes
 const { createQuest, createEvent } = require('../../../src/utils/entityCreation');
 
 const expect = (label: string, ok: boolean) => console.log(ok ? 'PASS' : 'FAIL', label);
+// a meter and situations (H4.2), only asked about in the random situations: inside each other, one in a circle
+const named = (uid: number, key: string, when: object) => ({ uid, key, type: 'situation', scope: 'global', default: false, when, then: [], repeat: 'once' });
+const parity = STATE_GROUP_VALIDATOR.parse({ klass: 'StateGroup', id: 9, dbSymbol: 'zz_parity', path: '', description: '', entries: [
+  { uid: 60, key: 'debt', type: 'number', scope: 'global', variableId: 160, default: 0, min: 0, max: 3, meter: { bands: [{ key: 'b3', from: 3 }, { key: 'b1', from: 0 }, { key: 'b2', from: 1 }], nextBand: 4 } },
+  named(61, 'owing', { all: [{ kind: 'state', uid: 60, op: 'band_ge', value: 'b2' }, { kind: 'state', uid: 1, op: 'is', value: true }] }),
+  named(62, 'dark', { any: [{ kind: 'situation', uid: 61 }, { all: [{ kind: 'period', periods: ['night'] }, { kind: 'state', uid: 60, op: 'eq', value: 0 }] }] }),
+  named(63, 'neither', { not: { kind: 'situation', uid: 62 } }),
+  named(64, 'circle', { any: [{ kind: 'situation', uid: 65 }, { kind: 'money', op: 'ge', value: 100 }] }),
+  named(65, 'circle_back', { all: [{ kind: 'situation', uid: 64 }, { kind: 'item', item: 'potion', count: 1 }] }),
+] });
 const verdale = {
   klass: 'StateGroup', id: 1, dbSymbol: 'verdale', path: '', description: '',
   entries: [
@@ -76,7 +87,7 @@ setTestState({
   projectConfig: { language_config: { defaultLanguage: 'en' } },
   projectStudio: { languagesTranslation: [{ code: 'en', name: 'English' }, { code: 'fr', name: 'Français' }] },
   projectData: {
-    events: {}, worldStates: { verdale }, eventPlacements: {}, conversations: {},
+    events: {}, worldStates: { verdale, parity }, eventPlacements: {}, conversations: {},
     characters: {
       tomas: CHARACTER_VALIDATOR.parse({ klass: 'Character', id: 1, dbSymbol: 'tomas', csvFileId: 700001, barks: [{ text: 2, weight: 3, cooldown: 20 }], nextTextId: 3 }),
     },
@@ -452,6 +463,8 @@ function randomSituations(count: number, data: any, quests: any) {
     () => ({ kind: 'state', uid: 3, ...(random(2) ? { op: pick(['eq', 'ne']), value: pick(['calm', 'tense', 'party']) } : { op: 'in', value: some(['calm', 'tense', 'party']) }) }),
     () => ({ kind: 'state', uid: 4, op: pick(['eq', 'ne', 'gt', 'ge', 'lt', 'le']), value: random(4) }),
     () => { const is = pick(['not_started', 'available', 'active', 'at_stage', 'finished', 'ended_with', 'unrewarded', 'rewarded', 'failed']); return { kind: 'quest', quest: 'old_rod', is, ...(is === 'at_stage' ? { stage: pick(['ask', 'find']) } : is === 'ended_with' ? { ending: pick(['returned', 'other']) } : {}) }; },
+    () => ({ kind: 'state', uid: 60, op: pick(['band_is', 'band_ge', 'band_le']), value: pick(['b1', 'b2', 'b3', 'b3', 'gone']) }),
+    () => ({ kind: 'situation', uid: pick([61, 62, 63, 64, 65, 99]) }),
     () => ({ kind: 'item', item: 'potion', count: random(3), op: pick([undefined, 'eq', 'ne', 'gt', 'ge', 'lt', 'le']) }),
     () => ({ kind: 'pokemon', pokemon: 'pikachu' }),
     () => ({ kind: 'money', op: pick(['ge', 'lt', 'eq']), value: random(3) * 100 }),
@@ -487,8 +500,8 @@ function randomSituations(count: number, data: any, quests: any) {
       fact.control.type === 'yes_no' ? !!random(2) : fact.control.type === 'number' ? (fact.id === 'money' ? random(3) * 100 : random(4)) : fact.control.type === 'clock' ? pick(['05:59', '06:00', '12:00', '21:15', '23:30']) : pick(fact.control.options as [string, string][])[0]]));
     // a day's count is never above the count ever
     Object.keys(situation).filter((id) => id.endsWith('|0 days')).forEach((id) => { const ever = id.replace('|0 days', ''); if (ever in situation) situation[ever] = Math.max(situation[ever] as number, situation[id] as number); });
-    const holds = answerIn(situation, facts);
-    const sources = files.map((lines) => ({ lines, marks: someMarks(lines.map((line: any) => line.key)), holds: (line: any) => holds(lineCondition(line)) }));
+    const holds = answerIn(situation, facts, data);
+    const sources = files.map((lines) => ({ lines, marks: someMarks(lines.map((line: any) => line.key)), holds: (line: any) => holds(lineCondition(line)), facts: (line: any) => lineFacts(line, data) }));
     const from = random(files.length);
     const last = random(2) ? { from, key: 1 + random(files[from].length) } : undefined;
     const choice = chooseFrom(sources, last);

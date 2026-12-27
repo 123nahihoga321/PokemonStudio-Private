@@ -1,7 +1,4 @@
 import { StoryEventsPage } from '../StoryEvents.page';
-import { QuestGraphPage } from '../QuestGraph.page';
-import { WorldStatePage } from '../WorldState.page';
-import { CharactersPage } from '../Characters.page';
 import { ShopsPage } from '../Shops.page';
 import React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
@@ -19,7 +16,6 @@ import { NaturePage } from '../Nature.page';
 import { PokemonMovepoolPage } from '../Pokemon.Movepool.page';
 import { PokemonPage } from '../Pokemon.page';
 import { PokemonResourcesPage } from '../Pokemon.Resources.page';
-import { QuestPage } from '../Quest.page';
 import { TechItemsTablePage } from '../TechItems.Table.page';
 import { TrainerPage } from '../Trainer.page';
 import { TrainerResourcesPage } from '../Trainer.Resources.page';
@@ -54,11 +50,12 @@ const DatabasePageComponent = () => {
         <Route path="types/:typeDbSymbol/moves" element={<TypeMovesPage />} />
         <Route path="types/:typeDbSymbol/pokemon" element={<TypePokemonPage />} />
         <Route path="types/:typeDbSymbol?" element={<TypePage />} />
-        <Route path="quests" element={<QuestPage />} />
         <Route path="story-events" element={<StoryEventsPage />} />
-        <Route path="quests/graph" element={<QuestGraphPage />} />
-        <Route path="world-state" element={<WorldStatePage />} />
-        <Route path="characters" element={<CharactersPage />} />
+        {/* the story's pages are under World since H4.2 */}
+        <Route path="quests" element={<Navigate to="/world/quests" replace />} />
+        <Route path="quests/graph" element={<Navigate to="/world/quest-graph" replace />} />
+        <Route path="world-state" element={<Navigate to="/world/memory" replace />} />
+        <Route path="characters" element={<Navigate to="/world/characters" replace />} />
         <Route path="shops" element={<ShopsPage />} />
         <Route path="trainerClasses" element={<TrainerClassPage />} />
         <Route path="trainers" element={<TrainerPage />} />

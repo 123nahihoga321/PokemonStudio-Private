@@ -1,6 +1,6 @@
 import type { StudioChoiceOption, StudioConversationBlock, StudioConversationSpeaker } from '@modelEntities/conversation';
 import type { StudioCondition, StudioEffect, StudioStateOp } from '@modelEntities/worldLogic';
-import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR } from '@modelEntities/worldLogic';
+import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR, isBandOp } from '@modelEntities/worldLogic';
 
 // "Script" text of a conversation, in the way the owner already writes dialogue, and back.
 //
@@ -228,7 +228,7 @@ export class ConversationScriptParser {
 
   private state(name: string, no: number) {
     const row = this.stateByName.get(name.trim().toLowerCase());
-    if (!row) this.problem(no, `unknown world state "${name.trim()}"`);
+    if (!row) this.problem(no, `nothing in Memory is called "${name.trim()}"`);
     return row;
   }
 
@@ -252,7 +252,7 @@ export class ConversationScriptParser {
       const match = /^([a-z0-9_.]+)\s*(==|!=|>=|<=|=|>|<)\s*(.+)$/.exec(body);
       const row = this.state(match ? match[1] : body, no);
       if (!row) return;
-      const leaf: StudioCondition = match
+      const leaf: StudioCondition = row.type === 'situation' ? { kind: 'situation', uid: row.uid } : match
         ? { kind: 'state', uid: row.uid, op: OP_WORDS[match[2]], value: literal(match[3]) }
         : { kind: 'state', uid: row.uid, op: 'is', value: true };
       leaves.push(negated ? { not: leaf } : leaf);
@@ -289,6 +289,10 @@ export class ConversationScriptParser {
         }
         const row = this.state(match[1], no);
         if (!row) return [];
+        if (row.type === 'situation') {
+          this.problem(no, `"${match[1]}" is a situation: it follows from its When and cannot be changed`);
+          return [];
+        }
         if (match[2] === '=') return [{ kind: 'set_state', uid: row.uid, value: literal(match[3]) }];
         const amount = Number(match[3]);
         if (!Number.isInteger(amount)) {
@@ -323,7 +327,8 @@ export const conversationToScript = (blocks: StudioConversationBlock[], context:
         const inner = simple(c.not);
         return inner && !inner.includes(' ') ? `not ${inner}` : undefined;
       }
-      if ('all' in c || 'any' in c || c.kind !== 'state' || c.owner !== undefined || Array.isArray(c.value)) return undefined;
+      if ('kind' in c && c.kind === 'situation') return context.stateName(c.uid);
+      if ('all' in c || 'any' in c || c.kind !== 'state' || isBandOp(c.op) || c.owner !== undefined || Array.isArray(c.value)) return undefined;
       const name = context.stateName(c.uid);
       if (!name) return undefined;
       if (c.op === 'is') return c.value === true ? name : c.value === false ? `not ${name}` : undefined;

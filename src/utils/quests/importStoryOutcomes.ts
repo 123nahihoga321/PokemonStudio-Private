@@ -12,7 +12,7 @@ const toEffect = (step: StoryStep, valueIds: Record<string, unknown>, rows: Worl
   const n = Math.round(Number(step.n)) || 0;
   const number = (name: string): number | string => {
     const id = valueIds[name];
-    return rows.find((row) => row.entry.variableId !== undefined && row.entry.variableId === id)?.entry.uid ?? `the value "${name}" is not in World state`;
+    return rows.find((row) => row.entry.variableId !== undefined && row.entry.variableId === id)?.entry.uid ?? `the value "${name}" is not in Memory`;
   };
   const change = (name: string, set = false): StudioEffect | string => {
     const uid = number(name);
@@ -23,7 +23,7 @@ const toEffect = (step: StoryStep, valueIds: Record<string, unknown>, rows: Worl
     case 'flag': {
       const id = valueIds[String(step.name)];
       const uid = rows.find((row) => row.entry.switchId !== undefined && row.entry.switchId === id)?.entry.uid;
-      return uid ? { kind: 'set_state', uid, value: step.on !== 'off' } : `the flag "${step.name}" is not in World state`;
+      return uid ? { kind: 'set_state', uid, value: step.on !== 'off' } : `the flag "${step.name}" is not in Memory`;
     }
     case 'value':
       return change(String(step.name), String(step.mode ?? '1') === '0');
@@ -66,7 +66,7 @@ export const importStoryOutcomes = (json: string, quests: Record<string, StudioQ
     if (outcomes && (outcomes.start.length || outcomes.finish.length || outcomes.fail.length)) return void problems.push(`${symbol}: it already has effects of its own, left as it is.`);
     const converted = steps.map((list) => list.map((step) => toEffect(step, doc.values ?? {}, rows)));
     const reasons = converted.flat().filter((effect): effect is string => typeof effect === 'string');
-    if (reasons.length) return void problems.push(`${symbol}: not copied, ${reasons[0]}. Run Import in Database › World state first.`);
+    if (reasons.length) return void problems.push(`${symbol}: not copied, ${reasons[0]}. Run Import in World › Memory (Problems, Details) first.`);
     const [start, finish, fail] = converted as StudioEffect[][];
     const next = cloneEntity(quest);
     next.verdia ??= QUEST_DESIGN_VALIDATOR.parse({ category: quest.isPrimary ? 'main' : 'side', textFile: questTextFile(quest.id) });

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { StudioSpeaker } from '@modelEntities/characterType';
 import { LINE_KINDS, type StudioLine, type StudioLineKind } from '@modelEntities/line';
 import { pickOne, REASONS } from '@components/lines/useSituation';
-import { afterSaying, chooseFrom, lineCondition, NO_MARKS, type LineMarks, type SourceChoice } from '@utils/lines/chooseLine';
+import { afterSaying, chooseFrom, lineCondition, lineFacts, NO_MARKS, type LineMarks, type SourceChoice } from '@utils/lines/chooseLine';
 import { afterTalk, whyFalse } from '@utils/lines/situation';
 import type { MapView } from './useMapView';
 
@@ -17,7 +17,7 @@ export const useTalk = (view: MapView, sources: StudioSpeaker[], talkedTo: strin
   const { holds, data } = view;
   const marksOf = (marks: LineMarks[], from: number) => marks[from] ?? NO_MARKS;
   const choose = (kind: StudioLineKind, marks: LineMarks[], last: Moment['last']): SourceChoice =>
-    chooseFrom(sources.map((source, from) => ({ lines: source.lines.filter((line) => line.kind === kind), holds: (line) => holds(lineCondition(line)), marks: marksOf(marks, from) })), last);
+    chooseFrom(sources.map((source, from) => ({ lines: source.lines.filter((line) => line.kind === kind), holds: (line) => holds(lineCondition(line)), facts: (line) => lineFacts(line, data), marks: marksOf(marks, from) })), last);
   const choices = useMemo(
     () => Object.fromEntries(LINE_KINDS.map((kind) => [kind, choose(kind, moment.marks, moment.last)])) as Record<StudioLineKind, SourceChoice>,
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -27,6 +27,7 @@ import { useGlobalState } from '@src/GlobalStateProvider';
 import { LinesTab } from '@components/lines/LinesTab';
 import { CommitInput, TextField, VirtualList, WorldBoundary, WorldSection, WorldShell } from '@components/worldLogic/WorldShell';
 import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
+import { useOpenRequest } from '@hooks/useProjectUsage';
 import { withBarkLines } from '@utils/lines/lineEdits';
 import { asksAbout } from '@utils/lines/lineUsage';
 
@@ -48,6 +49,12 @@ const Characters = () => {
   const [newSymbol, setNewSymbol] = useState('');
   const [status, setStatus] = useState('');
   const [tab, setTab] = useState<Tab>('about');
+  const [line, setLine] = useState<{ speaker: string; key: number } | undefined>();
+  useOpenRequest((part) => {
+    if (part.line === undefined) return;
+    setTab('lines');
+    setLine({ speaker: selectedCharacter, key: part.line });
+  });
   const people = useMemo(() => Object.values(characters).sort((a, b) => a.dbSymbol.localeCompare(b.dbSymbol)), [characters]);
   const types = useMemo(() => Object.values(characterTypes).sort((a, b) => a.dbSymbol.localeCompare(b.dbSymbol)), [characterTypes]);
   const rows = useMemo((): ListRow[] => {
@@ -147,6 +154,7 @@ const Characters = () => {
           source={speaker}
           tab={tab}
           onTab={setTab}
+          wanted={line?.speaker === speakerKey(speaker) ? line : undefined}
           text={(id) => text(speaker.csvFileId, id)}
           onChange={(next, texts) => save(speakerCollection(speakerKey(next)), next as never, texts)}
           onText={(id, value) => writeTexts(speaker.csvFileId, [[id, value]])}
@@ -169,13 +177,15 @@ type PageProps = {
   source: StudioNamedSpeaker;
   tab: Tab;
   onTab: (tab: Tab) => void;
+  /** a line another page asked to show */
+  wanted?: { key: number };
   text: (id: number) => string;
   onChange: (next: StudioNamedSpeaker, texts?: [number, string][]) => void;
   onText: (id: number, value: string) => void;
   onDelete: () => void;
 };
 
-const SpeakerPage = ({ source, tab, onTab, text, onChange, onText, onDelete }: PageProps) => {
+const SpeakerPage = ({ source, tab, onTab, wanted, text, onChange, onText, onDelete }: PageProps) => {
   // barks of milestone 3 are shown, and from the first change on saved, as bark lines
   const speaker = useMemo(() => withBarkLines(source), [source]);
   const [, setState] = useGlobalState();
@@ -204,10 +214,11 @@ const SpeakerPage = ({ source, tab, onTab, text, onChange, onText, onDelete }: P
       </div>
       {tab === 'lines' ? (
         <LinesTab
+          wanted={wanted}
           speaker={speaker}
           onOpenQuest={({ quest }) => {
             setState((current) => ({ ...current, selectedDataIdentifier: { ...current.selectedDataIdentifier, quest } }));
-            navigate('/database/quests');
+            navigate('/world/quests');
           }}
         />
       ) : (
@@ -309,7 +320,7 @@ const UsedByTab = ({ speaker }: { speaker: StudioNamedSpeaker }) => {
       },
       {
         title: 'Quests they are part of',
-        path: '/database/quests',
+        path: '/world/quests',
         field: 'quest',
         names: [
           ...new Set([
@@ -322,7 +333,7 @@ const UsedByTab = ({ speaker }: { speaker: StudioNamedSpeaker }) => {
       },
       { title: 'Events that ask what the player did with them', path: '/world/events', field: 'event', names: asking(eventList) },
       { title: 'Conversations that ask', path: '/world/conversations', field: 'conversation', names: asking(Object.values(conversations ?? {})) },
-      { title: 'Quests that ask', path: '/database/quests', field: 'quest', names: asking(questList) },
+      { title: 'Quests that ask', path: '/world/quests', field: 'quest', names: asking(questList) },
       {
         title: 'People whose lines ask',
         path: '',

@@ -3,12 +3,12 @@ import { useGlobalState } from '@src/GlobalStateProvider';
 import type { StudioQuest } from '@modelEntities/quest';
 import { SavingMap } from '@utils/SavingUtils';
 import { ensureQuestDesign, withObjectiveKeys, type DesignedQuest } from '@utils/quests/questDesign';
-import { buildQuestUsage } from '@utils/quests/questUsage';
 import type { QuestProblemContext } from '@utils/quests/questProblems';
 import { applyTexts, useDialogueData } from './useDialogueData';
+import { useProjectUsage } from './useProjectUsage';
 
 /** Collections whose conditions and effects can name an objective */
-const REFERRING = ['events', 'conversations', 'characters', 'characterTypes', 'quests'] as const;
+const REFERRING = ['events', 'conversations', 'characters', 'characterTypes', 'quests', 'eventPlacements', 'shops', 'worldStates'] as const;
 
 /**
  * A quest as the Stages tab edits it. Data and texts change in one state update; the first change to an older quest gives
@@ -78,8 +78,8 @@ export const useStoryEventsFile = () => {
 /** Everything the quest problem checker looks at; rebuilt only when that data changes */
 export const useQuestProblemContext = (storyEvents: string): QuestProblemContext => {
   const [state] = useGlobalState();
-  const { events, conversations, characters, characterTypes, quests, trainers, items, pokemon, maps, eventPlacements, shops } = state.projectData;
-  const usage = useMemo(() => buildQuestUsage({ events, conversations, characters, characterTypes, quests, eventPlacements, shops }, storyEvents), [events, conversations, characters, characterTypes, quests, eventPlacements, shops, storyEvents]);
+  const { characters, characterTypes, quests, trainers, items, pokemon, maps } = state.projectData;
+  const usage = useProjectUsage(storyEvents);
   return useMemo(
     () => ({
       quests: quests ?? {},

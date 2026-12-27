@@ -143,7 +143,7 @@ Lyra: Line with a break\\nhere. [if: {"kind":"quest","quest":"q1","is":"active"}
     const strip = (x: any) => JSON.parse(JSON.stringify(x, (k, v) => (k === 'id' ? undefined : v)));
     expect('script: blocks -> script -> blocks gives the same blocks and texts', JSON.stringify(strip(again.blocks)) === JSON.stringify(strip(b)) && again.problems.length === 0);
     const bad = parse('Lyra: hi [effects: nope.x + 1]\n  indented\nelse\n-> x\n> \n');
-    expect('script: problems name the line (unknown state, stray indent, lone else, empty option)', bad.problems.length >= 4 && bad.problems.some((p: any) => p.text.includes('unknown world state "nope.x"') && p.line === 1));
+    expect('script: problems name the line (unknown state, stray indent, lone else, empty option)', bad.problems.length >= 4 && bad.problems.some((p: any) => p.text.includes('nothing in Memory is called "nope.x"') && p.line === 1));
 
     // ---- Database › Characters ---------------------------------------------------------------------------------------
     const reactRoot = createRoot(root());

@@ -28,8 +28,8 @@ export const checkpointProblems = (checkpoint: StudioCheckpoint, projectData: Pr
     const label = () => describeFacts([id], data, quests)[0]?.label ?? id;
     if (!leaf) return problems.push(`${id}: the game can't be started with this.`);
     if (leaf.kind === 'state') {
-      const entry = data.rows.find((row) => row.entry.uid === leaf.uid)?.entry;
-      if (!entry) return problems.push('A world state value it sets was deleted.');
+      const entry = data.row(leaf.uid)?.entry;
+      if (!entry) return problems.push('Something in Memory that it sets was deleted.');
       if (entry.scope !== 'global' && leaf.owner === undefined) return problems.push(`${label()} is kept for each ${entry.scope}: say for which one.`);
       if (entry.scope === 'character' && leaf.owner !== undefined && !projectData.characters?.[String(leaf.owner)]) return problems.push(`${label()}: this character does not exist.`);
       if (entry.type === 'choice' && !entry.choices?.includes(String(value))) return problems.push(`${label()}: “${value}” is not one of its options any more.`);

@@ -394,6 +394,32 @@ check('positions kept for the old map are forgotten', !$game_map.instance_variab
 begin_with.(save: 'moment_gone', place: { map: 12, x: 2, y: 2 }, facts: { 'money' => 5 })
 check('a kept moment that is gone: said, then a new game with the changes', $log.include?('is missing or cannot be read') && money_now == 5 && $game_player.x == 2)
 
+# ---- meters and situations (H4.2) ----------------------------------------------------------------------------------------------------------------
+own = JSON.parse(File.read('Data/Studio/worldStates/verdale.json'))
+own['entries'].find { |entry| entry['uid'] == 2 }['meter'] = { bands: [{ key: 'b1', from: 0, then: [] }, { key: 'b2', from: 1000, then: [{ kind: 'give_item', item: 'potion', count: 9 }] }] }
+before = own['entries'].size
+own['entries'] += [{ uid: 90, key: 'chased', type: 'situation', scope: 'global', default: false, when: { kind: 'state', uid: 2, op: 'band_ge', value: 'b2' }, then: [{ kind: 'give_item', item: 'poke_ball', count: 9 }], repeat: 'every' }]
+put.('worldStates/verdale', own)
+compile.call
+World::Registry.reset!
+begin_with.(place: { map: 12, x: 15, y: 9 }, facts: { 'state:2:this' => 1500 })
+$scene = Scene_Map.new
+frames_now = -> { 3.times { World::Situations.update } }
+frames_now.call
+check('a start in a band, with a situation true: no Then runs', state('verdale.debt') == 1500 && state('verdale.chased') == true && $bag.item_quantity(:potion).zero? && $bag.item_quantity(:poke_ball).zero? && World::Checkpoints.problems.empty?)
+set_state('verdale.debt', 10)
+frames_now.call
+set_state('verdale.debt', 1200)
+frames_now.call
+check('... from then on they do', $bag.item_quantity(:potion) == 9 && $bag.item_quantity(:poke_ball) == 9)
+facts = World::Checkpoints.describe('x')[:taken][:facts]
+check('F9: the number and its crossings, not the situation', facts['state:2:this'] == 1200 && facts['memory:meter.band:2:b2'] == 1 && facts.keys.none? { |id| id.start_with?('state:90') })
+own['entries'] = own['entries'].first(before)
+own['entries'].each { |entry| entry.delete('meter') }
+put.('worldStates/verdale', own)
+compile.call
+World::Registry.reset!
+
 # ---- the same as by playing --------------------------------------------------------------------------------------------------------------------
 begin_with.(place: { map: 12, x: 15, y: 9 }, facts: { 'time' => '12:00' })
 $scene = Scene_Map.new

@@ -1,6 +1,6 @@
 # Habitat H4 — Memory 2.0 and consolidation
 
-Status: **H4.1 (Play from here, checkpoints) built and tested 2026-12-27, waiting for the owner's playtest: section 16 says how it was built and what differs from section 6. Next: H4.2.** Spec answered by the owner 2026-12-27 (section 15, already worked into the text). Follows `claude/verdia-direction.md` (building blocks 1 and 2, section 5) and `claude/habitat-plan.md` (H4).
+Status: **H4.1 (Play from here, checkpoints) playtested OK 2026-12-27 (section 16). H4.2 (Memory page, meters, situations) built and tested 2026-12-27, waiting for the owner's playtest: section 17 says how it was built, what differs, and the playtest steps. Next: H4.3 (facts, journal pages).** Spec answered by the owner 2026-12-27 (section 15, already worked into the text). Follows `claude/verdia-direction.md` (building blocks 1 and 2, section 5) and `claude/habitat-plan.md` (H4).
 Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`). Four parts, each with its own
 patch and playtest (section 12).
 
@@ -315,6 +315,58 @@ add the kind to `leafOf` (Studio) and to `put` / `read` (game).
 Tests: `custom/tests/world/world_checkpoints_test.rb` (52 checks), 24 new ones in `custom/tests/map/run.mjs`; three starts made with the mouse are
 played by the game's code and the people on the map compared. **Untested until the playtest:** starting from Studio on Windows, the title
 hook in a real PSDK window, F9's message, weather and tint after a start, starting on a map whose events run by themselves.
+
+## 17. H4.2 as built (2026-12-27)
+**Data.** An entry of `worldStates/*.json` may have `label` (name for people; the key is made from it once), `meter` (`bands` with keys
+that are never used again, `nextBand`, `daily`, `show`) and the type `situation` (`when`, `then`, `repeat` once / every). Names the player
+can see are texts of **one** dialog file, 760000 (`nextText` in `worldStateIds.json`); moving an entry to another folder changes nothing else.
+`daysAway` in the same file is the "7 days" of section 3 (Memory > Problems > Details).
+Conditions: `state` with `band_is` / `band_ge` / `band_le` and the band's key; `situation` with its uid. A crossing is the memory
+`meter.band` : `12` or `12.lyra` : band key.
+
+**Rules decided while building:**
+- Below the first band is still the first band.
+- *Each day's* When is asked while it still is the day that ends, so "unless they talked today" means that day. Of several days at once the
+  first is that day, on the others nothing happened.
+- "Changed at least once": a value that drifts stays in the save even when it is back at its start.
+- A situation is looked at once per frame, only after a signal it depends on. On and off again within one frame is nothing.
+- True from the first moment of a new game, of a checkpoint or of a save from before H4.2 is not "becoming true": no Then runs.
+- A situation counts as many facts as its own When has, so giving a When a name never changes which line is said.
+- "Player sees it while…" is asked each time, not once and for ever: *differs from section 3 ("once a When holds")*. A When about the
+  past ("talked to Lyra") stays true by itself.
+- Changes by a Then of a band or a situation are silent: nobody is talking. A visible meter can tell by itself: a small box, top left,
+  no key needed, at most three at once; several changes before it shows are one message. A meter shown as a word only speaks when the
+  word changes.
+- In As if and checkpoints a situation is never set: what its When asks is.
+
+**Studio.** World is a menu of its own: Maps, Characters, Conversations, Quests, Memory, Checkpoints; Events appears when the project has
+any, else under More, with the Quest graph (until H4.4). Old addresses lead to the new pages. Pickers make new things on the spot:
+type a name, `folder/name` for another folder. "Save as a situation" is under every When and offers to replace equal ones.
+"Used by" is one index for quests and Memory (`questUsage.ts`); a click opens the line, stage or person. The 50 blocks that do nothing are
+gone from the event graph in development mode too.
+
+**Not built, or later:** the journal page for meters (H4.3; the settings are there); a warning for a daily change while the game's clock is
+off (Studio cannot see that switch); undo on the Memory page; Conversations keeps its name until scenes can do more (H4.4).
+Fixed on the way: naming a quest's older goals now also updates people on maps, shops and Memory.
+
+Tests: `custom/tests/world/world_meters_test.rb` (66 checks), `custom/tests/render/world_entry.tsx` (rewritten), the Memory part of
+`custom/tests/map/run.mjs`; the 400 random situations now include bands and situations inside situations.
+**Untested until the playtest:** the message box in a real PSDK window (it uses the same window as barks), the new menu inside the
+real app, the project settings file after a save on Windows.
+
+### Playtest H4.2
+1. World > Memory > Meters: type `test/Debt`, Enter. Highest 5000. Four bands: from 0 Clear, 1 Owing, 500 Pressed, 1500 Hunted. Each day: goes
+   up by 2 %. Player sees it: always, as a number, short message on.
+2. Give a character a line with the When "Debt is at least Pressed" (Yes / no, number, meter…), and one with "Debt is Clear".
+   Give another line the Then "Add to a number or meter: Debt 600".
+3. Map view, As if: pick Pressed beside Debt. Does Why? choose the right line? Play from here: does the character say it?
+4. In the game, talk until the debt grows: is there a small box top left, is it readable, does it go away by itself?
+5. Situations: on any When choose "Save as a situation…", name it, use it in a second character's line. Change the situation once: do both
+   follow? Give it a Then (set a new yes / no) and see in the game that it runs once.
+6. Memory > Debt: does "Read by" list the lines, and does a click open the right one?
+7. Look through the new World menu: is anything you use hard to find now?
+8. Your older projects' values: are they all under Things, with the same names?
+9. Send console lines starting with `[World] warning`.
 
 ## Not in H4
 Later, Notices, Stashes, Pokémon in events, level caps, job boards (toolkit); walking, camera and scenes that start in an area (H5);

@@ -106,7 +106,7 @@ Spec: `docs/claude/milestones/M1_FOUNDATIONS.md`. Runtime: fork file above.
 | `src/utils/worldState/importWorldStates.ts` | Pure, idempotent import of `System.rxdata` names and Story events values (same ids) |
 | `src/backendTasks/worldStateImportSources.ts`, `saveWorldStateIds.ts` | Read import sources (ts-marshal); write `Data/Studio/worldStateIds.json` |
 | `src/hooks/useWorldStates.ts` | Multi-group updates with saving flags and counters |
-| `src/views/pages/database/WorldState.page.tsx` | Database › World state: virtualised folder/group list, search over all entries, group editor, import, Condition builder tab |
+| `src/views/pages/database/WorldState.page.tsx` (removed in H4.2, see S) | Database › World state: virtualised folder/group list, search over all entries, group editor, import, Condition builder tab |
 | `src/views/components/worldLogic/*` | `WorldShell`, `VirtualList`, `CommitInput`, `StatePicker`, `ConditionEditor`, `EffectEditor`, field inputs, `worldLogicData` |
 | Wiring | `GlobalStateProvider.tsx` (`worldStates`, `worldStateIds`, `savingWorldStateIds`, `selectedDataIdentifier.worldState`), `readProjectData.ts` (key, empty folder, counters file), `deserializeProjectData.ts`, `useProjectLoadProcessor.ts`, `useProjectLoad/types.ts`, `useProjectSave/*` (step `saveWorldStateIds`), `useProjectData.ts` (`useProjectWorldStates`), `generateSelectedIdentifier.ts`, `preload.ts`, `main/index.ts`, `Database.page.tsx`, `NavigationDatabase.tsx` |
 | `src/views/pages/database/StoryEvents.page.tsx` | Save now gives new values a number above every number it used before and skips ids owned by World state (it used `901 + count`, which could repeat a deleted value's number) |
@@ -273,6 +273,24 @@ Spec and how it was built: `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.m
 | `src/utils/lines/situation.ts` | Fixed: a choice's starting value is its word, not its position (As if and Why? showed it wrong) |
 | `custom/tests/world/world_checkpoints_test.rb`, `custom/tests/map/*` | Game and Studio tests; `…-checkpoints` export |
 
+## S. Habitat H4.2: Memory page, meters, situations (2026-12-27)
+Spec, how it was built, playtest: `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md` (sections 2, 3, 5 and 17).
+Fork: `4_Systems_813_World_Meters.rb` (new), 805 (`Entry` with meter and situation, band and situation conditions, `inputs_of`, save version 4),
+808 (day change, map frame), 809 (`specificity`), 812, `tools/Studio2PSDK.rb` (memory questions in Memory, `:memory_settings`), `script_index.txt`.
+| File | Purpose |
+|---|---|
+| `src/models/entities/worldState.ts`, `worldLogic.ts` | `label`, `meter`, type `situation`; `band_*` operators, condition `situation`, signal `meter.band`; `nextText`, `daysAway` |
+| `src/utils/memory/situations.ts`, `reachable.ts`, `memoryProblems.ts`, `memoryThings.ts` | Looking inside situations, circles, equal Whens; can it ever be true; problems; "saw Debt reach Hunted" |
+| `src/hooks/useMemoryEdits.ts`, `useProjectUsage.ts` | Make, change, move, delete entries; one index of who uses what, going to it and arriving |
+| `src/views/pages/world/Memory.page.tsx`, `src/views/components/memory/*` | World › Memory: list, detail, meter editor, used by |
+| `src/views/components/worldLogic/StatePicker.tsx`, `SituationFields.tsx`, `ConditionEditor.tsx`, `EffectEditor.tsx`, `fields.tsx` | Making things in the picker, situations, "Save as a situation", bands, whose value by name |
+| `src/utils/quests/questUsage.ts`, `QuestReports.tsx`, `useQuestDesign.ts` | The index covers Memory; older goals renamed everywhere |
+| `src/utils/lines/situation.ts`, `chooseLine.ts`, `lineProblems.ts`, `useSituation.ts`, `useTalk.ts`, `useMapView.ts`, `WhyPanel.tsx` | Bands and situations in Why? and As if |
+| `src/views/components/world/WorldNavigation.tsx`, `World.Router.page.tsx`, `Database.page.tsx`, `NavigationDatabase.tsx` | The World menu; redirects |
+| `Characters.page.tsx`, `LinesTab.tsx`, `Quest.page.tsx`, `MapView.page.tsx` | Open the line, stage or person asked for |
+| `CommandLibraryBlock.tsx` | Blocks that do nothing are never offered |
+| Removed | `src/views/pages/database/WorldState.page.tsx` (with the Condition builder) |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -288,13 +306,14 @@ Spec and how it was built: `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.m
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
 - Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
+- H4.1 playtest passed 2026-12-27.
 - H2.2 playtest passed 2026-12-27.
 - H2.1 playtest passed 2026-12-26.
 - H0 playtest passed 2026-12-26. Undo starts empty each time a graph page is opened and does not cover placements on maps.
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-The owner's playtest of H4.1 (`docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`, section 15), then H4.2: Memory page, meters, situations.
+The owner's playtest of H4.2 (`docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`, section 17), then H4.3: facts and the journal pages.
 
 ## D. Story Debug Toolkit (branch claude/story-debug-toolkit)
 Debug mode only (`debug?`): the game prints which story steps run and which way each condition went

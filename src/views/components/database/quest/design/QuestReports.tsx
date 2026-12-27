@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useGlobalState } from '@src/GlobalStateProvider';
+import { USAGE_SOURCES, useOpenUsage } from '@hooks/useProjectUsage';
 import { SavingMap } from '@utils/SavingUtils';
 import { useWorldLogicData } from '@components/worldLogic/worldLogicData';
 import { WorldSection } from '@components/worldLogic/WorldShell';
@@ -9,36 +9,18 @@ import { importStoryOutcomes } from '@utils/quests/importStoryOutcomes';
 import type { QuestProblem } from '@utils/quests/questProblems';
 import { describeUsage, type QuestUsage } from '@utils/quests/questUsage';
 
-const SOURCES: Record<QuestUsage['source'], { title: string; path: string; selected?: 'event' | 'conversation' | 'character' | 'map' | 'shop' | 'quest' }> = {
-  event: { title: 'Events', path: '/world/events', selected: 'event' },
-  conversation: { title: 'Conversations', path: '/world/conversations', selected: 'conversation' },
-  character: { title: 'Characters', path: '/database/characters', selected: 'character' },
-  type: { title: 'Background types', path: '/database/characters', selected: 'character' },
-  map: { title: 'On maps (people, things, doors)', path: '/world/view', selected: 'map' },
-  shop: { title: 'Shops', path: '/database/shops', selected: 'shop' },
-  quest: { title: 'Quests', path: '/database/quests', selected: 'quest' },
-  story: { title: 'Story events (older system)', path: '/database/story-events' },
-};
-
 /** Everything that starts, changes or asks about the quest, one click away */
 export const QuestUsedBy = ({ uses }: { uses: QuestUsage[] }) => {
-  const [, setState] = useGlobalState();
-  const navigate = useNavigate();
-  const open = (use: QuestUsage) => {
-    const { selected, path } = SOURCES[use.source];
-    const name = use.source === 'type' ? `@${use.name}` : use.name;
-    if (selected) setState((current) => ({ ...current, selectedDataIdentifier: { ...current.selectedDataIdentifier, [selected]: name } }));
-    navigate(path);
-  };
+  const open = useOpenUsage();
   return (
     <div style={{ padding: 16, overflowY: 'auto', flex: 1 }}>
       {!uses.length && <div className="muted">Nothing uses this quest yet. Start it from an event or a conversation with the effect “Quest › start”.</div>}
-      {(Object.keys(SOURCES) as QuestUsage['source'][]).map((source) => {
+      {(Object.keys(USAGE_SOURCES) as QuestUsage['source'][]).map((source) => {
         const list = uses.filter((use) => use.source === source);
         if (!list.length) return null;
         const names = [...new Set(list.map((use) => use.name))];
         return (
-          <WorldSection key={source} title={SOURCES[source].title}>
+          <WorldSection key={source} title={USAGE_SOURCES[source].title}>
             {names.map((name) => {
               const own = list.filter((use) => use.name === name);
               return (

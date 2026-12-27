@@ -1216,7 +1216,7 @@ const StoryEvents = () => {
   };
   const editQuest = (sym: string) => {
     setState((s: any) => ({ ...s, selectedDataIdentifier: { ...s.selectedDataIdentifier, quest: sym } }));
-    navigate('/database/quests');
+    navigate('/world/quests');
   };
   npcChoices = Object.values(doc.npcs ?? {}).flat();
   mapChoices = Object.values(data.maps);

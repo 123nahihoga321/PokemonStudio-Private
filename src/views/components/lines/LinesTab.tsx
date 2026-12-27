@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { StudioSpeaker } from '@modelEntities/characterType';
 import { LINE_KINDS, type StudioLine, type StudioLineKind, type StudioLineOwner } from '@modelEntities/line';
 import { useLineApi } from '@hooks/useLineApi';
@@ -13,7 +13,7 @@ const PLURALS: Record<StudioLineKind, string> = { talk: 'Talk', greeting: 'Greet
 type Group = { owner: StudioLineOwner | null; lines: StudioLine[] };
 
 /** Everything someone can say, grouped by who the lines belong to, with the Why? panel beside it */
-export const LinesTab = ({ speaker: source, onOpenQuest }: { speaker: StudioSpeaker; onOpenQuest: (owner: StudioLineOwner) => void }) => {
+export const LinesTab = ({ speaker: source, onOpenQuest, wanted }: { speaker: StudioSpeaker; onOpenQuest: (owner: StudioLineOwner) => void; /** a line another page asked to show */ wanted?: { key: number } }) => {
   const data = useWorldLogicData();
   const api = useLineApi(source, data);
   const { speaker } = api;
@@ -53,6 +53,10 @@ export const LinesTab = ({ speaker: source, onOpenQuest }: { speaker: StudioSpea
     setOpen(key);
     requestAnimationFrame(() => document.querySelector(`[data-line="${key}"]`)?.scrollIntoView?.({ block: 'nearest' }));
   };
+  useEffect(() => {
+    if (wanted) openLine(wanted.key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted]);
   const add = (owner: StudioLineOwner | null) => {
     const key = api.add(kind, owner);
     if (key !== undefined) openLine(key);

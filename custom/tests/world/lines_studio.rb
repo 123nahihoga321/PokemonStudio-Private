@@ -70,7 +70,7 @@ if ARGV[3] && Dir.exist?("#{ARGV[3]}-lines")
     test['situation'].each do |fact, value|
       kind, a, b = fact.split(':', 3)
       case kind
-      when 'state' then a == '2' ? set_state('verdale.gifts', value, :someone) : set_state({ '1' => 'verdale.bridge_repaired', '3' => 'verdale.mood', '4' => 'verdale.coins' }[a], value)
+      when 'state' then a == '2' ? set_state('verdale.gifts', value, :someone) : set_state({ '1' => 'verdale.bridge_repaired', '3' => 'verdale.mood', '4' => 'verdale.coins', '60' => 'zz_parity.debt' }[a], value)
       when 'item' then value.positive? && $bag.add_item(:potion, value)
       when 'pokemon' then $actors = value ? [Struct.new(:db_symbol, :form).new(:pikachu, 0)] : []
       when 'money' then PFM.game_state.money = value

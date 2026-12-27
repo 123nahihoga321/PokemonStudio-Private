@@ -1,5 +1,6 @@
 import type { StudioLine, StudioLineOwner } from '@modelEntities/line';
 import type { StudioCondition } from '@modelEntities/worldLogic';
+import { expandWhen, type EntryLookup } from '@utils/memory/situations';
 
 // How the game chooses a line, step by step (World::Lines.candidates in 4_Systems_809_World_Lines.rb). The Why? panel uses
 // this copy; custom/tests/world/lines_studio.rb plays random situations in both and fails when they differ.
@@ -26,7 +27,8 @@ export const conditionFacts = (condition: StudioCondition | null): number => {
   if ('not' in condition) return conditionFacts(condition.not);
   return condition.kind === 'chance' || condition.kind === 'script' ? 0 : 1;
 };
-export const lineFacts = (line: Pick<StudioLine, 'when' | 'owner'>) => conditionFacts(line.when) + (line.owner?.quest ? 1 : 0);
+/** A situation counts as much as its own When: giving a When a name changes no choice */
+export const lineFacts = (line: Pick<StudioLine, 'when' | 'owner'>, data: EntryLookup) => conditionFacts(expandWhen(line.when, data)) + (line.owner?.quest ? 1 : 0);
 
 /** The game skips a line that has nothing to say and nothing to play */
 export const isPlayable = (line: StudioLine) => line.text !== null || (!!line.scene && ('conversation' in line.scene ? line.scene.conversation !== '' : line.scene.blocks.length > 0));
@@ -52,6 +54,8 @@ export type NotChosen = 'empty' | 'once' | 'daily' | 'visit' | 'when' | 'must' |
 export type LineSource = {
   lines: StudioLine[];
   holds: (line: StudioLine) => boolean;
+  /** how many facts its When checks (lineFacts) */
+  facts: (line: StudioLine) => number;
   marks: LineMarks;
 };
 export type SourceChoice = {
@@ -103,9 +107,10 @@ export const chooseFrom = (sources: LineSource[], last?: { from: number; key: nu
     if (from < 0) continue;
     const group = groups[from][role];
     groups.forEach(({ fits }, at) => drop(at, at === from ? fits.filter((line) => !group.includes(line)) : fits, role));
-    const facts = Math.max(...group.map(lineFacts));
-    drop(from, group.filter((line) => lineFacts(line) !== facts), 'facts');
-    const best = group.filter((line) => lineFacts(line) === facts);
+    const factsOf = sources[from].facts;
+    const facts = Math.max(...group.map(factsOf));
+    drop(from, group.filter((line) => factsOf(line) !== facts), 'facts');
+    const best = group.filter((line) => factsOf(line) === facts);
     if (best.length < 2 || !best.some((line) => isLast(from, line))) return done(from, best);
     drop(from, best.filter((line) => isLast(from, line)), 'last');
     return done(from, best.filter((line) => !isLast(from, line)));
@@ -137,8 +142,8 @@ export const chooseFrom = (sources: LineSource[], last?: { from: number; key: nu
 export type LineChoice = Pick<SourceChoice, 'best' | 'newRound'> & { reasons: Map<number, NotChosen> };
 
 /** For someone whose lines are all in one file. @param lines the speaker's lines of one kind */
-export const chooseLine = (lines: StudioLine[], holds: (line: StudioLine) => boolean, marks: LineMarks = NO_MARKS): LineChoice => {
-  const { best, reasons, newRound } = chooseFrom([{ lines, holds, marks }], marks.last === undefined ? undefined : { from: 0, key: marks.last });
+export const chooseLine = (lines: StudioLine[], holds: LineSource['holds'], facts: LineSource['facts'], marks: LineMarks = NO_MARKS): LineChoice => {
+  const { best, reasons, newRound } = chooseFrom([{ lines, holds, facts, marks }], marks.last === undefined ? undefined : { from: 0, key: marks.last });
   return { best, reasons: reasons[0], newRound };
 };
 

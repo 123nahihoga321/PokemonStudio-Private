@@ -247,7 +247,7 @@ const ScriptTab = ({ ctx, dialogue, onApplied }: { ctx: OutlineContext; dialogue
     conversationToScript(conversation.blocks, {
       text: ctx.text,
       characterName: ctx.characterName,
-      stateName: (uid) => ctx.data.rows.find((row) => row.entry.uid === uid)?.fullName,
+      stateName: (uid) => ctx.data.row(uid)?.fullName,
     });
   const [script, setScript] = useState(writer);
   const [problems, setProblems] = useState<ScriptProblem[]>([]);
@@ -261,7 +261,7 @@ const ScriptTab = ({ ctx, dialogue, onApplied }: { ctx: OutlineContext; dialogue
     }
     const parser = new ConversationScriptParser({
       characters: Object.values(ctx.characters).map((c) => ({ dbSymbol: c.dbSymbol, name: dialogue.text(c.csvFileId, 0) })),
-      states: ctx.data.rows.map((row) => ({ uid: row.entry.uid, fullName: row.fullName, type: row.entry.type })),
+      states: [...ctx.data.rows, ...ctx.data.situations].map((row) => ({ uid: row.entry.uid, fullName: row.fullName, type: row.entry.type })),
       textId: (value) => {
         const found = existing.get(value);
         if (found !== undefined) return found;

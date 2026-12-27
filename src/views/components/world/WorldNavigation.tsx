@@ -1,73 +1,93 @@
-import React from 'react';
+import React, { useState } from 'react';
 import styled from 'styled-components';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router-dom';
 import { NavigationDatabaseStyle } from '@components/database/navigation/NavigationDatabase/NavigationDatabaseStyle';
 import { NavigationDatabaseItem } from '@components/database/navigation/NavigationDatabaseItem';
+import { NavigationDatabaseItemStyle } from '@components/database/navigation/NavigationDatabaseItem/NavigationDatabaseItemStyle';
+import { useGlobalState } from '@src/GlobalStateProvider';
 import { MapMenu } from './map';
-import { useLocation } from 'react-router-dom/dist';
 import { EventMenu } from './event/EventMenu';
 
-const WorldNavigationStyle = styled.div`
+const WorldNavigationStyle = styled.div<{ $wide: boolean }>`
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   gap: 2px;
-  min-width: 320px;
+  flex: none;
+  width: ${({ $wide }) => ($wide ? 320 : 176)}px;
 `;
 
-const WorlMapsEventDiv = styled.div`
-  display: flex;
-  flex-direction: row;
-  gap: 8px;
+/** Above a list of maps or events the pages take two short rows, elsewhere one column */
+const PagesStyle = styled(NavigationDatabaseStyle)<{ $wide: boolean }>`
+  min-width: 0;
+  padding: ${({ $wide }) => ($wide ? '16px 10px' : '24px 12px')};
+  flex: ${({ $wide }) => ($wide ? 'none' : '1')};
+  flex-flow: ${({ $wide }) => ($wide ? 'row wrap' : 'column')};
+  gap: ${({ $wide }) => ($wide ? 2 : 4)}px;
+
+  ${NavigationDatabaseItemStyle} {
+    padding: ${({ $wide }) => ($wide ? '8px 10px' : '8px 16px')};
+  }
+
+  button.more {
+    font: inherit;
+    ${({ theme }) => theme.fonts.normalRegular}
+    text-align: left;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+    padding: 8px ${({ $wide }) => ($wide ? 10 : 16)}px;
+    color: ${({ theme }) => theme.colors.text500};
+    background: transparent;
+  }
 `;
 
-const WorldBuildingNavigationStyle = styled(NavigationDatabaseStyle)`
-  padding-bottom: 16px;
-  gap: 16px;
-`;
+const ROUTES = {
+  view: '/world/view',
+  map: '/world/map',
+  maplink: '/world/maplink2',
+  characters: '/world/characters',
+  conversations: '/world/conversations',
+  quests: '/world/quests',
+  memory: '/world/memory',
+  checkpoints: '/world/checkpoints',
+  events: '/world/events',
+  graph: '/world/quest-graph',
+};
+/** Pages with a list of their own under the menu */
+const EVENT_MENU = [ROUTES.events];
+const MAP_MENU = /^\/world\/(view|map|overview|maplink)/;
 
+/** The story's pages in one place (H4.2): Map, Characters, Conversations, Quests, Memory */
 export const WorldNavigation = () => {
   const { t } = useTranslation();
-  const location = useLocation();
-  const isMapPage = !!location.pathname.match(/^\/world\/(view|map|overview|maplink)/);
-
-  const routeLinks = {
-    events: '/world/events',
-    conversations: '/world/conversations',
-    checkpoints: '/world/checkpoints',
-    view: '/world/view',
-    map: '/world/map',
-    maplink: '/world/maplink2',
-  };
-
-  const getMenuComponent = (pathname: string) => {
-    switch (pathname) {
-      case routeLinks.view:
-      case routeLinks.map:
-      case routeLinks.maplink:
-        return <MapMenu />;
-      case routeLinks.events:
-        return <EventMenu />;
-      case routeLinks.conversations:
-      case routeLinks.checkpoints:
-        return null;
-      default:
-        return <MapMenu />;
-    }
-  };
-
+  const { pathname } = useLocation();
+  const [{ projectData }] = useGlobalState();
+  const [more, setMore] = useState(false);
+  const isMapPage = MAP_MENU.test(pathname);
+  const isEventPage = EVENT_MENU.includes(pathname);
+  const wide = isMapPage || isEventPage;
+  // event graphs are the older way: shown to who has them, one click away for everyone else
+  const hasEvents = Object.keys(projectData?.events ?? {}).length > 0 || isEventPage;
   return (
-    <WorldNavigationStyle>
-      <WorldBuildingNavigationStyle>
-        <WorlMapsEventDiv>
-          <NavigationDatabaseItem path={routeLinks.view} label={t('maps')} activeForced={isMapPage} />
-          <NavigationDatabaseItem path={routeLinks.events} label={t('events')} />
-          <NavigationDatabaseItem path={routeLinks.conversations} label="Conversations" />
-        </WorlMapsEventDiv>
-        <NavigationDatabaseItem path={routeLinks.checkpoints} label="Checkpoints" />
-      </WorldBuildingNavigationStyle>
-
-      {getMenuComponent(location.pathname)}
+    <WorldNavigationStyle $wide={wide}>
+      <PagesStyle $wide={wide}>
+        <NavigationDatabaseItem path={ROUTES.view} label={t('maps')} activeForced={isMapPage} />
+        <NavigationDatabaseItem path={ROUTES.characters} label="Characters" />
+        <NavigationDatabaseItem path={ROUTES.conversations} label="Conversations" />
+        <NavigationDatabaseItem path={ROUTES.quests} label={t('quests')} />
+        <NavigationDatabaseItem path={ROUTES.memory} label="Memory" />
+        <NavigationDatabaseItem path={ROUTES.checkpoints} label="Checkpoints" />
+        {hasEvents && <NavigationDatabaseItem path={ROUTES.events} label={t('events')} />}
+        {(more || pathname === ROUTES.graph) && <NavigationDatabaseItem path={ROUTES.graph} label="Quest graph" />}
+        {more && !hasEvents && <NavigationDatabaseItem path={ROUTES.events} label={t('events')} />}
+        <button type="button" className="more" aria-expanded={more} onClick={() => setMore(!more)}>
+          {more ? 'Less' : 'More…'}
+        </button>
+      </PagesStyle>
+      {isMapPage && <MapMenu />}
+      {isEventPage && <EventMenu />}
     </WorldNavigationStyle>
   );
 };

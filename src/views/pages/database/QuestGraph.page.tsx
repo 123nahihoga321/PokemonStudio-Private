@@ -177,7 +177,7 @@ const Graph = () => {
     });
   const open = (id: string) => {
     setSelectedDataIdentifier({ quest: id as StudioQuest['dbSymbol'] });
-    navigate('/database/quests');
+    navigate('/world/quests');
   };
 
   return (

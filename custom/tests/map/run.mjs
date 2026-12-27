@@ -464,7 +464,7 @@ try {
   expect('unsaved work is saved first, then the game starts', await page.evaluate(() => { const o = window.api.order; return o.includes('saveProjectData') && o.indexOf('saveProjectData') < o.indexOf('start'); }));
   await page.locator('nav > div').hover(); await settle(400); await page.locator('.play-menu span', { hasText: 'Checkpoints…' }).click(); await settle();
   await page.locator('[data-checkpoint="moment_20261227_153000"]').click(); await settle(80); await editor().getByRole('button', { name: /What was true then/ }).click(); await settle(80); await shot('14-kept');
-  expect('its page tells what was true', /trust of lyra: 65/.test(await editor().textContent()) && /pikachu 9/.test(await editor().textContent()));
+  expect('its page tells what was true', /trust of Lyra: 65/.test(await editor().textContent()) && /pikachu 9/.test(await editor().textContent()));
   await editor().getByRole('button', { name: 'Duplicate' }).click(); await settle();
   expect('a copy shares the save', (await editor().getAttribute('data-editor')) === 'checkpoint_2' && (await cp('checkpoint_2')).save === 'moment_20261227_153000');
   await editor().getByRole('button', { name: 'Delete' }).click(); await settle(80); await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click(); await settle(200);
@@ -477,6 +477,68 @@ try {
   await fs.rm(playFolder, { recursive: true, force: true });
   for (const name of ['eventPlacements', 'characters', 'characterTypes', 'events', 'worldStates', 'quests']) { await fs.mkdir(`${playFolder}/Data/Studio/${name}`, { recursive: true }); for (const [id, entity] of Object.entries(d[name])) await fs.writeFile(`${playFolder}/Data/Studio/${name}/${id}.json`, JSON.stringify(entity, null, 2)); }
   await fs.writeFile(`${playFolder}/starts.json`, JSON.stringify(exports, null, 2));
+
+  // ---- Memory (H4.2): a debt with bands, a named When, both used on the map ---------------------------------------------------------------------------------
+  await open('page=play'); await page.setViewportSize({ width: 1366, height: 768 });
+  const go = async (to) => { await page.evaluate((path) => window.go(path), to); await settle(); };
+  await go('/world/memory');
+  const detail = () => page.locator('[data-memory]');
+  await page.getByRole('button', { name: /^Meters/ }).click(); await page.getByLabel('New name').fill('oars_rest/Debt'); await page.getByRole('button', { name: '＋ meter' }).click(); await settle(80);
+  const fill = async (label, value, at = 0) => { const el = detail().getByLabel(label, { exact: true }).nth(at); await el.fill(value); await el.blur(); await settle(40); };
+  await fill('Highest', '5000');
+  for (const [from, name] of [['0', 'Clear'], ['1', 'Owing'], ['500', 'Pressed'], ['1500', 'Hunted']]) { await detail().getByRole('button', { name: '＋ Band' }).click(); await settle(40); const at = (await detail().locator('[data-band]').count()) - 1; await fill('From', from, at); await fill('Name of the band', name, at); }
+  await detail().locator('[data-band="b3"]').getByRole('button', { name: /When it gets here/ }).click(); await detail().locator('[data-band="b3"]').getByLabel('Add effect').selectOption('give_item'); await settle(40);
+  await detail().locator('[data-band="b3"]').getByLabel('Item').selectOption('old_map'); await settle(40);
+  await detail().getByLabel('Each day').selectOption('up'); await detail().getByLabel('By', { exact: true }).fill('2'); await detail().getByLabel('Unit').selectOption('percent');
+  await detail().getByLabel('Player sees it').selectOption('always'); await detail().getByLabel(/short message/).check(); await fill('Name for the player', 'What you owe'); await settle();
+  let entry = async (label) => Object.values((await data()).worldStates).flatMap((g) => g.entries).find((e) => e.label === label);
+  const debt = await entry('Debt');
+  expect('Memory: a meter with four bands, a Then, a change per day and a message', debt.meter.bands.length === 4 && debt.meter.bands[2].then[0].item === 'old_map' && debt.meter.daily.unit === 'percent' && debt.meter.show.message && (await data()).text[760000].length === 6);
+  expect('its scale, and the message as the player will see it', (await detail().getByLabel('Scale').textContent()) === 'ClearOwingPressedHunted' && (await detail().getByLabel('Example').textContent()) === 'What you owe: Clear');
+  await shot('15-meter');
+  expect('the page fits a small screen', await page.evaluate(() => document.querySelector('[data-memory]').getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth));
+  await page.getByRole('button', { name: /^Situations/ }).click(); await page.getByLabel('New name').fill('oars_rest/The collector is after you'); await page.getByRole('button', { name: '＋ situation' }).click(); await settle(80);
+  const pickMemory = async (scope, words, mark) => { await scope.getByTitle('Pick from Memory').last().click(); await scope.getByLabel('Search Memory').last().fill(words); await scope.locator('[role="option"]', { hasText: mark ?? words }).first().click(); await settle(40); };
+  await detail().getByLabel('Add condition').first().selectOption('state'); await pickMemory(detail(), 'Debt'); await detail().getByLabel('Comparison').selectOption('band_ge'); await detail().getByLabel('Band', { exact: true }).selectOption('b3');
+  await detail().getByLabel('Add condition').first().selectOption('period'); await settle(40);
+  await detail().getByRole('button', { name: '▸ Then' }).click(); await detail().getByLabel('Add effect').selectOption('set_state'); await detail().getByTitle('Pick from Memory').last().click(); await detail().getByLabel('Search Memory').fill('oars_rest/Collector was sent'); await shot('16-new-from-picker'); await detail().getByRole('button', { name: '＋ yes / no' }).click(); await settle(80);
+  const chased = await entry('The collector is after you'); const sent = await entry('Collector was sent');
+  expect('a situation: at least Pressed, at night; its Then uses a yes / no made on the spot', chased.when.all.length === 2 && chased.when.all[0].value === 'b3' && chased.then[0].uid === sent.uid && sent.type === 'flag');
+  await shot('17-situation');
+
+  // used on the map: a person who is only here then
+  await go('/world/view'); await page.setViewportSize({ width: 1600, height: 900 }); await settle(500);
+  await page.locator('[data-row="p:map012:2"]').click(); await settle();
+  await card().getByRole('button', { name: /▸ Here when/ }).click(); await settle(80); await shot('18-here-when');
+  await card().getByRole('button', { name: '＋ And…' }).click(); await settle(60);
+  const adders = card().getByLabel('Add condition');
+  await adders.first().selectOption('situation'); await settle(40); await card().getByLabel('Situation', { exact: true }).last().selectOption(String(chased.uid)); await settle();
+  const here = (await file()).placements.find((p) => p.uid === 2).here;
+  expect('Here when: the situation, as one word', JSON.stringify(here).includes(`{"kind":"situation","uid":${chased.uid}}`));
+  await page.getByRole('button', { name: /^As if/ }).click(); await settle(80);
+  const debtRow = page.locator('label', { hasText: 'Debt' });
+  expect('As if asks what the situation depends on, with the bands by name', (await debtRow.count()) === 1 && (await debtRow.locator('select option').allTextContents()).join() === 'Clear,Owing,Pressed,Hunted');
+  await debtRow.locator('select').selectOption('b4'); await settle(80);
+  expect('choosing a band sets where it begins', (await debtRow.locator('input').inputValue()) === '1500');
+  await page.locator('label', { hasText: 'time of day' }).locator('select').selectOption('night'); await settle(80); await shot('19-as-if-band');
+  await page.locator('h3').first().click(); await settle(80);
+  const withDebt = await present();
+  expect('and he is here', withDebt['p:map012:2'] === true && here.all.length === 2);
+  await rightTile(12, 14); await menuItem('Play from here').click(); const memoryStart = await started();
+  expect('Play from here sets the debt, not the situation', memoryStart.facts[`state:${debt.uid}:this`] === 1500 && memoryStart.facts.time === '22:00' && !Object.keys(memoryStart.facts).some((id) => id.startsWith('situation')));
+  await go('/world/memory');
+  expect('back in Memory, what was open is open', (await detail().getAttribute('data-memory')) === String(chased.uid));
+  const usedIn = detail().getByLabel('Used in');
+  expect('used by: the person on the harbour map', /Verdale Harbour, Old villager/.test(await usedIn.textContent())); await shot('20-used-in');
+  await usedIn.getByRole('button').click(); await settle(700);
+  expect('a click goes to him', (await card().getAttribute('data-card')) === 'p:map012:2');
+  await go('/world/memory'); await page.getByRole('button', { name: /Problems/ }).click(); await settle(80); await shot('21-problems');
+
+  d = await data();
+  const memoryFolder = `${process.env.VERDIA_EXPORT ?? '/tmp/verdia-studio-export'}-memory`;
+  await fs.rm(memoryFolder, { recursive: true, force: true });
+  for (const name of ['eventPlacements', 'characters', 'characterTypes', 'events', 'worldStates', 'quests']) { await fs.mkdir(`${memoryFolder}/Data/Studio/${name}`, { recursive: true }); for (const [id, one] of Object.entries(d[name])) await fs.writeFile(`${memoryFolder}/Data/Studio/${name}/${id}.json`, JSON.stringify(one, null, 2)); }
+  await fs.writeFile(`${memoryFolder}/texts.json`, JSON.stringify(d.text[760000]));
 
   // ---- the owner's screen ---------------------------------------------------------------------------------------------------------------------------------
   await open(); await page.setViewportSize({ width: 1366, height: 768 }); await settle(); await page.locator('[data-row="p:map012:1"]').click(); await settle(500); await shot('9-small-screen');
