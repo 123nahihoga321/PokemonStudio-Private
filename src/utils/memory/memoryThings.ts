@@ -24,7 +24,7 @@ export const MEMORY_THINGS: MemoryThing[] = [
   thing('character.talked', 'Talked to', 'talked to', 'talked to any character', 'character', 'period'),
   thing('type.talked', 'Talked to a kind of person', 'talked to a', 'talked to any background person', 'type', 'period'),
   thing('line.heard', 'Heard the line', 'heard', 'heard any line', 'line'),
-  thing('choice.made', 'Chose in a conversation', 'chose in', 'chose something in a conversation', 'scene', 'option'),
+  thing('choice.made', 'Chose in a scene', 'chose in', 'chose something in a scene', 'scene', 'option'),
   thing('item.given', 'Gave an item to', 'gave something to', 'gave an item to anyone', 'speaker', 'item'),
   thing('item.obtained', 'Received the item', 'received', 'received any item', 'item', 'giver'),
   thing('item.lost', 'Lost or used up the item', 'lost', 'lost any item', 'item'),

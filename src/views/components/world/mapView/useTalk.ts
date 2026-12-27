@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react';
 import type { StudioSpeaker } from '@modelEntities/characterType';
 import { LINE_KINDS, type StudioLine, type StudioLineKind } from '@modelEntities/line';
 import { pickOne, REASONS } from '@components/lines/useSituation';
-import { afterSaying, chooseFrom, lineCondition, lineFacts, NO_MARKS, type LineMarks, type SourceChoice } from '@utils/lines/chooseLine';
+import { afterSaying, chooseFrom, lineCondition, lineFacts, nextWording, NO_MARKS, type LineMarks, type SourceChoice } from '@utils/lines/chooseLine';
 import { afterTalk, whyFalse } from '@utils/lines/situation';
 import type { MapView } from './useMapView';
 
-type Moment = { marks: LineMarks[]; last?: { from: number; key: number }; greeted: boolean; said: { from: number; key: number }[] };
+type Moment = { marks: LineMarks[]; last?: { from: number; key: number }; greeted: boolean; said: { from: number; key: number; /** which wording */ text: number | null }[] };
 
 /**
  * Talking to someone on the map view, by the game's own rules and in the page's "As if" situation: what they would say now
@@ -26,11 +26,12 @@ export const useTalk = (view: MapView, sources: StudioSpeaker[], talkedTo: strin
 
   const talk = () => {
     let { marks, last } = moment;
-    const said: { from: number; key: number }[] = [];
+    const said: Moment['said'] = [];
     const say = (kind: StudioLineKind) => {
       const choice = choose(kind, marks, last);
       if (!choice.best.length) return;
       const line = pickOne(choice.best);
+      const text = nextWording(line, marksOf(marks, choice.from))?.text ?? null;
       marks = sources.map((source, from) => {
         const keys = source.lines.filter((l) => l.kind === kind).map((l) => l.key);
         const own = marksOf(marks, from);
@@ -38,7 +39,7 @@ export const useTalk = (view: MapView, sources: StudioSpeaker[], talkedTo: strin
         return choice.newRound ? { ...own, round: own.round.filter((key) => !keys.includes(key)) } : own;
       });
       last = { from: choice.from, key: line.key };
-      said.push(last);
+      said.push({ ...last, text });
     };
     if (!moment.greeted) say('greeting');
     say('talk');
@@ -48,9 +49,9 @@ export const useTalk = (view: MapView, sources: StudioSpeaker[], talkedTo: strin
 
   return {
     talk,
-    said: moment.said.flatMap(({ from, key }) => {
+    said: moment.said.flatMap(({ from, key, text }) => {
       const line = sources[from]?.lines.find((l) => l.key === key);
-      return line ? [{ from, line }] : [];
+      return line ? [{ from, line, text }] : [];
     }),
     talked: moment.said.length > 0 || moment.greeted,
     reset: () => setMoment({ marks: [], greeted: false, said: [] }),

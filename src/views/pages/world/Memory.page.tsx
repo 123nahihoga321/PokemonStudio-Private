@@ -263,20 +263,20 @@ const Settings = ({ edits, text }: { edits: MemoryEdits; text: Text }) => {
   const runImport = () => {
     if (!edits.sources) return setStatus('RPG Maker’s file is not read yet, or there is none.');
     const result = importWorldStates(groups, ids, edits.sources);
-    const { switches, variables, storyFlags, storyNumbers } = result.added;
-    if (!(switches + variables + storyFlags + storyNumbers)) return setStatus('Nothing new: everything with a name is already in Memory.');
+    const { switches, variables } = result.added;
+    if (!(switches + variables)) return setStatus('Nothing new: everything with a name is already in Memory.');
     update({ changed: result.changed, ids: result.ids });
-    return setStatus(`${switches} switches and ${variables} variables from RPG Maker, ${storyFlags + storyNumbers} values from Story events. Remember to save.`);
+    return setStatus(`${switches} switches and ${variables} variables from RPG Maker. Remember to save.`);
   };
   return (
-    <Fold title="Details" summary="names of the journal’s pages, days away, import from RPG Maker">
-      <WorldSection title="Pages of the journal" hint="Behind Y, after the quests. A page with nothing on it is not there.">
-        {(['facts', 'standing'] as const).map((page) => (
+    <Fold title="Details" summary="names of the journal, days away, import from RPG Maker">
+      <WorldSection title="The journal" hint="Its button is in the game’s menu once there is something to read. The pages are behind Y, after the quests; a page with nothing on it is not there.">
+        {JOURNAL_NAMES.map(({ page, label, about, usual }) => (
           <label key={page} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '4px 0' }}>
             <span className="muted" style={{ width: 170 }}>
-              {page === 'facts' ? 'Facts the player knows' : 'Meters the player sees'}
+              {label}
             </span>
-            <TextField ariaLabel={page === 'facts' ? 'Name of the page of facts' : 'Name of the page of meters'} placeholder={page === 'facts' ? 'What I know' : 'Standing'} value={text(edits.journal?.[page] ?? null)} onCommit={(value) => edits.setPageTitle(page, value)} />
+            <TextField ariaLabel={about} placeholder={usual} value={text(edits.journal?.[page] ?? null)} onCommit={(value) => edits.setPageTitle(page, value)} />
           </label>
         ))}
       </WorldSection>
@@ -295,6 +295,13 @@ const Settings = ({ edits, text }: { edits: MemoryEdits; text: Text }) => {
     </Fold>
   );
 };
+
+/** Words of the journal the author can change */
+const JOURNAL_NAMES = [
+  { page: 'menu', label: 'Button in the menu', about: 'Name of the button in the menu', usual: 'Journal' },
+  { page: 'facts', label: 'Facts the player knows', about: 'Name of the page of facts', usual: 'What I know' },
+  { page: 'standing', label: 'Meters the player sees', about: 'Name of the page of meters', usual: 'Standing' },
+] as const;
 
 /** World › Memory: everything the game knows (H4.2, replaces Database › World state) */
 export const MemoryPage = () => (

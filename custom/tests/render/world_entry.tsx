@@ -62,9 +62,8 @@ setTestState({
   savingData: new SavingMap(),
   selectedDataIdentifier: { worldState: 'group_0' },
 });
-// RMXP names (switch 5 is an engine switch, 9500 is named so it is reserved) and a Story events doc (ids 9001, 9002)
-const story = JSON.stringify({ values: { met_marek: 9001, rel_lyra_trust: 9002 }, events: { e: [{ t: 'flag', name: 'met_marek' }, { t: 'relate', who: 'Lyra', attr: 'trust' }] } });
-const sources = (global as any).worldSources = { switches: [null, 'Gender', '', '', '', 'Shadow'].concat(Array(9494).fill(null), ['Door opened!']), variables: [null, 'Player ID'], storyEvents: story };
+// RMXP names (switch 5 is an engine switch, 9500 is named so it is reserved)
+const sources = (global as any).worldSources = { switches: [null, 'Gender', '', '', '', 'Shadow'].concat(Array(9494).fill(null), ['Door opened!']), variables: [null, 'Player ID'] };
 
 const root = () => document.getElementById('root')!;
 const text = () => root().textContent ?? '';
@@ -115,7 +114,7 @@ const commit = async (label: string, value: string, at = 0) => { const el = fiel
     await commit('Highest', '5'); await commit('Lowest', '9');
     expect('lowest above highest is corrected, the start follows', now().min === 9 && now().max === 9 && now().default === 9);
     await type(field('Kind')!, 'flag');
-    expect('another kind takes an id of its own, none that an old event uses', now().type === 'flag' && now().switchId === 9003 && now().variableId === undefined && getTestState().savingWorldStateIds);
+    expect('another kind takes an id of its own, none that an old event uses', now().type === 'flag' && now().switchId === 9001 && now().variableId === undefined && getTestState().savingWorldStateIds);
     await type(fields('Kept')[0], 'map');
     expect('kept for each map: no switch', now().scope === 'map' && now().switchId === undefined);
     await click(button('▸ Details'));
@@ -162,7 +161,7 @@ const commit = async (label: string, value: string, at = 0) => { const el = fiel
     await click(button('＋ yes / no'));
     const sent = byName('Collector sent');
     expect('a new yes / no made from the picker, in the folder it names', !!sent && sent.type === 'flag' && sent.switchId !== undefined && chased().then[0].uid === sent.uid && chased().then[0].value === true);
-    expect('a switch used by an old event or Story events is never taken', ![9001, 9002, 9500].includes(sent.switchId));
+    expect('a switch used by an old event is never taken', ![9500].includes(sent.switchId));
     await click(button('Meters')); await click([...document.querySelectorAll('[role="button"]')].find((d) => (d.textContent ?? '').includes('Debt')));
     expect('the meter knows who reads it; a click goes there', document.querySelector('[aria-label="Read by"]')!.textContent!.includes('The collector is after youDebt is at least Pressed'));
 
@@ -258,7 +257,7 @@ const commit = async (label: string, value: string, at = 0) => { const el = fiel
     const fresh = importWorldStates({}, { nextUid: 1, nextSwitch: 201, nextVariable: 101 }, sources);
     const again = importWorldStates(fresh.changed, fresh.ids, sources);
     expect('importWorldStates is idempotent', Object.keys(again.changed).length === 0 && JSON.stringify(again.ids) === JSON.stringify(fresh.ids));
-    expect('counters start above the highest imported id (shared Story events numbers too)', fresh.ids.nextSwitch === 9501 && fresh.ids.nextVariable === 9003);
+    expect('counters start above the highest imported id ', fresh.ids.nextSwitch === 9501 && fresh.ids.nextVariable === 101);
     const alloc = new WorldStateIdAllocator({ nextUid: 1, nextSwitch: 201, nextVariable: 101 }, { switches: new Set([201, 202]), variables: new Set([101]) });
     const e1 = createWorldStateEntry(alloc, 'a', 'flag');
     const e2 = createWorldStateEntry(alloc, 'b', 'number');

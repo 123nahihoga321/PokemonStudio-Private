@@ -24,7 +24,7 @@ await build({
   ],
 });
 // window.api comes from Electron; Studio reads it while its files load
-const api = `window.__SKIP_SELECT_OPTIONS__ = true; window.api = { isDev: false, platform: 'linux', shortcut: { on: () => {}, removeListener: () => {} }, worldStateImportSources: (_, done) => (done({ storyEvents: '{}' }), () => {}) };`;
+const api = `window.__SKIP_SELECT_OPTIONS__ = true; window.api = { isDev: false, platform: 'linux', shortcut: { on: () => {}, removeListener: () => {} }, worldStateImportSources: (_, done) => (done({ switches: [], variables: [] }), () => {}) };`;
 await fs.writeFile(path.join(out, 'index.html'), '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="graph.css"><style>html,body,#root{height:100%;margin:0}#root{display:flex;height:100vh}</style><div id="root"></div><div id="dialogs"></div><script>' + api + '</script><script src="graph.js"></script>');
 const server = http.createServer(async (req, res) => {
   const file = path.join(out, path.basename(new URL(req.url, 'http://x').pathname) || 'index.html');

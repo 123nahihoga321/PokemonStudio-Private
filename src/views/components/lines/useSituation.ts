@@ -3,10 +3,10 @@ import { speakerKey, type StudioSpeaker } from '@modelEntities/characterType';
 import { LINE_KINDS, type StudioLine, type StudioLineKind } from '@modelEntities/line';
 import type { StudioQuest } from '@modelEntities/quest';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
-import { afterSaying, chooseLine, lineCondition, lineFacts, NO_MARKS, type LineChoice, type LineMarks, type NotChosen } from '@utils/lines/chooseLine';
+import { afterSaying, chooseLine, lineCondition, lineFacts, nextWording, NO_MARKS, type LineChoice, type LineMarks, type NotChosen } from '@utils/lines/chooseLine';
 import { afterTalk, answerIn, collectFacts, conditionLeaves, whyFalse, withKnowledge, type FactValue, type Situation } from '@utils/lines/situation';
 
-type Moment = { situation: Situation; marks: LineMarks; greeted: boolean; said: { kind: StudioLineKind; key: number }[] };
+type Moment = { situation: Situation; marks: LineMarks; greeted: boolean; said: { kind: StudioLineKind; key: number; /** which wording */ text: number | null }[] };
 const NEW_GAME: Moment = { situation: {}, marks: NO_MARKS, greeted: false, said: [] };
 
 export const REASONS: Record<NotChosen, string> = {
@@ -15,9 +15,9 @@ export const REASONS: Record<NotChosen, string> = {
   daily: 'already said today',
   visit: 'already said this visit',
   when: 'its When is false',
-  must: 'a must-say line comes first',
-  news: 'news comes first',
-  small: 'small talk fits',
+  first: 'an “always first” line fits',
+  unheard: 'one never heard comes first',
+  turns: 'something else fits',
   facts: 'a more specific line fits',
   round: 'already said this round',
   last: 'it was said last time',
@@ -65,15 +65,16 @@ export const useSituation = (speaker: StudioSpeaker, data: WorldLogicData, quest
       const choice = chooseLine(lines, (line) => holds(lineCondition(line)), (l) => lineFacts(l, data), next);
       if (!choice.best.length) return undefined;
       const line = pickOne(choice.best);
+      const text = nextWording(line, next)?.text ?? null;
       next = afterSaying(next, lines.map((l) => l.key), choice, line);
-      return line;
+      return { kind, key: line.key, text };
     };
-    const said = [moment.greeted ? undefined : say('greeting'), say('talk')].filter((l): l is StudioLine => !!l);
+    const said = [moment.greeted ? undefined : say('greeting'), say('talk')].filter((l) => l !== undefined);
     setMoment({
       situation: afterTalk(situation, facts, speakerKey(speaker), said.map((l) => l.key)),
       marks: next,
       greeted: true,
-      said: said.map(({ kind, key }) => ({ kind, key })),
+      said,
     });
   };
 

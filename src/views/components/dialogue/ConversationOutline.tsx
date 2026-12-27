@@ -1,11 +1,12 @@
 import React, { useRef, useState } from 'react';
 import { SUGGESTED_EMOTIONS, type StudioCharacter } from '@modelEntities/character';
-import type {
-  StudioConversation,
-  StudioConversationBlock,
-  StudioConversationBlockKind,
-  StudioConversationSpeaker,
-  StudioLineBlock,
+import {
+  BLOCK_ROLES,
+  type StudioConversation,
+  type StudioConversationBlock,
+  type StudioConversationBlockKind,
+  type StudioConversationSpeaker,
+  type StudioLineBlock,
 } from '@modelEntities/conversation';
 import { ALWAYS, type StudioCondition, type StudioEffect } from '@modelEntities/worldLogic';
 import { CommitInput, TextField } from '@components/worldLogic/WorldShell';
@@ -16,10 +17,17 @@ import { StatePicker } from '@components/worldLogic/StatePicker';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { describeCondition, describeEffect } from '@components/world/event/commands/world/worldCommandSummary';
 import { ConversationIds, createBlock, insertAfter, moveBlock, removeBlock, updateBlock } from '@utils/dialogue/blockTree';
+import { BattleForm, battleOutcomes, BubbleForm, GoToForm, PictureForm, SceneForm, ScreenForm, Seconds, SoundForm } from './SceneBlocks';
 
-// The outline of a scene: its blocks as cards. Used by World › Conversations and by scenes written inside a line.
+// The outline of a scene: its blocks as cards. Used by World › Scenes and by scenes written inside a line.
 
-const KIND_LABELS: Record<StudioConversationBlockKind, string> = { line: 'Line', choice: 'Choice', branch: 'If / else', effects: 'Effects', jump: 'Jump', end: 'End' };
+const KIND_LABELS: Record<StudioConversationBlockKind, string> = {
+  line: 'Line', choice: 'Choice',
+  wait: 'Wait', bubble: 'Bubble', sound: 'Sound', screen: 'Screen', picture: 'Picture',
+  effects: 'Effects', go_to: 'Go to', battle: 'Battle',
+  branch: 'If / else', scene: 'Play a scene', jump: 'Jump', end: 'End',
+};
+const KIND_GROUPS: [(typeof BLOCK_ROLES)[StudioConversationBlockKind], string][] = [['say', 'Say'], ['show', 'Show'], ['change', 'Change the world'], ['flow', 'Order']];
 const TEXT_VARIABLES = ['{player}', '{money}', '{state:…}', '{item:…}', '{pokemon:…}', '{character:…}'];
 
 export type OutlineContext = {
@@ -53,18 +61,28 @@ const AddBar = ({ onAdd, label }: { onAdd: (kind: StudioConversationBlockKind) =
       <button title="Add a block here" onClick={() => setOpen(!open)}>
         {open ? '×' : label}
       </button>
-      {open &&
-        (Object.keys(KIND_LABELS) as StudioConversationBlockKind[]).map((kind) => (
-          <button
-            key={kind}
-            onClick={() => {
-              onAdd(kind);
-              setOpen(false);
-            }}
-          >
-            {KIND_LABELS[kind]}
-          </button>
-        ))}
+      {open && (
+        <div role="menu" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
+          {KIND_GROUPS.map(([role, title]) => (
+            <span key={role} style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+              <span className="muted">{title}</span>
+              {(Object.keys(KIND_LABELS) as StudioConversationBlockKind[])
+                .filter((kind) => BLOCK_ROLES[kind] === role)
+                .map((kind) => (
+                  <button
+                    key={kind}
+                    onClick={() => {
+                      onAdd(kind);
+                      setOpen(false);
+                    }}
+                  >
+                    {KIND_LABELS[kind]}
+                  </button>
+                ))}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
@@ -138,7 +156,30 @@ export const newBlock = (kind: StudioConversationBlockKind, ids: ConversationIds
 };
 
 const BlockHeader = ({ block, ctx, update }: { block: StudioConversationBlock; ctx: OutlineContext; update: Update }) => {
+  const { data } = ctx;
+  /** changes fields of this block, which keeps its kind */
+  const set = (patch: object) => update((b) => ({ ...b, ...patch }) as StudioConversationBlock);
   switch (block.kind) {
+    case 'wait':
+      return (
+        <>
+          <strong>Wait</strong> <Seconds label="Seconds" value={block.seconds} onChange={(seconds) => set({ seconds })} />
+        </>
+      );
+    case 'sound':
+      return <SoundForm block={block} set={set} data={data} />;
+    case 'screen':
+      return <ScreenForm block={block} set={set} data={data} />;
+    case 'bubble':
+      return <BubbleForm block={block} set={set} data={data} />;
+    case 'picture':
+      return <PictureForm block={block} set={set} data={data} />;
+    case 'go_to':
+      return <GoToForm block={block} set={set} data={data} />;
+    case 'battle':
+      return <BattleForm block={block} set={set} data={data} />;
+    case 'scene':
+      return <SceneForm value={block.scene} own={ctx.conversation.dbSymbol} onChange={(scene) => set({ scene })} data={data} character={ctx.conversation.character} />;
     case 'line': {
       const character = block.speaker.type === 'character' ? ctx.characters[block.speaker.character ?? ''] : undefined;
       const emotions = new Set<string>([...SUGGESTED_EMOTIONS, ...(character?.portraits.map((p) => p.emotion) ?? [])]);
@@ -233,7 +274,7 @@ const BlockHeader = ({ block, ctx, update }: { block: StudioConversationBlock; c
             style={{ width: 140 }}
             onCommit={(v) => update((b) => (b.kind === 'end' ? { ...b, outcome: v.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_') } : b))}
           />
-          <span className="muted">— the event's Conversation node continues on the output of that name</span>
+          <span className="muted">— nothing after it is played</span>
         </>
       );
   }
@@ -335,12 +376,32 @@ const BlockBody = ({ block, ctx, update, depth }: { block: StudioConversationBlo
           ))}
         </div>
       );
+    case 'battle':
+      return (
+        <div style={{ marginTop: 4 }}>
+          {battleOutcomes(block).map(({ key, title, hint }) => (
+            <div key={key} aria-label={title} style={{ marginTop: 6, paddingLeft: 10, borderLeft: `2px solid ${key === 'win' ? 'var(--primary)' : 'var(--line)'}` }}>
+              <div className="muted">{title}</div>
+              <BlockList
+                blocks={block[key]}
+                ctx={ctx}
+                depth={depth + 1}
+                onAppend={(kind) => ctx.edit((blocks, ids) => updateBlock(blocks, block.id, (b) => (b.kind === 'battle' ? { ...b, [key]: [...b[key], newBlock(kind, ids, ctx)] } : b)))}
+              />
+              {hint && !healsIn(block[key]) && <div className="muted">ℹ {hint}</div>}
+            </div>
+          ))}
+          {!block.canLose && <div className="muted" style={{ marginTop: 6 }}>After a loss the player wakes up where they healed last, and nothing more of this scene happens.</div>}
+        </div>
+      );
     case 'effects':
       return <EffectEditor value={block.effects} onChange={(effects) => update((b) => (b.kind === 'effects' ? { ...b, effects } : b))} data={ctx.data} />;
     default:
       return null;
   }
 };
+
+const healsIn = (blocks: StudioConversationBlock[]) => blocks.some((block) => (block.kind === 'effects' || block.kind === 'line') && block.effects.some((effect) => effect.kind === 'heal_party'));
 
 const LineMore = ({ block, ctx, update }: { block: StudioLineBlock; ctx: OutlineContext; update: Update }) => (
   <>

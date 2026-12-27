@@ -1,5 +1,4 @@
-// Milestone 4 in a simulated browser: Database › Quests (tabs, stage graph, side panels, used by, problems, Story events
-// import), older quests, references by position, event starts on a stage, scale. Exports the quest it builds for the game.
+// Milestone 4 in a simulated browser: Database › Quests (tabs, stage graph, side panels, used by, problems, import), older quests, references by position, event starts on a stage, scale. Exports the quest it builds for the game.
 import React from 'react';
 import './i18n_stub';
 import { JSDOM } from 'jsdom';
@@ -13,18 +12,10 @@ for (const name of ['HTMLInputElement', 'HTMLSelectElement', 'HTMLTextAreaElemen
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as any).__SKIP_SELECT_OPTIONS__ = true;
 (window as any).confirm = () => true; (window as any).verdiaConfirm = () => true;
-const STORY = JSON.stringify({
-  values: { bridge_open: 301, rel_lyra_trust: 302, lost: 999 },
-  events: { old_talk: [{ t: 'quest', action: 'start', id: 'classic' }, { t: 'if', kind: 'objective', name: 'classic', n: 1, then: [], else: [] }] },
-  quests: {
-    classic: { start: [{ t: 'flag', name: 'bridge_open', on: 'on' }], finish: [{ t: 'relate', who: 'Lyra', attr: 'trust', n: 5 }, { t: 'item', id: 'potion', n: 2 }], fail: [] },
-    waiting: { fail: [{ t: 'value', name: 'lost', n: 1 }] },
-  },
-});
 (window as any).api = {
   isDev: false,
   platform: 'linux',
-  worldStateImportSources: (_: unknown, ok: (r: unknown) => void) => (ok({ switches: [], variables: [], storyEvents: STORY }), () => {}),
+  worldStateImportSources: (_: unknown, ok: (r: unknown) => void) => (ok({ switches: [], variables: [] }), () => {}),
   shortcut: { on: () => {}, removeListener: () => {} },
   log: { error: () => {}, info: () => {} },
 };
@@ -39,7 +30,6 @@ const { setTestState, getTestState } = require('./world_stub');
 const { SavingMap, SavingTextMap } = require('../../../src/utils/SavingUtils');
 require('../../../src/views/components/buttons'); // Studio's component folders import each other: this one goes first, as in the app
 const { QuestPage } = require('../../../src/views/pages/database/Quest.page');
-const { QuestGraphPage } = require('../../../src/views/pages/database/QuestGraph.page');
 const { EventEditor } = require('../../../src/views/components/world/event/EventEditor');
 const { QUEST_VALIDATOR } = require('../../../src/models/entities/quest');
 const { CHARACTER_VALIDATOR } = require('../../../src/models/entities/character');
@@ -112,16 +102,9 @@ const pick = async (symbol: string) => act(async () => { setTestState({ ...getTe
     expect('older quest: opens on Studio\'s own page with its goals', text().includes('Classic') && buttons('Stages').length === 1 && text().includes('Marek'));
     expect('older quest: nothing is changed by looking at it', QUEST_VALIDATOR.safeParse(quest('classic')).success && quest('classic').verdia === undefined);
     await click(buttons('Used by')[0]);
-    expect('used by: events and Story events, with what they do', text().includes('lyra_npc') && text().includes('completes an objective: objective 1') && text().includes('old_talk') && text().includes('starts it'));
+    expect('used by: events, with what they do', text().includes('lyra_npc') && text().includes('completes an objective: objective 1'));
     await click(buttons('Stages')[0]);
     expect('older quest: shown as one stage and one ending', text().includes('no stages yet') && text().includes('stage_1') && text().includes('Finished: finished') && quest('classic').verdia === undefined);
-    await click(buttons('Problems')[0] ?? buttons('⚠ Problems')[0]);
-    await click(buttons('Import from Story events')[0]);
-    expect('Story events import: effects copied, a quest it cannot copy whole is left and explained',
-      quest('classic').verdia.outcomes.start[0].uid === 901 && quest('classic').verdia.outcomes.finish[0].effect.amount === 5 && quest('classic').verdia.outcomes.finish[1].effect.item === 'potion' &&
-      quest('classic').verdia.stages.length === 0 && quest('waiting').verdia === undefined && text().includes('waiting: not copied') && text().includes('1 quest(s) copied'));
-    await click(buttons('Import from Story events')[0]);
-    expect('Story events import twice changes nothing', text().includes('0 quest(s) copied') && quest('classic').verdia.outcomes.finish.length === 2);
     await click(buttons('Stages')[0]);
     await fill('Giver', 'lyra');
     const upgraded = quest('classic');
@@ -227,8 +210,10 @@ const pick = async (symbol: string) => act(async () => { setTestState({ ...getTe
     expect('importing goals from another quest leaves its story objectives and keys behind', imported.length === 2 && imported.every((o: any) => o.verdia === undefined));
 
     // ---- quest graph and event editor -----------------------------------------------------------------------------------
-    await act(async () => { root.render(<MemoryRouter><ThemeProvider theme={theme}><QuestGraphPage /></ThemeProvider></MemoryRouter>); });
-    expect('quest graph: names and a count of problems', text().includes('Fix the bridge') && text().includes('⚠'));
+    await act(async () => { root.render(<MemoryRouter key="all" initialEntries={['/world/quests?view=overview']}><ThemeProvider theme={theme}><QuestPage /></ThemeProvider></MemoryRouter>); });
+    expect('all quests: names and a count of problems, on the page of the quests', text().includes('Fix the bridge') && text().includes('⚠') && (buttons('All quests')[0] as HTMLButtonElement).disabled);
+    await click(buttons('One quest')[0]);
+    expect('... and back to one quest', buttons('Stages').length === 1 && !text().includes('Drag from the bottom'));
     await act(async () => {
       const s = getTestState();
       const live = s.projectData.events.lyra_npc;

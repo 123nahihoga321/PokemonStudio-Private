@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import type { StudioQuest } from '@modelEntities/quest';
 import { SavingMap } from '@utils/SavingUtils';
@@ -63,23 +63,11 @@ export const useQuestDesign = (quest: StudioQuest) => {
 };
 export type QuestDesignApi = ReturnType<typeof useQuestDesign>;
 
-/** Data/story_events.json as it is on disk (older system, read only) */
-export const useStoryEventsFile = () => {
-  const [state] = useGlobalState();
-  const projectPath = state.projectPath;
-  const [content, setContent] = useState('');
-  useEffect(() => {
-    if (!projectPath) return undefined;
-    return window.api.worldStateImportSources({ projectPath }, ({ storyEvents }) => setContent(storyEvents), () => undefined);
-  }, [projectPath]);
-  return content;
-};
-
 /** Everything the quest problem checker looks at; rebuilt only when that data changes */
-export const useQuestProblemContext = (storyEvents: string): QuestProblemContext => {
+export const useQuestProblemContext = (): QuestProblemContext => {
   const [state] = useGlobalState();
   const { characters, characterTypes, quests, trainers, items, pokemon, maps } = state.projectData;
-  const usage = useProjectUsage(storyEvents);
+  const usage = useProjectUsage();
   return useMemo(
     () => ({
       quests: quests ?? {},

@@ -4,6 +4,7 @@ import {
 } from '@modelEntities/worldState';
 import { NEW_METER, stateGroupNamespace, toWorldStateKey } from '@modelEntities/worldState';
 import { EffectsFold, Fold, Row } from '@components/database/quest/design/designFields';
+import { ScenePick } from '@components/dialogue/ScenePick';
 import { askConfirm } from '@components/worldLogic/askConfirm';
 import { ConditionEditor } from '@components/worldLogic/ConditionEditor';
 import { StateValueInput } from '@components/worldLogic/fields';
@@ -234,7 +235,19 @@ const Situation = ({ row: { entry }, edits, data }: Props) => {
       </WorldSection>
       <WorldSection title="When it becomes true, then" hint="Optional. No person, quest or place is needed: the game watches it by itself.">
         <EffectsFold silent title="Then" value={entry.then ?? []} data={data} onChange={(then) => change((e) => ({ ...e, then }))} />
-        {!!entry.then?.length && (
+        <Row label="Play">
+          <ScenePick
+            none="no scene"
+            value={entry.scene ?? ''}
+            options={data.conversations}
+            suggested={entry.key}
+            onChange={(scene) =>
+              change(({ scene: _, ...plain }) => ({ ...plain, ...(scene && { scene }) }))
+            }
+          />
+          {entry.scene && <span className="muted">at the next quiet moment: no message, no battle, the player stands still</span>}
+        </Row>
+        {(!!entry.then?.length || !!entry.scene) && (
           <select aria-label="How often" value={entry.repeat ?? 'once'} onChange={(e) => change((current) => ({ ...current, repeat: e.target.value as 'once' | 'every' }))}>
             <option value="once">only the first time</option>
             <option value="every">every time it becomes true</option>

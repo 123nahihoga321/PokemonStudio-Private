@@ -67,12 +67,12 @@ export const usedStorageIds = (groups: Record<string, StudioStateGroup>) => {
   return { switches, variables };
 };
 
-/** Ids in use outside the world state database: named RMXP switches/variables not imported yet, Story events values */
+/** Ids in use outside the world state database: named RMXP switches/variables not imported yet */
 export type ReservedStorageIds = { switches: Set<number>; variables: Set<number> };
 
 /**
  * Hands out ids from the counters. Ids are never reused, and reserved ids (used outside the world state database) are
- * skipped, so a new entry never takes a switch or variable that old events or Story events already use.
+ * skipped, so a new entry never takes a switch or variable that old events already use.
  */
 export class WorldStateIdAllocator {
   ids: StudioWorldStateIds;

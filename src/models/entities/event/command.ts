@@ -139,8 +139,9 @@ export type EventCommandForCategory = {
 
 export const COMMANDS_FROM_CATEGORY: Record<StudioEventCommandCategory, EventCommandForCategory[]> = {
   messages: [
-    { commandType: 'show_message', enabled: true },
-    { commandType: 'show_choice', enabled: true },
+    // still played and edited where they are; new talk is a line or a scene (H4.4)
+    { commandType: 'show_message' },
+    { commandType: 'show_choice' },
     { commandType: 'play_conversation', enabled: true },
     { commandType: 'say_line', enabled: true },
   ],

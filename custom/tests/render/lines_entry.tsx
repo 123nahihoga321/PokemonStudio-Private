@@ -19,7 +19,7 @@ for (const name of ['HTMLInputElement', 'HTMLSelectElement', 'HTMLTextAreaElemen
   fileExists: (_: unknown, ok: (r: { result: boolean }) => void) => (ok({ result: true }), () => {}),
   chooseFile: (_: unknown, ok: (r: { path: string }) => void) => (ok({ path: '/project/graphics/characters/old_a.png' }), () => {}),
   copyFile: (p: { destFile: string }, ok: (r: { destFile: string }) => void) => (ok({ destFile: p.destFile }), () => {}),
-  worldStateImportSources: (_: unknown, done: (r: { storyEvents: string }) => void) => (done({ storyEvents: '{}' }), () => {}),
+  worldStateImportSources: (_: unknown, done: (r: never) => void) => (done({ switches: [], variables: [] } as never), () => {}),
   log: { error: () => {}, info: () => {} },
 };
 const errors: string[] = [];
@@ -53,7 +53,7 @@ const { worldEventProblems } = require('../../../src/utils/events/worldEventProb
 const { lineProblems } = require('../../../src/utils/lines/lineProblems');
 const { chooseFrom, lineCondition, lineFacts } = require('../../../src/utils/lines/chooseLine');
 const { answerIn, collectFacts, withKnowledge } = require('../../../src/utils/lines/situation');
-const { duplicateLine, withBarkLines } = require('../../../src/utils/lines/lineEdits');
+const { duplicateLine, updateLine, withBarkLines } = require('../../../src/utils/lines/lineEdits');
 const { questProblems } = require('../../../src/utils/quests/questProblems');
 const { buildQuestUsage } = require('../../../src/utils/quests/questUsage');
 const { newQuestDesign, newStage } = require('../../../src/utils/quests/questDesign');
@@ -166,34 +166,44 @@ const question = async (line: number, kind: string) => {
     await type(pickIn(card(broken), 'Value'), 'off');
     const fixed = await addLine('@old_villager', 'Talk', 'Thanks to you the bridge is fixed!');
     await question(fixed, 'state');
-    await type(pickIn(card(fixed), 'Role'), 'news');
     const morning = await addLine('@old_villager', 'Greetings', 'Morning!');
     await question(morning, 'period');
     await click(field('night', card(morning)), 'night'); await click(field('morning', card(morning)), 'morning');
     await addLine('@old_villager', 'Barks', 'Hm, that bridge...');
     const villager = speaker('@old_villager');
     expect('lines get stable keys and texts in the type\'s own file', villager.lines.map((l: any) => l.key).join() === '1,2,3,4,5' && villager.nextLineKey === 6 && words('@old_villager', 2).includes('Sad, really.'));
-    expect('kinds, roles and When are stored as the game reads them', villager.lines[0].role === 'small' && villager.lines[2].role === 'news' &&
+    expect('kinds, priorities and When are stored as the game reads them', villager.lines[0].priority === 'turns' && villager.lines[2].priority === 'turns' &&
       villager.lines[1].when.all[0].value === false && villager.lines[3].kind === 'greeting' && villager.lines[3].when.all[0].periods.join() === 'morning' && villager.lines[4].kind === 'bark');
     expect('the page counts them', text().includes('Lines 5') && !!button('Talk 3') && !!button('Greetings 1') && !!button('Barks 1'));
 
     // ---- Why? ----------------------------------------------------------------------------------------------------------
     expect('Why? lists only the facts the lines read', !!field('verdale.bridge_repaired') && !!field('time of day') && !field('weather'));
-    expect('Why?: at the start the two small talk lines take turns; the reason for the other', why('talk').includes('One of these 2, at random.') &&
-      why('talk').indexOf('Nice weather') < why('talk').indexOf('One of these') && why('talk').indexOf('That bridge') < why('talk').indexOf('One of these') && why('talk').includes('not true: verdale.bridge_repaired is on'));
+    expect('Why?: never heard comes first, the one with the more precise When before the other; the reason for the rest', !why('talk').includes('at random') &&
+      why('talk').startsWith('Talk● “That bridge') && why('talk').includes('one never heard comes first') === false && why('talk').includes('a more specific line fits') && why('talk').includes('not true: verdale.bridge_repaired is on'));
     await click(button('Talk to them')); const first = said(); const afterOne = why('talk'); await click(button('Talk to them'));
-    expect('Why?: small talk takes turns, the bridge line too', [first, said()].some((s) => s.includes('Nice weather')) && [first, said()].some((s) => s.includes('That bridge')) &&
-      afterOne.includes('already said this round') && afterOne.includes('One of these') === false);
+    expect('Why?: then the other one, and they take turns', [first, said()].some((s) => s.includes('Nice weather')) && [first, said()].some((s) => s.includes('That bridge')) &&
+      afterOne.includes('one never heard comes first') && afterOne.includes('One of these') === false);
     await click(button('Start over'));
     await click(field('verdale.bridge_repaired'), 'bridge flag');
-    expect('Why?: news comes first', why('talk').startsWith('Talk● “Thanks to you') && why('talk').includes('news comes first'));
+    expect('Why?: what has just become true comes first by itself (it was "News" before H4.4)', why('talk').startsWith('Talk● “Thanks to you') && why('talk').includes('a more specific line fits'));
     await type(field('time of day'), 'morning');
     await click(button('Talk to them'));
     expect('Why?: a talk is the greeting, then the talk line', said().includes('Morning!') && said().includes('Thanks to you') && said().indexOf('Morning!') < said().indexOf('Thanks to you'));
     await click(button('Talk to them'));
-    expect('Why?: no second greeting in the same visit; heard news is small talk, already said this round', !said().includes('Morning!') && said().includes('Nice weather'));
+    expect('Why?: no second greeting in the same visit; the news was heard, now the other takes its turn', !said().includes('Morning!') && said().includes('Nice weather'));
     await click(button('Come back later')); await click(button('Talk to them'));
     expect('Why?: they greet again after coming back', said().includes('Morning!'));
+    await click(button('Start over'));
+    // several wordings (H4.4)
+    await click(button('Talk 3'));
+    if (card(weather).querySelector('[aria-expanded="false"]')) await click(card(weather).querySelector('[aria-expanded="false"]'), 'the weather line');
+    await click(button('＋ Another wording', card(weather)));
+    await write(card(weather).querySelectorAll('[aria-label="Line text"]')[1], 'Not a cloud today.');
+    const twoWays = speaker('@old_villager').lines[0];
+    expect('another wording is a text of its own in the same line', twoWays.wordings.length === 1 && twoWays.text === 2 && getTestState().projectText[speaker('@old_villager').csvFileId][twoWays.wordings[0].text + 1][0] === 'Not a cloud today.' && text().includes('(2 wordings)'));
+    const heardWords: string[] = [];
+    for (let i = 0; i < 4; i++) { await click(button('Talk to them')); heardWords.push(said()); }
+    expect('Why?: the line is said in other words when its turn comes again', heardWords.filter((x) => x.includes('Nice weather')).length === 1 && heardWords.filter((x) => x.includes('Not a cloud')).length === 1);
     const before = JSON.stringify(getTestState().projectData);
     await click(button('Start over'));
     expect('Why? never changes the project', JSON.stringify(getTestState().projectData) === before && !said());
@@ -238,7 +248,7 @@ const question = async (line: number, kind: string) => {
     expect('a copy has its own texts', copy.key === speaker('tomas').nextLineKey && copy.texts.length === 4 && copy.texts.some(([, t]: [number, string]) => t.includes('Magikarp')));
     await act(async () => setTestState({ ...getTestState(), projectText: { ...getTestState().projectText, 700001: getTestState().projectText[700001].map((row: string[], i: number) => (i === optionText + 1 ? ['Yes', 'Oui'] : row)) } }));
     await click(button('Make reusable', card(story)));
-    await write(field('Conversation id', card(story)), 'tomas_story');
+    await write(field('Name of the scene', card(story)), 'tomas_story');
     await click(button('Move it there', card(story)));
     const moved = getTestState().projectData.conversations.tomas_story;
     expect('Make reusable: the line plays the new conversation by name', lastLine('tomas').scene.conversation === 'tomas_story' && moved.csvFileId === 600000 && moved.character === 'tomas' && moved.blocks.length === 2);
@@ -271,7 +281,7 @@ const question = async (line: number, kind: string) => {
     expect('a stage card has its lines, the giver offered first', text().includes('Lines during this stage (0)') && field('Who says it')?.value === 'tomas');
     await click(button('＋ Line'));
     const ask = lastLine('tomas').key;
-    expect('a line of a stage is kept with its speaker, important, owned by the stage', JSON.stringify(lastLine('tomas').owner) === JSON.stringify({ quest: 'old_rod', stage: 'ask' }) && lastLine('tomas').role === 'must' && lastLine('tomas').repeat === 'visit');
+    expect('a line of a stage is kept with its speaker, important, owned by the stage', JSON.stringify(lastLine('tomas').owner) === JSON.stringify({ quest: 'old_rod', stage: 'ask' }) && lastLine('tomas').priority === 'first' && lastLine('tomas').repeat === 'visit');
     await write(card(ask).querySelector('[aria-label="Line text"]'), 'I lost my old rod...');
     await new Promise((r) => setTimeout(r, 300));
     await write(card(ask).querySelector('[aria-label="Line text"]'), 'Lost my old rod.');
@@ -324,7 +334,7 @@ const question = async (line: number, kind: string) => {
     const context = { quests: s1.quests, usage, characters: s1.characters, characterTypes: s1.characterTypes, trainers: s1.trainers, items: s1.items, creatures: {}, mapIds: [3, 4] };
     expect('deleting a stage: the quest reports the lines left behind', questProblems(without, context).some((p: any) => p.text.includes('1 line of tomas belongs to a deleted stage')));
     const root4 = createRoot(root());
-    const Reports = () => { useGlobalState(); return <WorldShell><QuestProblems quest="old_rod" problems={[]} storyEvents="{}" onOpen={() => {}} /></WorldShell>; };
+    const Reports = () => { useGlobalState(); return <WorldShell><QuestProblems quest="old_rod" problems={[]} onOpen={() => {}} /></WorldShell>; };
     await act(async () => { root4.render(wrap(<Reports />)); });
     expect('they are listed with their fixes', text().includes('Lines without a place') && text().includes('Did you find my rod?'));
     await click(button("Make it Tomas's own"));
@@ -402,15 +412,18 @@ const question = async (line: number, kind: string) => {
       return lineProblems(s, { data: logic, quests: getTestState().projectData.quests, characters: {}, conversations: {}, text: (id: number) => (id === 0 ? 'Hi' : '') }).map((p: any) => p.text).join('\n');
     };
     expect('problems: empty line, line under an always possible one, When against its stage', check([line({ text: 5 })]).includes('Nothing is said') &&
-      check([line({ role: 'must' }), line({ key: 2 })]).includes('Never said: “Hi” must be said every time') && check([line({}), line({ key: 2, role: 'fallback' })]).includes('Never said: small talk like') &&
+      check([line({ role: 'must' }), line({ key: 2 })]).includes('Never said: “Hi” is always first') && check([line({}), line({ key: 2, priority: 'last' })]).includes('Never said: “Hi” always fits') && check([line({ wordings: [{ text: 5 }] })]).includes('Wording 2 has no text') &&
       check([line({ owner: { quest: 'old_rod', stage: 'ask' }, when: { kind: 'quest', quest: 'old_rod', is: 'finished' } })]).includes('never be true'));
     expect('problems: missing stage, conversation, trainer; nothing always possible', check([line({ owner: { quest: 'old_rod', stage: 'gone' } })]).includes('stage "gone" of old_rod') &&
       check([line({ scene: { conversation: 'nope' } })]).includes('plays nope') && check([line({ when: { kind: 'happened', signal: 'battle.won', subject: 'nobody' } })]).includes('trainer nobody') &&
       check([line({ repeat: 'once' })]).includes('Sometimes nothing is said') && check([line({})]) === '');
     expect('everything saved passes the load validators', CHARACTER_VALIDATOR.safeParse(speaker('tomas')).success && CHARACTER_TYPE_VALIDATOR.safeParse(speaker('@old_villager')).success);
-    expect('lines saved before roles: important is news, or must-say once per visit for a quest; filler is a fallback',
-      LINE_VALIDATOR.parse({ key: 1, kind: 'talk', importance: 'important' }).role === 'news' && LINE_VALIDATOR.parse({ key: 1, kind: 'talk', importance: 'filler' }).role === 'fallback' &&
+    expect('lines saved before H4.4: important takes turns, or is always first once per visit for a quest; filler is last; roles become priorities',
+      LINE_VALIDATOR.parse({ key: 1, kind: 'talk', importance: 'important' }).priority === 'turns' && LINE_VALIDATOR.parse({ key: 1, kind: 'talk', importance: 'filler' }).priority === 'last' && LINE_VALIDATOR.parse({ key: 1, kind: 'talk', role: 'must' }).priority === 'first' && !('role' in LINE_VALIDATOR.parse({ key: 1, kind: 'talk', role: 'must' })) &&
       LINE_VALIDATOR.parse({ key: 1, kind: 'talk', importance: 'important', owner: { quest: 'q', stage: 's' } }).repeat === 'visit' && !('importance' in LINE_VALIDATOR.parse({ key: 1, kind: 'talk', importance: 'normal' })));
+    const wasNews = LINE_VALIDATOR.parse({ key: 1, kind: 'talk', text: 0, role: 'news' });
+    expect('News without a When is mentioned until its priority is chosen again', wasNews.wasNews && check([wasNews]).includes('It was “News”') && !LINE_VALIDATOR.parse({ key: 1, kind: 'talk', role: 'news', when: { kind: 'money', op: 'ge', value: 1 } }).wasNews &&
+      !updateLine(CHARACTER_VALIDATOR.parse({ klass: 'Character', id: 9, dbSymbol: 'someone', csvFileId: 1, nextLineKey: 2, lines: [wasNews] }), 1, { priority: 'turns' }).lines[0].wasNews);
     expect('files from before H1 load with no lines', CHARACTER_VALIDATOR.parse({ klass: 'Character', id: 3, dbSymbol: 'old', csvFileId: 700001 }).lines.length === 0);
 
     // ---- scale ---------------------------------------------------------------------------------------------------------------------
@@ -489,7 +502,7 @@ function randomSituations(count: number, data: any, quests: any) {
   };
   const someLines = () => Array.from({ length: 1 + random(9) }, (_, i) =>
     LINE_VALIDATOR.parse(JSON.parse(JSON.stringify({
-      key: i + 1, kind: 'talk', text: random(12) ? 2 : null, when: random(4) ? condition(0) : null, repeat: pick(['always', 'always', 'once', 'daily', 'visit']), role: pick(['must', 'news', 'news', 'small', 'small', 'small', 'fallback']),
+      key: i + 1, kind: 'talk', text: random(12) ? 2 : null, when: random(4) ? condition(0) : null, repeat: pick(['always', 'always', 'once', 'daily', 'visit']), priority: pick(['first', 'turns', 'turns', 'turns', 'turns', 'turns', 'last']),
       owner: random(4) ? null : random(2) ? { quest: 'old_rod', stage: pick(['ask', 'find']) } : { quest: 'old_rod', ending: 'returned' },
     }))));
   const someMarks = (keys: number[]) => {

@@ -22,18 +22,19 @@ const blankLine = (key: number, kind: StudioLineKind): StudioLine => ({
   kind,
   text: null,
   emotion: '',
+  wordings: [],
   when: null,
   then: [],
   scene: null,
   repeat: 'always',
-  role: 'small',
+  priority: 'turns',
   owner: null,
   weight: 1,
   cooldown: 10,
 });
 
-/** A quest's line reminds the player once per visit, before small talk (owner's choice, 2026-12-26) */
-export const QUEST_LINE = { role: 'must', repeat: 'visit' } as const;
+/** A quest's line reminds the player once per visit, before anything else (owner's choice, 2026-12-26) */
+export const QUEST_LINE = { priority: 'first', repeat: 'visit' } as const;
 
 /** What changes in one step: the speaker and the texts of its file */
 export type SpeakerEdit = { speaker: StudioSpeaker; texts: [number, string][] };
@@ -41,7 +42,7 @@ export type SpeakerEdit = { speaker: StudioSpeaker; texts: [number, string][] };
 export const addLine = (source: StudioSpeaker, kind: StudioLineKind, owner: StudioLineOwner | null = null): SpeakerEdit & { key: number } => {
   const speaker = withBarkLines(source);
   const key = speaker.nextLineKey;
-  // what a quest needs said comes before small talk
+  // what a quest needs said comes before everything else
   const line: StudioLine = { ...blankLine(key, kind), text: speaker.nextTextId, owner, ...(owner ? QUEST_LINE : {}) };
   return { key, speaker: { ...speaker, lines: [...speaker.lines, line], nextLineKey: key + 1, nextTextId: speaker.nextTextId + 1 }, texts: [[speaker.nextTextId, '']] };
 };
@@ -49,12 +50,20 @@ export const addLine = (source: StudioSpeaker, kind: StudioLineKind, owner: Stud
 /** "Gives an item" (H2.2): a line said first, once, that gives something with the game's jingle and message */
 export const addGift = (source: StudioSpeaker): SpeakerEdit & { key: number } => {
   const edit = addLine(source, 'talk');
-  return { ...edit, speaker: updateLine(edit.speaker, edit.key, { role: 'must', repeat: 'once', then: [newEffect('give_item')] }) };
+  return { ...edit, speaker: updateLine(edit.speaker, edit.key, { priority: 'first', repeat: 'once', then: [newEffect('give_item')] }) };
 };
 
 export const updateLine = (source: StudioSpeaker, key: number, patch: Partial<StudioLine>): StudioSpeaker => {
   const speaker = withBarkLines(source);
-  return { ...speaker, lines: speaker.lines.map((line) => (line.key === key ? { ...line, ...patch } : line)) };
+  return {
+    ...speaker,
+    lines: speaker.lines.map((line) => {
+      if (line.key !== key) return line;
+      const next = { ...line, ...patch };
+      if ('priority' in patch || 'when' in patch) delete next.wasNews; // its author has looked at it
+      return next;
+    }),
+  };
 };
 
 /** The words stay in the dialog file (undo, translations); their ids are never given to another line */
@@ -89,6 +98,7 @@ export const duplicateLine = (source: StudioSpeaker, key: number, text: (id: num
     return next++;
   };
   if (line.text !== null) line.text = copyText(line.text);
+  line.wordings = line.wordings.map((wording) => ({ ...wording, text: copyText(wording.text) }));
   if (line.scene && 'blocks' in line.scene) line.scene.blocks = mapSceneTexts(line.scene.blocks, copyText);
   line.key = speaker.nextLineKey;
   const lines = [...speaker.lines.slice(0, at + 1), line, ...speaker.lines.slice(at + 1)];
@@ -113,7 +123,7 @@ export const withScene = (source: StudioSpeaker, key: number, scene: StudioConve
   nextTextId: Math.max(source.nextTextId, scene.nextTextId),
 });
 
-/** "Make reusable": the scene becomes a conversation of World › Conversations, and the line plays it by name */
+/** "Make reusable": the scene becomes one of World › Scenes, and the line plays it by name */
 export const sceneToConversation = (speaker: StudioSpeaker, line: StudioLine, target: { id: number; dbSymbol: StudioConversation['dbSymbol']; csvFileId: number }) => {
   if (!line.scene || !('blocks' in line.scene)) return undefined;
   /** text ids in the speaker's file, in the order of their new ids */

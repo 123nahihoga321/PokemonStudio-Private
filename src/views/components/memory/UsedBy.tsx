@@ -14,7 +14,7 @@ const isEffect = (what: StudioConditionLeaf | StudioEffect): what is StudioEffec
 const SHOWN = 60;
 
 /** Where it is used, in words: "Doran, “We'll manage”", "The Debt, stage collect" */
-const usePlaceNames = (data: WorldLogicData) => {
+export const usePlaceNames = (data: WorldLogicData) => {
   const [{ projectData }] = useGlobalState();
   return ({ source, name, line, node, thing }: MemoryUse): string => {
     const quote = (speaker: string, key: number) => {

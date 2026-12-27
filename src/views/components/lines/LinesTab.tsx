@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { StudioSpeaker } from '@modelEntities/characterType';
-import { LINE_KINDS, type StudioLine, type StudioLineKind, type StudioLineOwner } from '@modelEntities/line';
+import { LINE_KINDS, lineWordings, type StudioLine, type StudioLineKind, type StudioLineOwner } from '@modelEntities/line';
 import { useLineApi } from '@hooks/useLineApi';
 import { useWorldLogicData } from '@components/worldLogic/worldLogicData';
 import { ownerId } from '@utils/lines/lineEdits';
@@ -43,7 +43,7 @@ export const LinesTab = ({ speaker: source, onOpenQuest, wanted }: { speaker: St
   }, [speaker.lines, kind, data.questInfo]);
   const matches = (line: StudioLine) => {
     if (!words.length || line.key === open) return true;
-    const text = (line.text === null ? '' : api.text(line.text)).toLowerCase();
+    const text = lineWordings(line).map((wording) => api.text(wording.text)).join('\n').toLowerCase();
     return words.every((word) => text.includes(word));
   };
 
@@ -84,7 +84,7 @@ export const LinesTab = ({ speaker: source, onOpenQuest, wanted }: { speaker: St
         </div>
         <div style={{ flex: 1, overflowY: 'auto', padding: '4px 12px 12px' }}>
           <div className="muted" style={{ margin: '4px 0' }}>
-            {LINE_KIND_HINTS[kind]} Each time, among the lines that fit: a must-say line first, then news never heard, then small talk taking turns, then “only when nothing else”.
+            {LINE_KIND_HINTS[kind]} Each time, among the lines that fit: “always first” ones, then one never heard, then the others taking turns, then “only if nothing else fits”.
           </div>
           {about.map((problem) => (
             <div key={problem.text} className={problem.level === 'info' ? 'muted' : 'warn'}>

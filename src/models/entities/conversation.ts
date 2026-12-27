@@ -3,10 +3,12 @@ import { POSITIVE_OR_ZERO_INT } from './common';
 import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
 import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR, type StudioCondition, type StudioEffect } from './worldLogic';
 import { EMOTION_VALIDATOR } from './emotion';
+import { DOOR_TARGET_VALIDATOR, type StudioDoorTarget } from './job';
 
-// Conversations (Verdia milestone 3): Data/Studio/conversations/<dbSymbol>.json. The JSON holds the structure and text
-// ids; every line lives in the conversation's dialog file (csvFileId, from 600000 up), so it is translatable.
-// Runtime: World::DialogueCompiler + Interpreter#world_conversation in the PSDK fork (4_Systems_807_World_Dialogue.rb).
+// Scenes ("conversations" until H4.4; files and names in the data kept that word): Data/Studio/conversations/<dbSymbol>.json. The JSON
+// holds the structure and text ids; every line lives in the scene's dialog file (csvFileId, from 600000 up), so it is translatable.
+// Runtime: World::DialogueCompiler + Interpreter#world_conversation (4_Systems_807_World_Dialogue.rb) and, for everything a scene does
+// besides talking, World::SceneCompiler (4_Systems_815_World_Scenes.rb) in the PSDK fork.
 
 export const CONVERSATION_START_CSV_FILE_ID = 600000;
 export const OUTCOME_VALIDATOR = z.string().regex(/^[a-z0-9_]*$/, 'Use lowercase letters, digits and _');
@@ -44,9 +46,83 @@ export type StudioBranchBlock = BlockBase & { kind: 'branch'; condition: StudioC
 export type StudioEffectsBlock = BlockBase & { kind: 'effects'; effects: StudioEffect[] };
 export type StudioJumpBlock = BlockBase & { kind: 'jump'; target: string };
 export type StudioEndBlock = BlockBase & { kind: 'end'; outcome: string };
-export type StudioConversationBlock = StudioLineBlock | StudioChoiceBlock | StudioBranchBlock | StudioEffectsBlock | StudioJumpBlock | StudioEndBlock;
+
+// What a scene does besides talking (H4.4)
+export type StudioWaitBlock = BlockBase & { kind: 'wait'; seconds: number };
+export const SOUND_CHANNELS = ['se', 'me', 'bgm', 'bgs'] as const;
+export type StudioSoundChannel = (typeof SOUND_CHANNELS)[number];
+export const SOUND_ACTIONS = ['play', 'stop', 'map_music', 'cry'] as const;
+export type StudioSoundBlock = BlockBase & {
+  kind: 'sound';
+  /** map_music: the map's own music again */
+  do: (typeof SOUND_ACTIONS)[number];
+  channel: StudioSoundChannel;
+  file: string;
+  volume: number;
+  pitch: number;
+  /** stop: fade out this long */
+  seconds: number;
+  /** cry: which Pokémon */
+  creature: string;
+};
+export const SCREEN_ACTIONS = ['dark', 'normal', 'tone', 'flash', 'shake'] as const;
+export type StudioScreenBlock = BlockBase & {
+  kind: 'screen';
+  /** dark and tone stay until "normal" or the end of the scene, also through a transfer or a battle */
+  do: (typeof SCREEN_ACTIONS)[number];
+  seconds: number;
+  /** the scene goes on when it is done */
+  wait: boolean;
+  /** tone: red, green, blue (-255 to 255), grey (0 to 255); flash: red, green, blue, strength (0 to 255) */
+  color?: number[];
+  /** shake: 1 to 9 */
+  power?: number;
+};
+/** Bubbles PSDK has (World::SceneCompiler::EMOTIONS) */
+export const BUBBLES = ['exclamation', 'exclamation2', 'interrogation', 'music', 'love', 'joy', 'sad', 'happy', 'angry', 'sulk', 'nocomment', 'poison'] as const;
+export type StudioBubbleBlock = BlockBase & {
+  kind: 'bubble';
+  /** "this" (whoever the scene is about), "player", a character, or a background type ("@sailor": the nearest one) */
+  who: string;
+  emotion: (typeof BUBBLES)[number];
+  wait: boolean;
+};
+export type StudioPictureBlock = BlockBase & { kind: 'picture'; do: 'show' | 'hide'; /** in graphics/pictures */ file: string; /** fade */ seconds: number };
+export type StudioGoToBlock = BlockBase & { kind: 'go_to'; to: StudioDoorTarget | null };
+export type StudioBattleBlock = BlockBase & {
+  kind: 'battle';
+  with: 'trainer' | 'wild';
+  trainer: string;
+  creature: string;
+  level: number;
+  /** a loss goes on with `lose`; without it the player wakes up in the last healing place and nothing of the scene goes on */
+  canLose: boolean;
+  /** wild: running away is possible */
+  canFlee: boolean;
+  /** won, or caught */
+  win: StudioConversationBlock[];
+  lose: StudioConversationBlock[];
+  flee: StudioConversationBlock[];
+};
+export type StudioSceneBlock = BlockBase & { kind: 'scene'; /** a scene of World › Scenes; its "end" ends only that one */ scene: string };
+
+export type StudioConversationBlock =
+  | StudioLineBlock | StudioChoiceBlock | StudioBranchBlock | StudioEffectsBlock | StudioJumpBlock | StudioEndBlock | StudioWaitBlock | StudioSoundBlock
+  | StudioScreenBlock | StudioBubbleBlock | StudioPictureBlock | StudioGoToBlock | StudioBattleBlock | StudioSceneBlock;
 export type StudioConversationBlockKind = StudioConversationBlock['kind'];
 
+/**
+ * What a kind of block is for. Skipping a scene (H5) jumps over what is only shown and still does what changes the world, once
+ * (ARCHITECTURE.md 1C); flow decides which blocks come next. The editor groups its buttons the same way.
+ */
+export const BLOCK_ROLES: Record<StudioConversationBlockKind, 'say' | 'show' | 'change' | 'flow'> = {
+  line: 'say', choice: 'say',
+  wait: 'show', bubble: 'show', sound: 'show', screen: 'show', picture: 'show',
+  effects: 'change', go_to: 'change', battle: 'change',
+  branch: 'flow', scene: 'flow', jump: 'flow', end: 'flow',
+};
+
+const SECONDS = z.number().min(0).max(60);
 const BASE = { id: z.string().min(1), label: LABEL_VALIDATOR.optional() };
 export const CONVERSATION_BLOCK_VALIDATOR: z.ZodType<StudioConversationBlock, z.ZodTypeDef, unknown> = z.lazy(() =>
   z.discriminatedUnion('kind', [
@@ -83,6 +159,44 @@ export const CONVERSATION_BLOCK_VALIDATOR: z.ZodType<StudioConversationBlock, z.
     z.object({ ...BASE, kind: z.literal('effects'), effects: EFFECT_LIST_VALIDATOR.default([]) }),
     z.object({ ...BASE, kind: z.literal('jump'), target: LABEL_VALIDATOR }),
     z.object({ ...BASE, kind: z.literal('end'), outcome: OUTCOME_VALIDATOR.default('') }),
+    z.object({ ...BASE, kind: z.literal('wait'), seconds: SECONDS.default(1) }),
+    z.object({
+      ...BASE,
+      kind: z.literal('sound'),
+      do: z.enum(SOUND_ACTIONS).default('play'),
+      channel: z.enum(SOUND_CHANNELS).default('se'),
+      file: z.string().default(''),
+      volume: z.number().int().min(0).max(100).default(100),
+      pitch: z.number().int().min(50).max(150).default(100),
+      seconds: SECONDS.default(1),
+      creature: z.string().default(''),
+    }),
+    z.object({
+      ...BASE,
+      kind: z.literal('screen'),
+      do: z.enum(SCREEN_ACTIONS).default('dark'),
+      seconds: SECONDS.default(0.5),
+      wait: z.boolean().default(true),
+      color: z.array(z.number().int().min(-255).max(255)).length(4).optional(),
+      power: z.number().int().min(1).max(9).optional(),
+    }),
+    z.object({ ...BASE, kind: z.literal('bubble'), who: z.string().default('this'), emotion: z.enum(BUBBLES).default('exclamation'), wait: z.boolean().default(true) }),
+    z.object({ ...BASE, kind: z.literal('picture'), do: z.enum(['show', 'hide']).default('show'), file: z.string().default(''), seconds: SECONDS.default(0.5) }),
+    z.object({ ...BASE, kind: z.literal('go_to'), to: DOOR_TARGET_VALIDATOR.nullable().default(null) }),
+    z.object({
+      ...BASE,
+      kind: z.literal('battle'),
+      with: z.enum(['trainer', 'wild']).default('trainer'),
+      trainer: z.string().default(''),
+      creature: z.string().default(''),
+      level: z.number().int().min(1).max(1000).default(5),
+      canLose: z.boolean().default(false),
+      canFlee: z.boolean().default(true),
+      win: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]),
+      lose: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]),
+      flee: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]),
+    }),
+    z.object({ ...BASE, kind: z.literal('scene'), scene: z.string().default('') }),
   ]),
 );
 
@@ -105,15 +219,38 @@ export const CONVERSATION_VALIDATOR = z.object({
 });
 export type StudioConversation = z.infer<typeof CONVERSATION_VALIDATOR>;
 
+/** The lists of blocks inside a block, in the order they are shown */
+export const innerLists = (block: StudioConversationBlock): StudioConversationBlock[][] => {
+  switch (block.kind) {
+    case 'choice':
+      return block.options.map((option) => option.blocks);
+    case 'branch':
+      return [block.then, block.else];
+    case 'battle':
+      return [block.win, block.lose, block.flee];
+    default:
+      return [];
+  }
+};
+/** The block with other lists inside, in the same order */
+export const withInnerLists = (block: StudioConversationBlock, map: (list: StudioConversationBlock[]) => StudioConversationBlock[]): StudioConversationBlock => {
+  switch (block.kind) {
+    case 'choice':
+      return { ...block, options: block.options.map((option) => ({ ...option, blocks: map(option.blocks) })) };
+    case 'branch':
+      return { ...block, then: map(block.then), else: map(block.else) };
+    case 'battle':
+      return { ...block, win: map(block.win), lose: map(block.lose), flee: map(block.flee) };
+    default:
+      return block;
+  }
+};
+
 /** Every block, depth first, with the list it sits in (for problems, search and text ids) */
 export const walkConversationBlocks = (blocks: StudioConversationBlock[], visit: (block: StudioConversationBlock, depth: number) => void, depth = 0) => {
   blocks.forEach((block) => {
     visit(block, depth);
-    if (block.kind === 'choice') block.options.forEach((option) => walkConversationBlocks(option.blocks, visit, depth + 1));
-    if (block.kind === 'branch') {
-      walkConversationBlocks(block.then, visit, depth + 1);
-      walkConversationBlocks(block.else, visit, depth + 1);
-    }
+    innerLists(block).forEach((list) => walkConversationBlocks(list, visit, depth + 1));
   });
 };
 

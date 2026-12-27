@@ -57,7 +57,7 @@ export const SetupPanel = ({ api, data, characters, onSelect }: PanelProps & { c
       <WorldSection title="How it starts" hint="Quests it requires are set in the Quest graph.">
         <Row label="Started by">
           <select aria-label="Started by" value={design.start} onChange={(e) => set({ start: e.target.value as StudioQuestDesign['start'] })}>
-            <option value="by_event">an event or a conversation</option>
+            <option value="by_event">an event or a scene</option>
             <option value="when_available">itself, as soon as it is available</option>
           </select>
         </Row>
@@ -150,7 +150,7 @@ export const EndingPanel = ({ api, data, ending, onSelect }: PanelProps & { endi
           Delete
         </button>
       </div>
-      <div className="muted">Events, conversations and event states can ask whether the quest “finished with ending {ending.key}”.</div>
+      <div className="muted">Events, scenes and event states can ask whether the quest “finished with ending {ending.key}”.</div>
       <WorldSection title="Journal" hint="Shown once the quest is finished this way.">
         <TextField
           multiline

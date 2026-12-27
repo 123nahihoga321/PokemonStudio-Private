@@ -52,7 +52,7 @@ const api = `window.__SKIP_SELECT_OPTIONS__ = true; window.api = { isDev: false,
   files: {}, saves: [], order: [],
   checkpoints: (input, done) => { const a = window.api; a.order.push(input.action); if (input.action === 'write') a.files[input.name] = input.content; if (input.action === 'delete') { delete a.files[input.name]; if (input.save) a.saves = a.saves.filter((s) => s !== input.save); } if (input.action === 'start') (window.started ??= []).push(JSON.parse(input.content)); const answer = { files: Object.values(a.files), saves: [...a.saves] }; setTimeout(() => done(answer)); return () => {}; },
   ...Object.fromEntries(['saveProjectData', 'saveProjectConfigs', 'saveProjectTexts', 'saveTextInfos', 'saveMapInfo', 'saveRMXPMapInfo', 'saveEventTree', 'saveWorldStateIds', 'projectStudioFile'].map((name) => [name, (_, done) => { window.api.order.push(name); setTimeout(() => done({})); return () => {}; }])), md5: (text) => text,
-  worldStateImportSources: (_, done) => (setTimeout(() => done({ storyEvents: JSON.stringify({ npcs: { 12: [{ name: 'Old Marek', x: 5, y: 25, graphic: 'npc_a', dir: 'up', event: 'marek' }] } }) })), () => {}),
+  worldStateImportSources: (_, done) => (setTimeout(() => done({ switches: [], variables: [] })), () => {}),
   readRMXPEvents: ({ mapId }, done) => (setTimeout(() => done({ rmxpEvents: mapId === 12 ? [{ id: 4, name: 'EV004', x: 3, y: 25, pages: [{ graphic: { characterName: '', direction: 2 } }] }] : [] })), () => {}),
 };`;
 await fs.writeFile(path.join(out, 'index.html'), '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="map.css"><style>html,body,#root{height:100%;margin:0}#root{display:flex;height:100vh}</style><div id="root"></div><div id="dialogs"></div><script>' + api + '</script><script src="map.js"></script>');
@@ -106,13 +106,13 @@ const isHere = (id) => thing(id).getAttribute('data-here').then((value) => value
 try {
   // ---- 1. open -----------------------------------------------------------------------------------------------------------------
   await open();
-  expect('the map opens with its name, picture and everyone on it', (await page.locator('h3').first().textContent()) === 'Verdale Harbour' && (await page.locator('.react-flow__node-thing').count()) === 4);
+  expect('the map opens with its name, picture and everyone on it', (await page.locator('h3').first().textContent()) === 'Verdale Harbour' && (await page.locator('.react-flow__node-thing').count()) === 3);
   expect('the page fits the window under the Windows title bar', await page.evaluate(() => { const b = document.querySelector('.react-flow').getBoundingClientRect(); return b.bottom <= innerHeight && b.bottom > innerHeight - 60 && b.right <= innerWidth - 379; }));
   expect('its picture is drawn', await page.evaluate(() => { const c = document.querySelector('[data-id="ground"] canvas'); return c.width === 1280 && c.getContext('2d').getImageData(200, 500, 1, 1).data[1] > 100; }));
-  expect('older events are there in grey and can be hidden', (await thing('r:4').count()) === 1 && (await thing('n:0').count()) === 1);
-  await page.getByText('older (2)').click(); await settle(80);
+  expect('older events are there in grey and can be hidden', (await thing('r:4').count()) === 1);
+  await page.getByText('older (1)').click(); await settle(80);
   expect('... hidden', (await thing('r:4').count()) === 0);
-  await page.getByText('older (2)').click(); await settle(80);
+  await page.getByText('older (1)').click(); await settle(80);
   const hoverText = async (x, y) => { const p = await tile(x, y); await page.mouse.move(p.x, p.y); await settle(60); return page.evaluate(() => [...document.querySelectorAll('div.muted')].map((d) => d.textContent).find((t) => /^x \d+, y/.test(t))); };
   expect('hovering tells the tile and whether it is a wall', (await hoverText(10, 1)) === 'x 10, y 1 · wall' && (await hoverText(10, 12)) === 'x 10, y 12 · walkable');
   await shot('1-open');
@@ -209,7 +209,6 @@ try {
   await card().locator('[data-line="2"]').getByLabel('Add condition').selectOption('happened'); await settle();
   await card().locator('[data-line="2"]').getByLabel('What happened').selectOption('place.entered'); await settle();
   await card().locator('[data-line="2"]').getByLabel('Who or what').selectOption({ label: 'pier (Verdale Harbour)' }); await settle();
-  await card().locator('[data-line="2"]').getByLabel('Role').selectOption('news'); await settle();
   d = await data();
   expect('Memory: visited the pier', JSON.stringify(d.characters.tomas.lines[1].when).includes('"signal":"place.entered","subject":"map012.a1"'));
   await shot('6-pier');
@@ -331,7 +330,7 @@ try {
   await gift.locator('textarea').first().fill('Take this!'); await gift.locator('textarea').first().blur(); await settle();
   await gift.getByRole('button', { name: /Then$/ }).click(); await gift.getByLabel('Item', { exact: true }).selectOption({ label: 'Super Potion' }); await settle();
   let giver = await place('map012', 8);
-  expect('"Gives an item" is a line: must say, once, with jingle', giver.lines[0].role === 'must' && giver.lines[0].repeat === 'once' && giver.lines[0].then[0].item === 'super_potion' && giver.lines[0].then[0].announce === true && /Gives Super Potion/.test(await card().locator('[data-gift="1"]').textContent()));
+  expect('"Gives an item" is a line: always first, once, with jingle', giver.lines[0].priority === 'first' && giver.lines[0].repeat === 'once' && giver.lines[0].then[0].item === 'super_potion' && giver.lines[0].then[0].announce === true && /Gives Super Potion/.test(await card().locator('[data-gift="1"]').textContent()));
   await card().getByLabel('Add a job').selectOption('shop'); await settle();
   await card().getByLabel('New shop').fill('Poké Mart'); await page.keyboard.press('Enter'); await settle();
   d = await data();
@@ -611,13 +610,74 @@ try {
   await fs.writeFile(`${factFolder}/texts.json`, JSON.stringify({ 760000: d.text[760000], 700000: d.text[700000], 700001: d.text[700001] }));
   await fs.writeFile(`${factFolder}/plan.json`, JSON.stringify({ teller: 'tomas', tells, asks, after }));
 
+  // ---- scenes (H4.4): written inside a line, moved to World > Scenes, played by a situation too -----------------------------------------------------------------
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.evaluate(() => { const s = window.getTestState(); s.selectedDataIdentifier.character = 'tomas'; }); await go('/world/characters'); await settle(300); await page.locator('button.tab', { hasText: 'Lines' }).click(); await settle(120);
+  const trip = await addLine('Come, I will show you something.');
+  await lineCard(trip).getByRole('button', { name: '＋ Another wording' }).click(); await settle(80);
+  const second = lineCard(trip).getByLabel('Line text').nth(1); await second.fill('Ready? Follow me.'); await second.blur(); await settle(60);
+  await lineCard(trip).getByLabel('Emotion').nth(1).selectOption('happy'); await lineCard(trip).getByLabel('Priority').selectOption('first'); await settle(60);
+  let shown = (await tomas()).lines.at(-1);
+  expect('a line with two wordings, each with its own face, always first', shown.wordings.length === 1 && shown.wordings[0].emotion === 'happy' && shown.emotion === '' && shown.priority === 'first' && (await data()).text[700000][shown.wordings[0].text + 1][0] === 'Ready? Follow me.');
+  await lineCard(trip).getByLabel('Then play').selectOption('inline'); await settle(80);
+  const addBlock = async (name) => { await lineCard(trip).getByTitle('Add a block here').last().click(); await settle(30); await lineCard(trip).getByRole('menu').getByRole('button', { name, exact: true }).click(); await settle(60); };
+  const start = lineCard(trip).getByLabel('Line text').last(); await start.fill('Close your eyes.'); await start.blur(); await settle(40);
+  await addBlock('Screen'); await lineCard(trip).getByTitle('Add a block here').last().click(); await settle(60); await shot('30-scene-menu'); await lineCard(trip).getByTitle('Add a block here').last().click();
+  await addBlock('Go to'); expect('a Go to without a place says so', /Choose where the player goes/.test(await lineCard(trip).textContent()));
+  await lineCard(trip).getByRole('button', { name: 'Choose where…' }).click(); await settle(100);
+  const where = page.getByRole('dialog', { name: 'Where does the player go?' }); await where.locator('[data-map="map014"]').click(); await settle(300); await shot('31-go-to');
+  const picture = where.locator('[data-target-map]'); const area = await picture.boundingBox(); await page.mouse.click(area.x + area.width * 0.5, area.y + area.height * 0.5); await settle(100);
+  shown = (await tomas()).lines.at(-1); const goTo = shown.scene.blocks.find((b) => b.kind === 'go_to');
+  expect('Go to: a click on the picture of another map', goTo.to?.map === 14 && goTo.to.x > 0 && goTo.to.door === 0 && (await where.count()) === 0);
+  await lineCard(trip).getByLabel('Facing').selectOption({ label: 'up' }); await settle(40);
+  await addBlock('Line'); const words2 = lineCard(trip).getByLabel('Line text').last(); await words2.fill('Here it is.'); await words2.blur(); await settle(40);
+  await addBlock('Screen'); await lineCard(trip).getByLabel('What the screen does').last().selectOption('normal'); await settle(40);
+  await addBlock('Bubble'); await lineCard(trip).getByLabel('Over whom').selectOption('player'); await lineCard(trip).getByLabel('Bubble', { exact: true }).selectOption('exclamation2'); await settle(40);
+  await addBlock('Battle'); await lineCard(trip).getByLabel('Trainer', { exact: true }).selectOption({ index: 1 }); await lineCard(trip).getByText('losing is allowed').click(); await settle(80);
+  const winning = lineCard(trip).getByLabel('If the player wins'); await winning.getByTitle('Add a block here').last().click(); await winning.getByRole('menu').getByRole('button', { name: 'Effects' }).click(); await settle(60);
+  await winning.getByLabel('Add effect').selectOption('badge'); await settle(60); await winning.getByLabel('Badge', { exact: true }).fill('3'); await settle(60);
+  const losing = lineCard(trip).getByLabel('If the player loses'); expect('what follows a loss says that the party has to be healed', /Heal the party/.test(await losing.textContent()));
+  await losing.getByTitle('Add a block here').last().click(); await losing.getByRole('menu').getByRole('button', { name: 'Effects' }).click(); await settle(60); await losing.getByLabel('Add effect').selectOption('heal_party'); await settle(60);
+  await shot('32-scene-battle');
+  shown = (await tomas()).lines.at(-1); const duel = shown.scene.blocks.find((b) => b.kind === 'battle');
+  expect('a battle: won, a badge; lost, healed; no problem left on the line', duel.trainer && duel.canLose && duel.win[0].effects[0].badge === 3 && duel.lose[0].effects[0].kind === 'heal_party' && !/⚠/.test(await lineCard(trip).textContent()) && !/Heal the party” before/.test(await losing.textContent()));
+  expect('the scene fits a small screen', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await lineCard(trip).getByRole('button', { name: 'Make reusable…' }).click(); await lineCard(trip).getByLabel('Name of the scene').fill('tomas_trip'); await lineCard(trip).getByRole('button', { name: 'Move it there' }).click(); await settle(100);
+  await lineCard(trip).getByRole('button', { name: 'Open', exact: true }).click(); await settle(200); await shot('33-scenes');
+  expect('Open goes to World > Scenes, where the scene is', /\/world\/scenes/.test(await page.evaluate(() => window.path())) && /tomas_trip/.test(await page.locator('h3').first().textContent()));
+  await page.getByRole('button', { name: 'Script', exact: true }).click(); await settle(60);
+  const script = await page.getByLabel('Scene script').inputValue();
+  expect('the script has short words for all of it', /\[screen dark\]/.test(script) && /\[go to 14 \d+ \d+ up\]/.test(script) && /\[bubble player exclamation2\]/.test(script) && /\[battle \w+, may lose\]\nwon\n/.test(script)); await shot('34-scene-script');
+  // without ids, in one order
+  const plainBlocks = async () => { const plain = (v) => Array.isArray(v) ? v.map(plain) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([key]) => key !== 'id').sort(([a], [b]) => a.localeCompare(b)).map(([key, x]) => [key, plain(x)])) : v; return JSON.stringify(plain((await data()).conversations.tomas_trip.blocks)); };
+  const asBefore = await plainBlocks();
+  await page.getByRole('button', { name: 'Apply script' }).click(); await settle(80);
+  expect('... and reads back the same', (await plainBlocks()) === asBefore);
+
+  await go('/world/memory'); await settle(80); await page.getByRole('button', { name: /^Situations/ }).click(); await settle(80);
+  await page.getByLabel('New name').fill('oars_rest/The letter comes'); await page.getByRole('button', { name: '＋ situation' }).click(); await settle(80);
+  await detail().getByLabel('Add condition').first().selectOption('money'); await settle(60); await detail().getByRole('button', { name: '＋ New', exact: true }).click(); await settle(40);
+  await page.getByLabel('Name of the new scene').press('Enter'); await settle(100);
+  const comes = await entry('The letter comes'); await shot('35-situation-scene');
+  expect('a situation plays a scene, made on the spot', comes.scene === 'the_letter_comes' && (await data()).conversations.the_letter_comes.blocks.length === 1 && (await detail().getByLabel('How often').count()) === 1);
+  await detail().getByRole('button', { name: 'Open', exact: true }).click(); await settle(150); await page.getByLabel('Line text').first().fill('A letter for you.'); await page.getByLabel('Line text').first().blur(); await settle(60);
+  await page.getByRole('button', { name: 'Used by (1)' }).click(); await settle(60);
+  expect('the scene knows the situation that plays it', (await page.getByRole('button', { name: 'The letter comes' }).count()) === 1); await shot('36-scene-used');
+
+  d = await data();
+  const sceneFolder = `${process.env.VERDIA_EXPORT ?? '/tmp/verdia-studio-export'}-scenes`;
+  await fs.rm(sceneFolder, { recursive: true, force: true });
+  for (const name of ['eventPlacements', 'characters', 'characterTypes', 'events', 'worldStates', 'quests', 'conversations']) { await fs.mkdir(`${sceneFolder}/Data/Studio/${name}`, { recursive: true }); for (const [id, one] of Object.entries(d[name])) await fs.writeFile(`${sceneFolder}/Data/Studio/${name}/${id}.json`, JSON.stringify(one, null, 2)); }
+  await fs.writeFile(`${sceneFolder}/texts.json`, JSON.stringify(Object.fromEntries(Object.entries(d.text).map(([id, rows]) => [id, rows.slice(1).map((row) => row[0])]))));
+  await fs.writeFile(`${sceneFolder}/plan.json`, JSON.stringify({ line: trip, to: goTo.to, trainer: duel.trainer }));
+
   // ---- the owner's screen ---------------------------------------------------------------------------------------------------------------------------------
   await open(); await page.setViewportSize({ width: 1366, height: 768 }); await settle(); await page.locator('[data-row="p:map012:1"]').click(); await settle(500); await shot('9-small-screen');
   expect('1366 x 768: map and card side by side', await page.evaluate(() => document.querySelector('.react-flow').clientWidth > 500 && document.querySelector('[data-card]').getBoundingClientRect().right <= innerWidth));
 
   // ---- a big map ----------------------------------------------------------------------------------------------------------------------------------------
   await open('page=big'); await settle(1500);
-  expect('200 x 200 tiles with 300 people opens with the small picture', await page.evaluate(() => document.querySelector('[data-id="ground"] canvas').width === 2048 && !document.querySelector('[data-id="ground"] img') && document.querySelectorAll('.react-flow__node-thing').length === 300 + 2));
+  expect('200 x 200 tiles with 300 people opens with the small picture', await page.evaluate(() => document.querySelector('[data-id="ground"] canvas').width === 2048 && !document.querySelector('[data-id="ground"] img') && document.querySelectorAll('.react-flow__node-thing').length === 300 + 1));
   const frames = async (run) => { await page.evaluate(() => { window.times = []; let last = performance.now(); const tick = (now) => { window.times.push(now - last); last = now; window.ticking = requestAnimationFrame(tick); }; window.ticking = requestAnimationFrame(tick); }); await run(); return page.evaluate(() => { cancelAnimationFrame(window.ticking); const t = window.times.slice(1).sort((x, y) => x - y); return [t[Math.floor(t.length / 2)], t[Math.floor(t.length * 0.95)]].map((v) => Math.round(v)); }); };
   const pan = async () => { await page.mouse.move(500, 700); await page.mouse.down(); for (let i = 0; i < 40; i++) await page.mouse.move(500 + i * 4, 700 - i * 4); await page.mouse.up(); };
   const far = await frames(pan);

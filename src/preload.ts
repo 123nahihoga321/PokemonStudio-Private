@@ -48,7 +48,6 @@ import type { StartCompilationInput, StartCompilationOutput } from './backendTas
 import type { StartupStudioFileOutput } from './backendTasks/startupStudioFile';
 import type { SynchronizeLanguageInput } from './backendTasks/synchronizeLanguage';
 import type { UpdateTextInfosInput } from './backendTasks/updateTextInfos';
-import type { StoryEventsInput, StoryEventsOutput, StoryMapInfoInput, StoryMapInfoOutput, StorySpritesInput } from './backendTasks/storyEvents';
 import type { CheckpointsInput, CheckpointsOutput } from './backendTasks/checkpoints';
 import type { WriteProjectMetadataInput } from './backendTasks/writeProjectMetadata';
 import type { ProjectText } from './GlobalStateProvider';
@@ -120,10 +119,7 @@ contextBridge.exposeInMainWorld('api', {
   getPathForFile: (file) => webUtils.getPathForFile(file),
   getStudioVersion: defineBackendTask(ipcRenderer, 'get-studio-version'),
   chooseProjectFileToOpen: defineBackendTask(ipcRenderer, 'choose-project-file-to-open'),
-  storyEvents: defineBackendTask(ipcRenderer, 'story-events'),
   checkpoints: defineBackendTask(ipcRenderer, 'checkpoints'),
-  storyMapInfo: defineBackendTask(ipcRenderer, 'story-map-info'),
-  storySprites: defineBackendTask(ipcRenderer, 'story-sprites'),
   writeProjectMetadata: defineBackendTask(ipcRenderer, 'write-project-metadata'),
   readProjectMetadata: defineBackendTask(ipcRenderer, 'read-project-metadata'),
   readProjectConfigs: defineBackendTask(ipcRenderer, 'read-project-configs'),
@@ -220,10 +216,7 @@ declare global {
       getPathForFile: (file: File) => string;
       getStudioVersion: BackendTaskWithGenericErrorAndNoProgress<AnyObj, GetStudioVersionOutput>;
       chooseProjectFileToOpen: BackendTaskWithGenericErrorAndNoProgress<ChooseProjectFileToOpenInput, ChooseProjectFileToOpenOutput>;
-      storyEvents: BackendTaskWithGenericErrorAndNoProgress<StoryEventsInput, StoryEventsOutput>;
       checkpoints: BackendTaskWithGenericErrorAndNoProgress<CheckpointsInput, CheckpointsOutput>;
-      storyMapInfo: BackendTaskWithGenericErrorAndNoProgress<StoryMapInfoInput, StoryMapInfoOutput>;
-      storySprites: BackendTaskWithGenericErrorAndNoProgress<StorySpritesInput, Record<string, string>>;
       writeProjectMetadata: BackendTaskWithGenericErrorAndNoProgress<WriteProjectMetadataInput, AnyObj>;
       readProjectMetadata: BackendTaskWithGenericErrorAndNoProgress<ReadProjectMetadataInput, ReadProjectMetadataOutput>;
       readProjectConfigs: BackendTaskWithGenericError<ReadProjectConfigsInput, ProjectConfigsFromBackEnd, GenericBackendProgress>;

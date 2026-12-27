@@ -5,7 +5,7 @@ Owner: creative director. Claude: architect and lead developer. Decided 2026-12-
 
 ## 0. Decisions already taken
 - **One story model** (section 1C): state, rules and scenes on shared memory, conditions, effects and signals. Studio's
-  native event editor (World > Events, "Event V3") is its graph view. The separate Story events page is removed
+  native event editor (World > Events, "Event V3") is its graph view. The separate Story events page was removed
   in H4.4 (only tests in it). Old RPG Maker XP / Tiled events keep running beside it, untouched.
 - **We own the engine.** PSDK is our fork (`DoranVale/pokemonsdk-verdia`). Official PSDK and Studio updates are optional and
   will not be relied on. Engine changes are as large as the design needs; each is listed in `CUSTOM_CHANGES.md`.
@@ -48,7 +48,7 @@ the engine's own reserved IDs (`Yuki::Sw`, `Yuki::Var`, currently up to 100 and 
 ## 1B. Scale targets
 Designed and benchmarked for at least: 10,000 flags and values, 5,000 events, 1,000 maps, 1,000 quests, 2,000 characters,
 50,000 lines of dialogue, 500 cutscenes.
-- **Studio**: one file per entity (never one big file; today's `story_events.json` is migrated); folders, tags and namespaces
+- **Studio**: one file per entity (never one big file); folders, tags and namespaces
   (`verdale.bridge.repaired`); virtualised lists; a search index; saving writes only changed files.
 - **Compile**: incremental. Only changed files are recompiled (Studio2PSDK keeps file times); events and dialogue are split
   into per-map and per-file chunks so the game boots fast and holds only what the current map needs.
@@ -298,7 +298,7 @@ Milestones 1 to 4 are finished and playtested. **Habitat**, the living-world sys
   (rules) whose result can play any scene; quest stages own lines, written on the quest page.
 - **H2 Map view**: Studio's home screen; place and edit characters, doors, items, spots and areas on the map.
 - **H3 Schedules and walking**: starts with a speed check on the target PC; then schedules, map network, crowds.
-- **H4 Memory 2.0 and consolidation** (H4.1, H4.2 and H4.3 built 2026-12-27, `milestones/H4_MEMORY_AND_CONSOLIDATION.md`): Play from here and
+- **H4 Memory 2.0 and consolidation** (H4.1 to H4.4 built 2026-12-27, `milestones/H4_MEMORY_AND_CONSOLIDATION.md`): Play from here and
   checkpoints; meters, situations (a named When with an optional Then: the general rule without an owner), facts; Conversations
   become the Scenes library; fewer pages. Story events is removed, not converted. Dropped: turning old graphs' message blocks into
   scenes, and merging event states into the rule engine.

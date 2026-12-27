@@ -14,7 +14,7 @@ import { SavingMap, SavingTextMap } from '../../../src/utils/SavingUtils';
 require('../../../src/views/components/buttons'); // first, as in the app
 const { EventEditor } = require('../../../src/views/components/world/event/EventEditor');
 const { QuestPage } = require('../../../src/views/pages/database/Quest.page');
-const { QuestGraphPage } = require('../../../src/views/pages/database/QuestGraph.page');
+const { QuestOverview } = require('../../../src/views/components/database/quest/QuestOverview');
 const { createEvent, createQuest } = require('../../../src/utils/entityCreation');
 const { newQuestDesign, newStage } = require('../../../src/utils/quests/questDesign');
 const { EVENT_VALIDATOR } = require('../../../src/models/entities/event/event');
@@ -75,7 +75,7 @@ createRoot(document.getElementById('root')!).render(
   <ThemeProvider theme={theme as any}>
     <GlobalStyle />
     <div style={{ display: 'flex', width: '100vw', height: '100vh' }}>
-      <MemoryRouter>{page === 'event' ? <LiveEvent /> : page === 'stages' ? <QuestPage /> : <QuestGraphPage />}</MemoryRouter>
+      <MemoryRouter>{page === 'event' ? <LiveEvent /> : page === 'stages' ? <QuestPage /> : <QuestOverview />}</MemoryRouter>
     </div>
   </ThemeProvider>,
 );

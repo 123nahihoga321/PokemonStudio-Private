@@ -14,13 +14,18 @@ export type StudioLineKind = (typeof LINE_KINDS)[number];
 export const LINE_REPEATS = ['always', 'visit', 'daily', 'once'] as const;
 export type StudioLineRepeat = (typeof LINE_REPEATS)[number];
 /**
- * How a line competes (H1.1). must: before anything else whenever it fits; news: first, once, then small talk; small: takes
- * turns with the other small talk; fallback: only when nothing else fits.
+ * How a line competes (H4.4). first: before anything else whenever it fits; turns: one never heard comes first (the one with the most
+ * precise When before others), then all take turns; last: only when nothing else fits.
  */
-export const LINE_ROLES = ['must', 'news', 'small', 'fallback'] as const;
-export type StudioLineRole = (typeof LINE_ROLES)[number];
+export const LINE_PRIORITIES = ['first', 'turns', 'last'] as const;
+export type StudioLinePriority = (typeof LINE_PRIORITIES)[number];
+const ROLE_PRIORITIES: Record<string, StudioLinePriority> = { must: 'first', news: 'turns', small: 'turns', fallback: 'last' };
 
-/** Lines saved before H1.1 had an importance: same conversion as the game (role_and_repeat in 4_Systems_809_World_Lines.rb) */
+/** Another way to say the same line: they are said in order, one each time, then from the first again */
+export const LINE_WORDING_VALIDATOR = z.object({ text: POSITIVE_OR_ZERO_INT, emotion: EMOTION_VALIDATOR.default('') });
+export type StudioLineWording = z.infer<typeof LINE_WORDING_VALIDATOR>;
+
+/** Lines saved before H1.1 had an importance: same conversion as the game (priority_and_repeat in 4_Systems_809_World_Lines.rb) */
 const withRole = (value: unknown) => {
   if (!value || typeof value !== 'object' || 'role' in value) return value;
   const { importance, ...line } = value as Record<string, unknown>;
@@ -34,6 +39,13 @@ const withRole = (value: unknown) => {
     default:
       return { ...line, role: 'small' };
   }
+};
+
+/** Lines saved before H4.4 had a role. News without a When came before other unheard lines; now it is one of them, so its author is told */
+const withPriority = (value: unknown) => {
+  if (!value || typeof value !== 'object' || 'priority' in value) return value;
+  const { role, ...line } = withRole(value) as Record<string, unknown>;
+  return { ...line, priority: ROLE_PRIORITIES[role as string] ?? 'turns', ...(role === 'news' && !line.when && { wasNews: true }) };
 };
 
 /** A quest stage or ending the line belongs to: it is only said while the quest is there, or after that ending */
@@ -50,20 +62,29 @@ export const LINE_SCENE_VALIDATOR = z.union([
 ]);
 export type StudioLineScene = z.infer<typeof LINE_SCENE_VALIDATOR>;
 
-export const LINE_VALIDATOR = z.preprocess(withRole, z.object({
+export const LINE_VALIDATOR = z.preprocess(withPriority, z.object({
   key: z.number().int().positive(),
   kind: z.enum(LINE_KINDS),
   /** text id in the speaker's file; a blank line in the text starts the next message box */
   text: POSITIVE_OR_ZERO_INT.nullable().default(null),
   emotion: EMOTION_VALIDATOR.default(''),
+  /** further wordings; text and emotion above are the first one */
+  wordings: z.array(LINE_WORDING_VALIDATOR).default([]),
   when: CONDITION_VALIDATOR.nullable().default(null),
   then: EFFECT_LIST_VALIDATOR.default([]),
   scene: LINE_SCENE_VALIDATOR.nullable().default(null),
   repeat: z.enum(LINE_REPEATS).default('always'),
-  role: z.enum(LINE_ROLES).default('small'),
+  priority: z.enum(LINE_PRIORITIES).default('turns'),
+  /** converted from "News" without a When (H4.4): shown until its priority or When is changed */
+  wasNews: z.literal(true).optional(),
   owner: LINE_OWNER_VALIDATOR.nullable().default(null),
   /** barks only: how often it is picked, and seconds before the next bark */
   weight: z.number().int().min(1).max(100).default(1),
   cooldown: z.number().min(1).max(3600).default(10),
 }));
 export type StudioLine = z.infer<typeof LINE_VALIDATOR>;
+
+/** Every wording of a line, the first one too; none when it only plays a scene */
+export const lineWordings = (line: Pick<StudioLine, 'text' | 'emotion' | 'wordings'>): StudioLineWording[] => (line.text === null ? [] : [{ text: line.text, emotion: line.emotion }, ...line.wordings]);
+/** The line with these wordings (at least one) */
+export const withWordings = ([first, ...wordings]: StudioLineWording[]): Pick<StudioLine, 'text' | 'emotion' | 'wordings'> => ({ text: first.text, emotion: first.emotion, wordings });

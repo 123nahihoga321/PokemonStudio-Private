@@ -309,8 +309,8 @@ const UsedByTab = ({ speaker }: { speaker: StudioNamedSpeaker }) => {
           .map((e) => e.dbSymbol),
       },
       {
-        title: 'Conversations they are in',
-        path: '/world/conversations',
+        title: 'Scenes they are in',
+        path: '/world/scenes',
         field: 'conversation',
         names: isType
           ? []
@@ -332,7 +332,7 @@ const UsedByTab = ({ speaker }: { speaker: StudioNamedSpeaker }) => {
         ],
       },
       { title: 'Events that ask what the player did with them', path: '/world/events', field: 'event', names: asking(eventList) },
-      { title: 'Conversations that ask', path: '/world/conversations', field: 'conversation', names: asking(Object.values(conversations ?? {})) },
+      { title: 'Scenes that ask', path: '/world/scenes', field: 'conversation', names: asking(Object.values(conversations ?? {})) },
       { title: 'Quests that ask', path: '/world/quests', field: 'quest', names: asking(questList) },
       {
         title: 'People whose lines ask',

@@ -10,6 +10,7 @@ import fs from 'fs';
 import fsPromises from 'fs/promises';
 import path from 'path';
 import { defineBackendServiceFunction } from './defineBackendServiceFunction';
+import { retireStoryEvents } from './retireStoryEvents';
 
 const projectDataKeys = [
   'abilities',
@@ -84,6 +85,7 @@ export type ReadProjectDataInput = { path: string };
 
 const readProjectData = async (payload: ReadProjectDataInput, event: IpcMainEvent, channels: ChannelNames) => {
   log.info('read-project-data');
+  retireStoryEvents(payload.path); // H4.4
 
   const textInfosJson = await fsPromises.readFile(path.join(payload.path, 'Data/Studio', 'text_info.json'), { encoding: 'utf-8' });
   const textInfos: StudioTextInfo[] = parseJSON(textInfosJson, 'text_info.json');

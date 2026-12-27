@@ -4,7 +4,7 @@ import type { StudioCondition } from '@modelEntities/worldLogic';
 import { MEMORY_CSV_FILE_ID, NEW_FACT, NEW_METER, toWorldStateKey, type StudioStateGroup, type StudioWorldStateEntry, type StudioWorldStateScope } from '@modelEntities/worldState';
 import { SavingMap } from '@utils/SavingUtils';
 import { withSituationIn } from '@utils/memory/situations';
-import { storyEventIds, type WorldStateImportSources } from '@utils/worldState/importWorldStates';
+import type { WorldStateImportSources } from '@utils/worldState/importWorldStates';
 import { createStateGroup, createWorldStateEntry, groupSymbolForPath, uniqueKey, WorldStateIdAllocator, type ReservedStorageIds } from '@utils/worldState/worldStateUtils';
 import { applyTexts } from './useDialogueData';
 
@@ -18,12 +18,11 @@ const COLLECTIONS = ['events', 'conversations', 'characters', 'characterTypes', 
 // ---- switches and variables used outside of Studio -------------------------------------------------------------------------------
 
 const NOTHING: ReservedStorageIds = { switches: new Set(), variables: new Set() };
-/** Named RPG Maker switches and variables, and Story events' values: a new entry never takes one of them */
+/** Named RPG Maker switches and variables: a new entry never takes one of them */
 export const reservedFrom = (sources: WorldStateImportSources | null): ReservedStorageIds => {
   if (!sources) return NOTHING;
-  const story = storyEventIds(sources.storyEvents);
-  const named = (list: (string | null)[] | undefined) => (list ?? []).flatMap((name, id) => (name?.trim() ? [id] : []));
-  return { switches: new Set([...named(sources.switches), ...story]), variables: new Set([...named(sources.variables), ...story]) };
+  const named = (list: (string | null)[] | undefined) => new Set((list ?? []).flatMap((name, id) => (name?.trim() ? [id] : [])));
+  return { switches: named(sources.switches), variables: named(sources.variables) };
 };
 /** Read once per project: every picker needs it */
 let known: { projectPath: string; sources: WorldStateImportSources } | undefined;
@@ -178,12 +177,12 @@ export const useMemoryEdits = () => {
       return { ...next, projectData: { ...next.projectData, worldStates } };
     });
 
-  /** Title of a page of the journal */
-  const setPageTitle = (page: 'facts' | 'standing', text: string) =>
+  /** Title of a page of the journal, or of its button in the game's menu */
+  const setPageTitle = (page: 'facts' | 'standing' | 'menu', text: string) =>
     setState((current) => {
-      const { journal = { facts: null, standing: null }, nextText = 0 } = current.worldStateIds;
+      const { journal = { facts: null, standing: null, menu: null }, nextText = 0 } = current.worldStateIds;
       const id = journal[page] ?? nextText;
-      const known = journal[page] !== null;
+      const known = typeof journal[page] === 'number';
       return {
         ...current,
         ...applyTexts(current, [{ fileId: MEMORY_CSV_FILE_ID, texts: [[id, text]] }]),

@@ -7,7 +7,7 @@ export LANG=C.UTF-8 LC_ALL=C.UTF-8
 DIR="$(cd "$(dirname "$0")" && pwd)"
 WORK="$(mktemp -d)"
 ruby "$DIR/world_test.rb" "$1" "$WORK"
-ruby -W0 "$DIR/world_compat_test.rb" "$1" "$DIR/../../psdk-scripts"
+ruby -W0 "$DIR/world_compat_test.rb" "$1"
 WORK="$(mktemp -d)"
 ruby -W0 "$DIR/world_events_test.rb" "$1" "$WORK" bench
 WORK="$(mktemp -d)"
@@ -28,6 +28,8 @@ WORK="$(mktemp -d)"
 ruby -W0 "$DIR/world_meters_test.rb" "$1" "$WORK" bench /tmp/verdia-studio-export
 WORK="$(mktemp -d)"
 ruby -W0 "$DIR/world_facts_test.rb" "$1" "$WORK" bench /tmp/verdia-studio-export
+WORK="$(mktemp -d)"
+ruby -W0 "$DIR/world_scenes_test.rb" "$1" "$WORK" bench /tmp/verdia-studio-export
 WORK="$(mktemp -d)"
 ruby "$DIR/world_bench.rb" "$1" "$WORK"
 if [ -d /tmp/verdia-studio-export ]; then

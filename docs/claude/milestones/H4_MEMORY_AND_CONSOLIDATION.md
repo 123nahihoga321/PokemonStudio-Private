@@ -1,6 +1,6 @@
 # Habitat H4 — Memory 2.0 and consolidation
 
-Status: **H4.1 (Play from here, checkpoints) playtested OK 2026-12-27 (section 16). H4.2 (Memory page, meters, situations) playtested OK 2026-12-27 (section 17). H4.3 (facts, the journal's two pages) built and tested 2026-12-27, waiting for the owner's playtest: section 18 says how it was built, what differs, and the playtest steps. Next: H4.4 (scenes, line cards, clearing out).** Spec answered by the owner 2026-12-27 (section 15, already worked into the text). Follows `claude/verdia-direction.md` (building blocks 1 and 2, section 5) and `claude/habitat-plan.md` (H4).
+Status: **H4.1 (Play from here, checkpoints) playtested OK 2026-12-27 (section 16). H4.2 (Memory page, meters, situations) playtested OK 2026-12-27 (section 17). H4.3 (facts, the journal's two pages) playtested OK 2026-12-27 (section 18). H4.4 (scenes, line cards, clearing out) built and tested 2026-12-27, waiting for the owner's playtest: section 19 says how it was built, what differs, and the playtest steps.** Spec answered by the owner 2026-12-27 (section 15, already worked into the text). Follows `claude/verdia-direction.md` (building blocks 1 and 2, section 5) and `claude/habitat-plan.md` (H4).
 Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`). Four parts, each with its own
 patch and playtest (section 12).
 
@@ -421,6 +421,60 @@ code), and the 400 random situations.
 8. As if on the map: "the player told this person". Play from here: does the game agree? A checkpoint: "Add anything" > a fact.
 9. Memory > Problems > Details: give a page another name. Is it in the game?
 10. Save, load: is all of it still there? Send console lines starting with `[World] warning`.
+
+## 19. H4.4 as built (2026-12-27)
+**Data.** Scenes keep the name `conversations` in files and code: nothing moves, old scenes open as they are. New blocks: `wait`, `sound` (play, stop, the map's music, a cry), `screen`
+(dark, normal, colour, flash, shake), `bubble`, `picture`, `go_to`, `battle` (`win`, `lose`, `flee`: lists of blocks), `scene`. Effects `badge` and `pokedex`. A situation has `scene`.
+A line has `priority` (`first`, `turns`, `last`) instead of `role`, and `wordings` (`text`, `emotion`) beside its first text. Save version 6: `wordings` (which one was last), `scenes`
+(those waiting for a quiet moment). `journal.menu` in `worldStateIds.json` is the name of the menu button.
+
+**Rules decided while building:**
+- A dark or coloured screen stays through transfers, battles and the change of the hour, until "back to normal". What a scene leaves (tone, picture) is put away when the outermost
+  scene ends, so a forgotten "back to normal" cannot leave the player in the dark.
+- "Go to" while the screen is dark makes no transition of its own.
+- Losing a battle that may not be lost ends the scene *and* everything that started it; PSDK then takes the player to where they wake up. Allowed: the blocks under "lost" run.
+  Someone without a Pokémon that can fight has lost before it starts.
+- A bubble or "this" after "Go to" is still the person the scene began with. A background type means the nearest one.
+- A scene inside itself stops after 20.
+- A situation's scene waits until no message, event, transfer or battle is running and the player stands still. Waiting scenes are saved.
+- Skipping: every block is marked as say / show / change / flow in `BLOCK_ROLES`. Skipping itself comes with H5.
+- Script view: the new blocks are commands in brackets (`[wait 1]`, `[screen dark, 0.5 s]`, `[battle vex, may lose]` with `won`, `lost`, `away`), so that no sentence is taken for one.
+- An old News line without a When keeps coming before what was already heard; the Problems of its character say how to put it before everything again.
+- Wordings are per line, "heard" too: any wording counts as the line.
+
+**Different from the spec:**
+- World › Events has no setting: it is in the menu when the project has events of that kind, and not otherwise.
+- The graph's "message" and "choice" are not offered for new blocks; the ones that exist work and open as before.
+- Story events: script and data are moved to `backup_story_events/` in the project when Studio opens it. Nothing is deleted.
+- Quests: "One quest / All quests" at the top of World › Quests is the old graph page.
+- Added on the owner's word (2026-12-27): the Journal button in the game's menu, below the player's card, once a quest was started or a page has something on it. Its icon is
+  `graphics/interface/menu_journal` (two pictures side by side: normal, picked) or, without that file, a small drawn notebook. Its name: World › Memory › Problems › Details.
+- Clearer words for facts: "the player knows it (heard, true or false)" and "the player heard it, but isn't sure yet".
+
+Tests: `custom/tests/world/world_scenes_test.rb` (PSDK's real trainer battle start, screen, pictures and menu, with a stand-in for the battle itself), the scenes part of
+`custom/tests/map/run.mjs` (a scene made with the mouse is played by the game's code), wordings and priorities in `lines_entry.tsx`, and 400 random situations in which Why? and the
+game must choose the same line. A scene waiting for nothing costs under 0.2 µs a frame.
+**Untested until the playtest:** everything in a real PSDK window: whether a dark screen stays dark through a transfer and a battle without a flash, real battles inside a scene and
+coming back from them, waking up after a loss that is not allowed, bubbles, pictures and music, the look and place of the menu button, and moving Story events' files on Windows.
+
+### Playtest H4.4
+1. Open the project in Studio. Is there a folder `backup_story_events` in it, and are Story events and Quest graph gone from Database? World has Maps, Characters, Scenes, Quests,
+   Memory, Checkpoints.
+2. World > Scenes: `test/doran_arrest`. "+" after the last block: Line (Doran), Sound, Screen "goes dark", Go to (pick a place on another map), Wait 1, Screen "is back to normal",
+   Bubble over the player, Line.
+3. A line of anyone, Then play > this scene. Play it: does the screen stay black during the change of map, without a flash of the map?
+4. Remove "is back to normal". Is the screen normal again by itself at the end?
+5. A second scene with a Battle against a trainer, "losing is allowed" on, a line under "won" and one under "lost". Win once, lose once: is the right line said? Then switch
+   "losing is allowed" off and lose: do you wake up at the Pokémon Center, with nothing of the scene going on?
+6. The same with a wild Pokémon: run away once.
+7. Picture: a file of `graphics/pictures`. Is it above the map and below the message? Then "away".
+8. A line card: "＋ Another wording" twice, each with another emotion. Talk several times: are they said in order?
+9. Give one line "Always first" with a When, one "Only if nothing else fits". Does Why? on the page agree with the game?
+10. World > Memory > Situations: one with "Money >= …" and Play > a scene. Reach that money in a shop: does the scene come after the shop has closed?
+11. The game's menu: is Journal below your trainer card? Does it open the journal? In a new game without a quest it must not be there.
+12. A line with the Then "Give a badge" 1, and "Give the Pokédex": trainer card and menu.
+13. Your older characters: open Problems of each; do their lines still come in the order you expect?
+14. World > Quests > All quests. Save, load. Send console lines starting with `[World] warning`.
 
 ## Not in H4
 Later, Notices, Stashes, Pokémon in events, level caps, job boards (toolkit); walking, camera and scenes that start in an area (H5);

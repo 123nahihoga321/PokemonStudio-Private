@@ -1,17 +1,10 @@
-import { speakerKey, type StudioSpeaker } from '@modelEntities/characterType';
+import type { StudioSpeaker } from '@modelEntities/characterType';
 import type { StudioLine, StudioLineOwner } from '@modelEntities/line';
 import type { StudioQuest } from '@modelEntities/quest';
 import type { StudioMemoryKey } from '@modelEntities/worldLogic';
 import { splitLineSubject } from '@utils/memory/memoryThings';
 import { walkJson } from '@utils/quests/questDesign';
 import { sameOwner } from './lineEdits';
-
-/** Speakers with lines that play a conversation */
-export const linesPlaying = (conversation: string, speakers: StudioSpeaker[]) =>
-  speakers.flatMap((speaker) => {
-    const count = speaker.lines.filter((line) => line.scene && 'conversation' in line.scene && line.scene.conversation === conversation).length;
-    return count ? [{ speaker: speakerKey(speaker), count }] : [];
-  });
 
 /** Lines a quest owns, by speaker; `owner` keeps those of one stage or ending */
 export const linesOfQuest = (quest: string, speakers: StudioSpeaker[], owner?: StudioLineOwner): { speaker: StudioSpeaker; lines: StudioLine[] }[] =>

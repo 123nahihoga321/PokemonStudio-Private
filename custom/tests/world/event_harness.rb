@@ -185,3 +185,4 @@ PFM::GameState.class_eval { def alive? = true } unless PFM::GameState.method_def
 Kernel.load(File.join(dir, '4_Systems_811_World_Jobs.rb'))
 Kernel.load(File.join(dir, '4_Systems_813_World_Meters.rb'))
 Kernel.load(File.join(dir, '4_Systems_814_World_Facts.rb'))
+Kernel.load(File.join(dir, '4_Systems_815_World_Scenes.rb'))

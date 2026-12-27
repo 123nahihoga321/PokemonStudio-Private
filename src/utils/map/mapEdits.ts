@@ -1,6 +1,6 @@
 import type { StudioCharacterPlace } from '@modelEntities/characterPlace';
 import { newPlacement, peopleFile, type StudioDirection, type StudioEventPlacement, type StudioEventPlacements, type StudioMapArea, type StudioMapRect, type StudioMapSpot } from '@modelEntities/eventPlacements';
-import type { StudioLine } from '@modelEntities/line';
+import { lineWordings, type StudioLine } from '@modelEntities/line';
 import type { StudioCondition } from '@modelEntities/worldLogic';
 import { cloneEntity } from '@utils/cloneEntity';
 import { createEventState } from '@utils/entityCreation';
@@ -19,7 +19,7 @@ type ThingRef = { kind: 'p'; map: string; uid: number } | { kind: 'c'; character
 export const placementId = (map: string, uid: number) => `p:${map}:${uid}`;
 export const placeId = (character: string, key: string) => `c:${character}:${key}`;
 export const zoneId = (kind: 's' | 'a', map: string, key: string) => `${kind}:${map}:${key}`;
-/** undefined for things that are only shown (RPG Maker events, Story events) */
+/** undefined for things that are only shown (RPG Maker events) */
 export const thingRef = (id: string): ThingRef | undefined => {
   const [kind, owner, key] = id.split(':');
   if (kind === 'p') return { kind, map: owner, uid: Number(key) };
@@ -46,7 +46,7 @@ export const placePerson = (draft: MapDraft, map: string, tile: Tile, type: stri
 export const placeEvent = (draft: MapDraft, map: string, tile: Tile, event: string) => addPlacement(draft, map, { ...tile, event: event as StudioEventPlacement['event'] });
 
 const line = (key: number, text: number): StudioLine => ({
-  key, kind: 'talk', text, emotion: '', when: null, then: [], scene: null, repeat: 'always', role: 'small', owner: null, weight: 1, cooldown: 10,
+  key, kind: 'talk', text, emotion: '', wordings: [], when: null, then: [], scene: null, repeat: 'always', priority: 'turns', owner: null, weight: 1, cooldown: 10,
 });
 /** A sign with its first line ready to be written */
 export const placeSign = (draft: MapDraft, map: string, tile: Tile) => {
@@ -196,7 +196,7 @@ const textsOf = ({ lines, behaviours }: Pick<StudioEventPlacement, 'lines' | 'be
   const ids = new Set<number>();
   mapJobTexts(behaviours, (id) => (ids.add(id), id));
   lines.forEach((l) => {
-    if (l.text !== null) ids.add(l.text);
+    lineWordings(l).forEach(({ text }) => ids.add(text));
     if (l.scene && 'blocks' in l.scene) mapSceneTexts(l.scene.blocks, (id) => (ids.add(id), id));
   });
   ids.delete(0); // "this person's own name", the same in every file
@@ -245,6 +245,7 @@ export const pasteThings = (draft: MapDraft, map: string, clipboard: MapClipboar
     const lines = cloneEntity(item.placement.lines).map((l) => ({
       ...l,
       text: l.text === null ? null : swap(l.text),
+      wordings: l.wordings.map((wording) => ({ ...wording, text: swap(wording.text) })),
       scene: l.scene && 'blocks' in l.scene ? { ...l.scene, blocks: mapSceneTexts(l.scene.blocks, swap) } : l.scene,
     }));
     // two things with one alias would hide each other from the events that name them

@@ -30,7 +30,7 @@ const { MemoryRouter } = require('react-router-dom'); const { ThemeProvider } = 
 const { setTestState, getTestState, useGlobalState } = require('./world_stub');
 const { SavingMap, SavingTextMap } = require('../../../src/utils/SavingUtils');
 const { CharactersPage } = require('../../../src/views/pages/database/Characters.page');
-const { ConversationsPage } = require('../../../src/views/pages/world/Conversations.page');
+const { ScenesPage } = require('../../../src/views/pages/world/Scenes.page');
 const { EventProvider } = require('../../../src/views/components/world/event/common/EventContext');
 const { WorldCommandEditor } = require('../../../src/views/components/world/event/commands/world/WorldCommandEditor');
 const { CHARACTER_VALIDATOR } = require('../../../src/models/entities/character');
@@ -142,6 +142,40 @@ Lyra: Line with a break\\nhere. [if: {"kind":"quest","quest":"q1","is":"active"}
     const again = parse(written);
     const strip = (x: any) => JSON.parse(JSON.stringify(x, (k, v) => (k === 'id' ? undefined : v)));
     expect('script: blocks -> script -> blocks gives the same blocks and texts', JSON.stringify(strip(again.blocks)) === JSON.stringify(strip(b)) && again.problems.length === 0);
+    // what a scene does besides talking (H4.4)
+    const DEEDS = `[wait 0.5]
+[sound knock, volume 80]
+[music sad, pitch 90]
+[stop music, 2 s]
+[map music]
+[cry pikachu]
+[screen dark]
+[screen colour 10 -20 30 200, 0 s]
+[screen shake 7, 1 s, go on]
+[bubble lyra love]
+[bubble this angry, go on]
+[picture letter, 1 s]
+[picture away]
+[go to 12 7 8 up]
+[play other_scene]
+[battle vex, may lose]
+won
+  Lyra: You did it!
+lost
+  [effects: lyra.met = true]
+[battle wild gastly 12, no escape]
+Narrator: won
+Narrator: [wait 1]`;
+    const deeds = parse(DEEDS);
+    const write = (blocks: any[]) => conversationToScript(blocks, { text: (id: number) => texts[id], characterName: (s: string) => (s === 'lyra' ? 'Lyra' : s), stateName: (uid: number) => (uid === 2 ? 'lyra.met' : undefined) });
+    expect('script: everything a scene does, read and written the same', deeds.problems.length === 0 && write(deeds.blocks) === DEEDS && deeds.blocks.length === 19);
+    const fight = deeds.blocks[15];
+    expect('script: a battle with what follows it; words that look like commands stay words', fight.kind === 'battle' && fight.canLose && fight.win.length === 1 && fight.lose[0].kind === 'effects' && fight.flee.length === 0 &&
+      deeds.blocks[16].creature === 'gastly' && deeds.blocks[16].level === 12 && !deeds.blocks[16].canFlee && texts[deeds.blocks[17].text] === 'won' && deeds.blocks[18].kind === 'line');
+    const odd = [{ id: 'x', kind: 'go_to', to: { map: 3, x: 1, y: 2, direction: 0, door: 4, spot: '' } }, { id: 'y', kind: 'sound', do: 'play', channel: 'se', file: 'a, b', volume: 100, pitch: 100, seconds: 1, creature: '' }, { id: 'z', kind: 'go_to', to: null }];
+    expect('script: what the short form cannot say is kept as JSON', JSON.stringify(strip(parse(write(odd)).blocks)) === JSON.stringify(strip(odd)));
+    expect('script: a command that cannot be read is reported', parse('[screen purple]\n[sound knock, loudly]').problems.length === 2);
+
     const bad = parse('Lyra: hi [effects: nope.x + 1]\n  indented\nelse\n-> x\n> \n');
     expect('script: problems name the line (unknown state, stray indent, lone else, empty option)', bad.problems.length >= 4 && bad.problems.some((p: any) => p.text.includes('nothing in Memory is called "nope.x"') && p.line === 1));
 
@@ -176,21 +210,21 @@ Lyra: Line with a break\\nhere. [if: {"kind":"quest","quest":"q1","is":"active"}
       CHARACTER_VALIDATOR.safeParse({ klass: 'Character', id: 3, dbSymbol: 'old', csvFileId: 700001 }).success);
     await act(async () => reactRoot.unmount());
 
-    // ---- World › Conversations ---------------------------------------------------------------------------------------
+    // ---- World › Scenes ---------------------------------------------------------------------------------------
     const root2 = createRoot(root());
     const Live = () => {
       const [state] = useGlobalState();
       void state;
-      return <ConversationsPage />;
+      return <ScenesPage />;
     };
     await act(async () => { root2.render(<ThemeProvider theme={theme}><MemoryRouter><Live /></MemoryRouter></ThemeProvider>); });
-    await type(field('New conversation id')!, 'lyra_bridge');
+    await type(field('Name of a new scene')!, 'lyra_bridge');
     await click(button('＋ New'));
     let convo = getTestState().projectData.conversations.lyra_bridge;
-    expect('a new conversation gets dialog file 600000 and one line to start from', convo && convo.csvFileId === 600000 && convo.blocks.length === 1 && convo.blocks[0].kind === 'line');
+    expect('a new scene gets dialog file 600000 and one line to start from', convo && convo.csvFileId === 600000 && convo.blocks.length === 1 && convo.blocks[0].kind === 'line');
     await type(field('Main character')!, 'lyra');
     await click(button('Script'));
-    await type(field('Conversation script')!, SCRIPT.replace('Lyra (happy)', 'Lyra Vale (happy)'));
+    await type(field('Scene script')!, SCRIPT.replace('Lyra (happy)', 'Lyra Vale (happy)'));
     await click(button('Apply script'));
     convo = getTestState().projectData.conversations.lyra_bridge;
     expect('applying the script builds the outline (character found by its name)', convo.blocks.length === 10 && convo.blocks[0].speaker.character === 'lyra' && convo.character === 'lyra');
@@ -217,8 +251,39 @@ Lyra: Line with a break\\nhere. [if: {"kind":"quest","quest":"q1","is":"active"}
     await click(button('End'));
     convo = getTestState().projectData.conversations.lyra_bridge;
     expect('adding a block at the end', convo.blocks[convo.blocks.length - 1].kind === 'end');
-    expect('conversations pass the load validator', CONVERSATION_VALIDATOR.safeParse(convo).success);
+    expect('scenes pass the load validator', CONVERSATION_VALIDATOR.safeParse(convo).success);
+    // the new blocks in the outline
+    const scene = () => getTestState().projectData.conversations.lyra_bridge;
+    const add = async (label: string) => {
+      const bars = [...document.querySelectorAll('button[title="Add a block here"]')];
+      await click(bars[bars.length - 1] as HTMLElement);
+      await click([...document.querySelectorAll('[role="menu"] button')].find((x) => x.textContent === label) as HTMLElement);
+      return scene().blocks[scene().blocks.length - 1];
+    };
+    await add('Wait');
+    const seconds = fields('Seconds').pop()!;
+    await type(seconds, '2,5');
+    await blur(seconds);
+    expect('a wait with a comma', scene().blocks[scene().blocks.length - 1].seconds === 2.5);
+    await add('Battle');
+    expect('a battle says what is missing; only a win can follow until losing is allowed', text().includes('Pick the trainer of the battle.') && !!document.querySelector('[aria-label="If the player wins"]') && !document.querySelector('[aria-label="If the player loses"]'));
+    await click([...document.querySelectorAll('label')].find((l) => l.textContent?.includes('losing is allowed'))!.querySelector('input')!);
+    await click(document.querySelector('[aria-label="If the player loses"] button[title="Add a block here"]') as HTMLElement);
+    await click([...document.querySelectorAll('[role="menu"] button')].find((x) => x.textContent === 'Line') as HTMLElement);
+    expect('a line after a loss; the fainted party is mentioned until it is healed', scene().blocks[scene().blocks.length - 1].lose[0].kind === 'line' && text().includes('add the effect “Heal the party”'));
+    await add('Play a scene');
+    await click(button('＋ New', root().querySelectorAll('strong').length ? [...document.querySelectorAll('strong')].find((x) => x.textContent === 'Play the scene')!.parentElement! : document));
+    const wanted = field('Name of the new scene') as HTMLInputElement;
+    await type(wanted, 'After The Bridge');
+    await key(wanted, 'Enter');
+    expect('a new scene is made where it is needed', !!getTestState().projectData.conversations.after_the_bridge && scene().blocks[scene().blocks.length - 1].scene === 'after_the_bridge');
+    await click([...document.querySelectorAll('[role="button"]')].find((x) => x.textContent?.startsWith('after_the_bridge')));
+    await click(button('Used by (1)'));
+    expect('used by: the scene that plays it, one click away', !!button('lyra_bridge') && !text().includes('after_the_bridge · unused') && text().includes('lyra_bridge · unused'));
+    expect('scenes with the new blocks pass the load validator', CONVERSATION_VALIDATOR.safeParse(scene()).success);
     await act(async () => root2.unmount());
+    // the rest of this test plays the scene as it was
+    await act(async () => setTestState({ ...getTestState(), projectData: { ...getTestState().projectData, conversations: { lyra_bridge: { ...scene(), blocks: scene().blocks.filter((x: any) => !['wait', 'battle', 'scene'].includes(x.kind)) } } } }));
 
     // ---- event node "Conversation" -----------------------------------------------------------------------------------
     const event = {
@@ -230,7 +295,7 @@ Lyra: Line with a break\\nhere. [if: {"kind":"quest","quest":"q1","is":"active"}
       },
     };
     setTestState({ ...getTestState(), projectData: { ...getTestState().projectData, events: { lyra_npc: event } } });
-    expect('problems: a node whose conversation outcomes changed', worldEventProblems(event, ['lyra_npc'], [1], { characters: getTestState().projectData.characters, conversations: getTestState().projectData.conversations })
+    expect('problems: a node whose scene outcomes changed', worldEventProblems(event, ['lyra_npc'], [1], { characters: getTestState().projectData.characters, conversations: getTestState().projectData.conversations })
       .some((p: any) => p.text.includes('outcomes of lyra_bridge changed')));
     const ref = React.createRef<any>();
     const editorRoot = document.createElement('div');

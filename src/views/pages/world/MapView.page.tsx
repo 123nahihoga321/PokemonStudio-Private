@@ -118,7 +118,7 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
   return (
     <>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '8px 10px', borderBottom: '1px solid var(--line)' }}>
-        <button type="button" aria-pressed={listShown} title="The list of maps, and Characters, Conversations, Quests, Memory, Checkpoints" onClick={onToggleList}>
+        <button type="button" aria-pressed={listShown} title="The list of maps, and Characters, Scenes, Quests, Memory, Checkpoints" onClick={onToggleList}>
           {listShown ? '◂ Menu' : '☰ Menu'}
         </button>
         <h3 style={{ margin: 0, fontSize: 16 }}>{view.data.mapName(map.id)}</h3>
@@ -140,7 +140,7 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
           <input type="checkbox" checked={showNeighbours} onChange={(e) => setShowNeighbours(e.target.checked)} /> neighbours
         </label>
         {view.old.length > 0 && (
-          <label className="muted" title="RPG Maker events and Story events people, in grey">
+          <label className="muted" title="RPG Maker events, in grey">
             <input type="checkbox" checked={view.showOld} onChange={(e) => view.setShowOld(e.target.checked)} /> older ({view.old.length})
           </label>
         )}

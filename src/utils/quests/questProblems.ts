@@ -93,7 +93,7 @@ type Add = (text: string, node?: string, level?: QuestProblem['level']) => void;
 const checkStart = (quest: StudioQuest, uses: QuestUsage[], add: Add) => {
   if (quest.verdia?.start === 'when_available') {
     if (!quest.requires?.length && !quest.verdia.availableWhen) add('It starts by itself and asks for nothing: it starts with the game.', 'start', 'info');
-  } else if (!uses.some((u) => u.kind === 'changes' && (u.what === 'start' || u.what === 'restart'))) add('Nothing starts it: no event, conversation or quest has a "start" effect for it.', 'start');
+  } else if (!uses.some((u) => u.kind === 'changes' && (u.what === 'start' || u.what === 'restart'))) add('Nothing starts it: no event, scene or quest has a "start" effect for it.', 'start');
 };
 
 const checkRewards = (rewards: StudioQuestReward[], label: string, node: string, add: Add) => {

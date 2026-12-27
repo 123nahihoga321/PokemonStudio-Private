@@ -19,6 +19,8 @@ export const EFFECT_KIND_LABELS: Record<StudioEffectKind, string> = {
   give_pokemon: 'Give Pokémon',
   quest: 'Quest',
   heal_party: 'Heal the party',
+  badge: 'Give a badge',
+  pokedex: 'Give the Pokédex',
   emit: 'Send a custom signal',
   script: 'Ruby script',
 };
@@ -246,6 +248,18 @@ const EffectFields = ({ value, onChange, data, silent }: { value: StudioEffect; 
           )}
         </>
       );
+    case 'badge':
+      return (
+        <>
+          number <NumberField label="Badge" value={value.badge} min={1} max={8} onChange={(badge) => onChange({ ...value, badge: badge ?? 1 })} />
+          of region <NumberField label="Region" value={value.region ?? 1} min={1} max={6} onChange={(region) => onChange({ ...value, region: region && region > 1 ? region : undefined })} />
+          <label title="The player loses it instead">
+            <input type="checkbox" checked={!!value.take} onChange={(e) => onChange({ ...value, take: e.target.checked || undefined })} /> take it away
+          </label>
+        </>
+      );
+    case 'pokedex':
+      return <span className="muted">its button appears in the game’s menu</span>;
     case 'heal_party':
       return <span className="muted">HP, status and PP of every party Pokémon</span>;
     case 'emit':

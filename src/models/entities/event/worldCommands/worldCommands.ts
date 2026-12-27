@@ -95,7 +95,7 @@ export type StudioEventCommandPlayConversation = z.infer<typeof EVENT_COMMAND_PL
 export const EVENT_COMMAND_SAY_LINE_VALIDATOR = z.object({ type: z.literal('say_line'), kind: z.enum(LINE_KINDS).default('talk'), ...BASE });
 export type StudioEventCommandSayLine = z.infer<typeof EVENT_COMMAND_SAY_LINE_VALIDATOR>;
 
-/** Route words understood by the game (same vocabulary as Story events) */
+/** Route words understood by the game */
 export const ROUTE_WORDS = [
   'down', 'left', 'right', 'up', 'random', 'toward_player', 'away_from_player', 'forward', 'backward', 'jump', 'wait',
   'face_down', 'face_left', 'face_right', 'face_up', 'turn_right', 'turn_left', 'turn_around', 'face_random', 'face_player',

@@ -25,8 +25,8 @@ export type EventThing = Base & { kind: 'event'; placement: StudioEventPlacement
 export type CharacterThing = Base & { kind: 'character'; character: StudioCharacter; place: StudioCharacterPlace; order: number };
 export type SpotThing = Base & { kind: 'spot'; spot: StudioMapSpot };
 export type AreaThing = Base & { kind: 'area'; area: StudioMapArea };
-/** RPG Maker events and Story events people: shown, changed in their own editors */
-export type OldThing = Base & { kind: 'old'; from: 'rmxp' | 'story'; sprite: string; about: string };
+/** RPG Maker events: shown, changed in their own editor */
+export type OldThing = Base & { kind: 'old'; sprite: string; about: string };
 export type MapThing = PersonThing | SignThing | DoorThing | ItemThing | EventThing | CharacterThing | SpotThing | AreaThing | OldThing;
 export type StandingThing = PersonThing | SignThing | DoorThing | ItemThing | EventThing | CharacterThing;
 

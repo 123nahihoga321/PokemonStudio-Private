@@ -8,8 +8,8 @@ import { walkJson } from './questDesign';
 
 /** One place that reads or changes a quest */
 export type QuestUsage = {
-  source: 'event' | 'conversation' | 'character' | 'type' | 'map' | 'shop' | 'quest' | 'memory' | 'group' | 'story';
-  /** dbSymbol of the event, conversation, character, map, shop or quest; name of the Story event */
+  source: 'event' | 'conversation' | 'character' | 'type' | 'map' | 'shop' | 'quest' | 'memory' | 'group';
+  /** dbSymbol of the event, conversation, character, map, shop or quest; name of the entry of Memory */
   name: string;
   /** changes: an effect; reads: a condition; starts: an event that begins on the quest's signal; is: giver or turn-in */
   kind: 'changes' | 'reads' | 'starts' | 'is';
@@ -25,7 +25,7 @@ export type MemoryUse = UsagePart & {
   source: QuestUsage['source'];
   name: string;
   kind: 'changes' | 'reads';
-  /** the question or change itself; absent for an encounter group's switch */
+  /** the question or change itself; absent for an encounter group's switch, and for who plays a scene */
   what?: StudioConditionLeaf | StudioEffect;
 };
 export type QuestUsageIndex = {
@@ -34,6 +34,8 @@ export type QuestUsageIndex = {
   byUid: Map<number, MemoryUse[]>;
   /** what the game records by itself (memoryKey) -> who asks about it */
   byMemory: Map<string, MemoryUse[]>;
+  /** scene -> who plays it: lines, other scenes, situations, events (H4.4) */
+  byScene: Map<string, MemoryUse[]>;
   /** Ruby code in conditions and effects: it may name anything */
   scripts: string[];
   /** characters some event is (so the player can talk to them) */
@@ -64,9 +66,22 @@ const scanMemory = (node: Json, add: AddMemory, scripts: string[]) => {
   } else if (node.kind === 'script' && text(node.code)) scripts.push(text(node.code));
 };
 
-const scan = (entity: unknown, add: Add, signals: Set<string>, memory?: { add: AddMemory; scripts: string[] }) =>
+/** The scene a node plays: the block "Play a scene", the scene of a line, a situation, the event node "Conversation" */
+const playedScene = (node: Json) => {
+  if (node.kind === 'scene' || node.type === 'situation') return text(node.scene);
+  if (node.type === 'play_conversation' || (typeof node.conversation === 'string' && !node.kind && !node.type)) return text(node.conversation);
+  return '';
+};
+
+const scan = (entity: unknown, add: Add, signals: Set<string>, memory?: { add: AddMemory; scene: (name: string) => void; scripts: string[] }) =>
   walkJson(entity, (node: Json) => {
-    if (memory) scanMemory(node, memory.add, memory.scripts);
+    if (memory) {
+      scanMemory(node, memory.add, memory.scripts);
+      if (node.scene || node.conversation) {
+        const scene = playedScene(node);
+        if (scene) memory.scene(scene);
+      }
+    }
     const quest = text(node.quest);
     if (node.kind === 'quest' && quest) {
       if (typeof node.action === 'string') {
@@ -93,8 +108,8 @@ export const questsUsedBy = (entity: unknown) => {
 };
 
 /** Who reads and changes every quest of the project, built once from the open data (then kept until that data changes) */
-export const buildQuestUsage = ({ events, conversations, characters, characterTypes, quests, eventPlacements, shops, worldStates, groups }: UsageData, storyEvents?: string): QuestUsageIndex => {
-  const index: QuestUsageIndex = { byQuest: new Map(), byUid: new Map(), byMemory: new Map(), scripts: [], eventCharacters: new Set(), signalsSent: new Set() };
+export const buildQuestUsage = ({ events, conversations, characters, characterTypes, quests, eventPlacements, shops, worldStates, groups }: UsageData): QuestUsageIndex => {
+  const index: QuestUsageIndex = { byQuest: new Map(), byUid: new Map(), byMemory: new Map(), byScene: new Map(), scripts: [], eventCharacters: new Set(), signalsSent: new Set() };
   const keep = <K,>(map: Map<K, MemoryUse[]>, key: K, use: MemoryUse) => {
     const list = map.get(key);
     if (list) list.push(use);
@@ -108,6 +123,11 @@ export const buildQuestUsage = ({ events, conversations, characters, characterTy
       if (typeof key === 'number') keep(index.byUid, key, use);
       else keep(index.byMemory, key, use);
     }) as AddMemory,
+    scene: (scene: string) => {
+      // the same place playing it twice is one use
+      const use: MemoryUse = { source, name, kind: 'reads', ...part };
+      if (!index.byScene.get(scene)?.some((other) => other.source === source && other.name === name && other.line === part.line && other.thing === part.thing && other.uid === part.uid)) keep(index.byScene, scene, use);
+    },
   });
   const push = (quest: string, usage: QuestUsage) => {
     if (!quest) return;
@@ -160,30 +180,7 @@ export const buildQuestUsage = ({ events, conversations, characters, characterTy
     if (quest.verdia?.giver) push(quest.dbSymbol, { source: 'character', name: quest.verdia.giver, kind: 'is', what: 'giver' });
     if (quest.verdia?.turnIn) push(quest.dbSymbol, { source: 'character', name: quest.verdia.turnIn, kind: 'is', what: 'turn-in' });
   });
-  scanStoryEvents(storyEvents, push, Object.keys(quests ?? {}));
   return index;
-};
-
-/** Story events (older system, until milestone 7): steps name quests in "id" (steps) or "name" (conditions) */
-const scanStoryEvents = (json: string | undefined, push: (quest: string, usage: QuestUsage) => void, symbols: string[]) => {
-  if (!json?.trim()) return;
-  let doc: { events?: Json; npcs?: Json };
-  try {
-    doc = JSON.parse(json);
-  } catch {
-    return;
-  }
-  const known = new Set(symbols);
-  Object.entries(doc.events ?? {}).forEach(([name, steps]) =>
-    walkJson(steps, (step) => {
-      const n = step.n === '' || step.n === undefined ? undefined : Number(step.n);
-      if (step.t === 'quest' && known.has(text(step.id)))
-        push(text(step.id), { source: 'story', name, kind: 'changes', what: text(step.action), target: ['objective', 'reveal'].includes(text(step.action)) ? n : undefined });
-      else if (step.t === 'objective' && known.has(text(step.id))) push(text(step.id), { source: 'story', name, kind: 'changes', what: 'objective', target: n });
-      else if (typeof step.kind === 'string' && (step.kind.startsWith('quest') || step.kind === 'objective') && known.has(text(step.name)))
-        push(text(step.name), { source: 'story', name, kind: 'reads', what: step.kind === 'objective' ? 'objective' : text(step.state) || step.kind, target: step.kind === 'objective' ? n : undefined });
-    }),
-  );
 };
 
 const ACTION_WORDS: Record<string, string> = {

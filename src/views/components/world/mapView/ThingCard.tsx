@@ -443,7 +443,7 @@ const OldCard = ({ thing }: { thing: OldThing }) => (
   <Part title="Made elsewhere">
     <div>{thing.about}</div>
     <div className="muted">
-      x {thing.x}, y {thing.y}. It keeps running as before; change it in {thing.from === 'story' ? 'Database › Story events' : 'its own editor'}.
+      x {thing.x}, y {thing.y}. It keeps running as before; change it in its own editor.
     </div>
   </Part>
 );

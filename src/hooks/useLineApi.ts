@@ -11,15 +11,15 @@ import { useDialogueData } from './useDialogueData';
 export const useLineApi = (source: StudioSpeaker, data: WorldLogicData) => {
   const [state] = useGlobalState();
   const dialogue = useDialogueData();
-  const { quests, characters, conversations } = state.projectData;
+  const { quests, characters, conversations, maps, trainers } = state.projectData;
   const speaker = useMemo(() => withBarkLines(source), [source]);
   const key = speakerKey(speaker);
   const text = (id: number) => dialogue.text(speaker.csvFileId, id);
   const problems = useMemo(
-    () => lineProblems(speaker, { data, quests: quests ?? {}, characters: characters ?? {}, conversations: conversations ?? {}, text }),
+    () => lineProblems(speaker, { data, quests: quests ?? {}, characters: characters ?? {}, conversations: conversations ?? {}, text, around: state.projectData }),
     // the words are in projectText
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [speaker, data, quests, characters, conversations, state.projectText, state.textVersion],
+    [speaker, data, quests, characters, conversations, maps, trainers, state.projectText, state.textVersion],
   );
   const byLine = useMemo(() => {
     const map = new Map<number, LineProblem[]>();
@@ -40,6 +40,8 @@ export const useLineApi = (source: StudioSpeaker, data: WorldLogicData) => {
     quests: quests ?? {},
     characters: characters ?? {},
     conversations: conversations ?? {},
+    /** what scenes can name */
+    around: state.projectData,
     text,
     setText: (id: number, value: string) => dialogue.writeTexts(speaker.csvFileId, [[id, value]]),
     problems,

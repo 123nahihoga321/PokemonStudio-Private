@@ -130,14 +130,15 @@ check('Studio2PSDK compiles background types and character lines', villager.is_a
 check('bad lines are reported: unknown kind skipped, a line with no text and no scene',
       log.include?('tomas: line 10: unknown kind "shout"') && log.include?('tomas: line 11: no text and no scene (skipped)'))
 l = tomas.lines.to_h { |line| [line.key, line] }
-check('a quest stage owner adds its stage to When and counts one fact; with no role it is must-say, once per visit',
-      l[5].condition == { 'kind' => 'quest', 'quest' => 'old_rod', 'is' => 'at_stage', 'stage' => 'find' } && l[5].specificity == 1 && l[5].role == :must && l[5].repeat == :visit)
-check('lines saved before H1.1: importance normal is small talk, filler a fallback; no role, no owner: small talk',
-      l[6].condition['is'] == 'ended_with' && l[6].role == :small && l[8].role == :fallback && l[1].role == :small && l[1].repeat == :always)
-role = ->(json) { World::LinesCompiler.role_and_repeat(JSON.parse(JSON.generate(json)), json[:owner] ? {} : nil) }
-check('... important: news, or must-say once per visit when a quest owns it; a role, and a repeat other than always, are kept',
-      role.(importance: 'important') == %i[news always] && role.(importance: 'important', owner: 1, repeat: 'daily') == %i[must daily] &&
-      role.(role: 'must', importance: 'filler') == %i[must always] && role.(role: 'news', repeat: 'visit') == %i[news visit])
+check('a quest stage owner adds its stage to When and counts one fact; with no role it is always first, once per visit',
+      l[5].condition == { 'kind' => 'quest', 'quest' => 'old_rod', 'is' => 'at_stage', 'stage' => 'find' } && l[5].specificity == 1 && l[5].priority == :first && l[5].repeat == :visit)
+check('lines saved before H1.1: importance normal takes turns, filler is last; no role, no owner: takes turns',
+      l[6].condition['is'] == 'ended_with' && l[6].priority == :turns && l[8].priority == :last && l[1].priority == :turns && l[1].repeat == :always)
+role = ->(json) { World::LinesCompiler.priority_and_repeat(JSON.parse(JSON.generate(json)), json[:owner] ? {} : nil) }
+check('... important: takes turns, or always first once per visit when a quest owns it; roles become priorities (H4.4), a priority wins, repeats are kept',
+      role.(importance: 'important') == %i[turns always] && role.(importance: 'important', owner: 1, repeat: 'daily') == %i[first daily] &&
+      role.(role: 'must', importance: 'filler') == %i[first always] && role.(role: 'news', repeat: 'visit') == %i[turns visit] &&
+      role.(role: 'fallback') == %i[last always] && role.(priority: 'last', role: 'must') == %i[last always])
 check('inline scenes compile like conversations, named scenes stay names',
       l[4].scene.is_a?(Studio::Conversation) && l[4].scene.db_symbol == :'tomas.4' && l[4].scene.csv_file_id == 700_001 && l[8].scene == :chat)
 spec = ->(json) { World::LinesCompiler.specificity(JSON.parse(JSON.generate(json))) }
@@ -195,13 +196,13 @@ said = talk(npc)
 check('a character with no talk start says a talk line, in its name box with its portrait', said == [':[name=Tomas,3;face=64,tomas,255,false]:Fish aren\'t biting today.'] &&
       npc.locked == false)
 check('talking records character.talked with the time of day; the trace says what was chosen and why',
-      $world.happened['character.talked:tomas:day'] == 1 && $last_out.include?('[Lines] tomas talk -> #1 "Fish aren\'t biting today." (small, 0 facts)') &&
-      $last_out.include?('#2 When false') && $last_out.include?('#8 small talk fits'))
+      $world.happened['character.talked:tomas:day'] == 1 && $last_out.include?('[Lines] tomas talk -> #1 "Fish aren\'t biting today." (turns, 0 facts)') &&
+      $last_out.include?('#2 When false') && $last_out.include?('#8 one never heard comes first'))
 said = talk(npc)
 check('the only small talk line: its round starts again', said.last.end_with?("Fish aren't biting today.") && $world.rounds[:tomas] == { 1 => true })
 capture { World::Signals.emit(:'battle.won', :coral) }
 said = talk(npc)
-check('a line not said this round comes first (beat Coral)', said.last.end_with?('You beat Coral? Impressive.') && $last_out.include?('#1 already said this round'))
+check('a line not said this round comes first (beat Coral)', said.last.end_with?('You beat Coral? Impressive.') && $last_out.include?('#1 one never heard comes first'))
 said = talk(npc)
 check('"talked 3 times today" (counted before this talk) joins the round; a "once" line is not said again',
       said.last.end_with?('You again? Must like fishing.'))
@@ -341,7 +342,7 @@ old.instance_variable_set(:@version, 2)
 old.instance_variable_set(:@happened, { 'battle.won' => 2, 'battle.won:coral' => 2, 'custom.storm' => 1 })
 old.instance_variable_set(:@day, 4)
 old.migrate!
-check('an older save gets empty times and heard marks; its counts stay', old.version == 5 && old.times == {} && old.heard == {} &&
+check('an older save gets empty times and heard marks; its counts stay', old.version == 6 && old.times == {} && old.heard == {} &&
       old.happened?('battle.won', :coral, 2))
 $world = old
 check('older records count as long ago: never "today", "since" an older record counts what came after it',

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { askConfirm } from '@components/worldLogic/askConfirm';
 import { SUGGESTED_EMOTIONS } from '@modelEntities/character';
-import type { StudioLine, StudioLineKind, StudioLineOwner, StudioLineRepeat, StudioLineRole } from '@modelEntities/line';
+import { lineWordings, withWordings, type StudioLine, type StudioLineKind, type StudioLineOwner, type StudioLinePriority, type StudioLineRepeat, type StudioLineWording } from '@modelEntities/line';
 import { BlockList, MarkerTextArea, newBlock, type OutlineContext } from '@components/dialogue/ConversationOutline';
 import { EffectsFold, OptionalCondition, Row } from '@components/database/quest/design/designFields';
 import { NumberField } from '@components/worldLogic/fields';
 import { PickSelect } from '@components/worldLogic/PickSelect';
+import { ScenePick } from '@components/dialogue/ScenePick';
 import { describeCondition, describeEffect } from '@components/world/event/commands/world/worldCommandSummary';
 import type { LineApi } from '@hooks/useLineApi';
 import { ConversationIds, conversationLabels } from '@utils/dialogue/blockTree';
@@ -20,12 +21,11 @@ export const LINE_KIND_HINTS: Record<StudioLineKind, string> = {
   bark: 'A small bubble when the player walks by.',
 };
 const REPEAT_LABELS: Record<StudioLineRepeat, string> = { always: 'can be said again', visit: 'once per visit', daily: 'once a day', once: 'only once, ever' };
-export const ROLE_LABELS: Record<StudioLineRole, string> = { must: 'Must say', news: 'News', small: 'Small talk', fallback: 'Only when nothing else' };
-const ROLE_HINTS: Record<StudioLineRole, string> = {
-  must: 'Said before anything else whenever it fits. Quest reminders, a closed gym.',
-  news: 'Said first, the first time it fits; after that it takes turns with the small talk.',
-  small: 'Takes turns: each small talk line that fits is said once before any repeats, never twice in a row.',
-  fallback: 'Only when no other line fits.',
+export const PRIORITY_LABELS: Record<StudioLinePriority, string> = { first: 'Always first', turns: 'Takes turns', last: 'Only if nothing else fits' };
+const PRIORITY_HINTS: Record<StudioLinePriority, string> = {
+  first: 'Said before anything else whenever it fits. Quest reminders, a closed gym.',
+  turns: 'One never heard comes first, by itself: something new is said as soon as it is true. After that all take turns, never the same twice in a row.',
+  last: 'Only when no other line fits.',
 };
 
 export type LineMark = { text: string; said: boolean };
@@ -67,10 +67,10 @@ export const LineCard = ({ api, line, open, onToggle, onOpened, mark, hideOwner 
       <div role="button" aria-expanded={open} tabIndex={0} style={{ padding: '6px 8px', cursor: 'pointer' }} onClick={onToggle} onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && onToggle()}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
           <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {first ? `“${first}${more ? ' …' : ''}”` : <span className="muted">{line.scene ? '(only a scene)' : '(nothing written yet)'}</span>}
+            {first ? `“${first}${more ? ' …' : ''}”${line.wordings.length ? ` (${line.wordings.length + 1} wordings)` : ''}` : <span className="muted">{line.scene ? '(only a scene)' : '(nothing written yet)'}</span>}
           </span>
           {warnings > 0 && <span className="warn" title={problems.map((problem) => problem.text).join('\n')}>⚠ {warnings}</span>}
-          {line.role !== 'small' && <span style={{ color: line.role === 'fallback' ? 'var(--muted)' : 'var(--primary)' }}>{ROLE_LABELS[line.role].toLowerCase()}</span>}
+          {line.priority !== 'turns' && <span style={{ color: line.priority === 'last' ? 'var(--muted)' : 'var(--primary)' }}>{PRIORITY_LABELS[line.priority].toLowerCase()}</span>}
           {line.repeat !== 'always' && <span className="muted">{REPEAT_LABELS[line.repeat]}</span>}
           {line.scene && <span title="Plays a scene">▶ {'conversation' in line.scene ? line.scene.conversation || '?' : 'scene'}</span>}
         </div>
@@ -89,18 +89,49 @@ export const LineCard = ({ api, line, open, onToggle, onOpened, mark, hideOwner 
 const LineEditor = ({ api, line, onOpened, hideOwner }: Pick<Props, 'api' | 'line' | 'onOpened' | 'hideOwner'>) => {
   const { data, speaker } = api;
   const set = (patch: Partial<StudioLine>) => api.update(line.key, patch);
-  const portraits = speaker.klass === 'Character' ? speaker.portraits.map((portrait) => portrait.emotion) : [];
-  const emotions = [...new Set<string>([...SUGGESTED_EMOTIONS, ...portraits, line.emotion])].filter((emotion) => emotion && emotion !== 'neutral').sort();
-  const setText = (value: string) => {
-    if (line.text !== null) return api.setText(line.text, value);
-    return api.change((current) => ({
-      speaker: { ...current, nextTextId: current.nextTextId + 1, lines: current.lines.map((l) => (l.key === line.key ? { ...l, text: current.nextTextId } : l)) },
+  const wordings = lineWordings(line);
+  /** One more wording; the first when the line only had a scene */
+  const addWording = (value = '') =>
+    api.change((current) => ({
+      speaker: {
+        ...current,
+        nextTextId: current.nextTextId + 1,
+        lines: current.lines.map((l) => (l.key === line.key ? { ...l, ...withWordings([...lineWordings(l), { text: current.nextTextId, emotion: l.emotion }]) } : l)),
+      },
       texts: [[current.nextTextId, value]],
     }));
-  };
+  const setWording = (at: number, patch: Partial<StudioLineWording>) => set(withWordings(wordings.map((wording, i) => (i === at ? { ...wording, ...patch } : wording))));
+  const emotionOf = (at: number) =>
+    speaker.klass === 'Character' && line.kind !== 'bark' ? (
+      <EmotionSelect portraits={speaker.portraits.map((portrait) => portrait.emotion)} value={wordings[at]?.emotion ?? line.emotion} onChange={(emotion) => (wordings.length ? setWording(at, { emotion }) : set({ emotion }))} />
+    ) : null;
   return (
     <div style={{ padding: '0 8px 8px' }}>
-      <MarkerTextArea value={line.text === null ? '' : api.text(line.text)} onCommit={setText} placeholder={line.kind === 'bark' ? 'A few words over their head' : 'What they say. Leave an empty line to start the next message box.'} />
+      {(wordings.length ? wordings : [undefined]).map((wording, i) => (
+        <div key={wording?.text ?? 'none'} data-wording={i} style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <MarkerTextArea
+              value={wording ? api.text(wording.text) : ''}
+              onCommit={(value) => (wording ? api.setText(wording.text, value) : addWording(value))}
+              placeholder={line.kind === 'bark' ? 'A few words over their head' : i ? 'The same, in other words' : 'What they say. Leave an empty line to start the next message box.'}
+            />
+          </div>
+          {wordings.length > 1 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4, alignItems: 'flex-end' }}>
+              <button type="button" className="danger" title="Remove this wording" onClick={() => set(withWordings(wordings.filter((_, at) => at !== i)))}>
+                ✕
+              </button>
+              {emotionOf(i)}
+            </div>
+          )}
+        </div>
+      ))}
+      <div style={{ display: 'flex', gap: 6, alignItems: 'baseline', flexWrap: 'wrap' }}>
+        <button type="button" title="The same line in other words. It still takes only one turn" onClick={() => addWording()}>
+          ＋ Another wording
+        </button>
+        {wordings.length > 1 && <span className="muted">Said in this order, one each time, then from the first again.</span>}
+      </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '6px 0', alignItems: 'center' }}>
         <select aria-label="Kind of line" title={LINE_KIND_HINTS[line.kind]} value={line.kind} onChange={(e) => set({ kind: e.target.value as StudioLineKind })}>
           {Object.entries(LINE_KIND_LABELS).map(([kind, label]) => (
@@ -109,17 +140,7 @@ const LineEditor = ({ api, line, onOpened, hideOwner }: Pick<Props, 'api' | 'lin
             </option>
           ))}
         </select>
-        {speaker.klass === 'Character' && line.kind !== 'bark' && (
-          <select aria-label="Emotion" title="Portrait shown" value={line.emotion} onChange={(e) => set({ emotion: e.target.value })}>
-            <option value="">neutral</option>
-            {emotions.map((emotion) => (
-              <option key={emotion} value={emotion}>
-                {emotion}
-                {portraits.includes(emotion) ? '' : ' (no portrait)'}
-              </option>
-            ))}
-          </select>
-        )}
+        {wordings.length < 2 && emotionOf(0)}
         <select aria-label="Repeat" title="How often it can be said" value={line.repeat} onChange={(e) => set({ repeat: e.target.value as StudioLineRepeat })}>
           {Object.entries(REPEAT_LABELS).map(([repeat, label]) => (
             <option key={repeat} value={repeat}>
@@ -127,9 +148,9 @@ const LineEditor = ({ api, line, onOpened, hideOwner }: Pick<Props, 'api' | 'lin
             </option>
           ))}
         </select>
-        <select aria-label="Role" title={ROLE_HINTS[line.role]} value={line.role} onChange={(e) => set({ role: e.target.value as StudioLineRole })}>
-          {Object.entries(ROLE_LABELS).map(([role, label]) => (
-            <option key={role} value={role}>
+        <select aria-label="Priority" title={PRIORITY_HINTS[line.priority]} value={line.priority} onChange={(e) => set({ priority: e.target.value as StudioLinePriority })}>
+          {Object.entries(PRIORITY_LABELS).map(([priority, label]) => (
+            <option key={priority} value={priority}>
               {label}
             </option>
           ))}
@@ -145,7 +166,7 @@ const LineEditor = ({ api, line, onOpened, hideOwner }: Pick<Props, 'api' | 'lin
       <OptionalCondition label="When" none={line.owner ? 'During the whole stage, or any time after the ending.' : 'Always possible.'} value={line.when} onChange={(when) => set({ when })} data={data} />
       <EffectsFold title="Then" value={line.then} onChange={(then) => set({ then })} data={data} />
       <SceneField api={api} line={line} />
-      {!hideOwner && <OwnerField api={api} owner={line.owner} onChange={(owner) => set(owner && !line.owner && line.role === 'small' ? { owner, ...QUEST_LINE, repeat: line.repeat === 'always' ? 'visit' : line.repeat } : { owner })} />}
+      {!hideOwner && <OwnerField api={api} owner={line.owner} onChange={(owner) => set(owner && !line.owner && line.priority === 'turns' ? { owner, ...QUEST_LINE, repeat: line.repeat === 'always' ? 'visit' : line.repeat } : { owner })} />}
       {api.problemsOf(line.key).map((problem) => (
         <div key={problem.text} className={problem.level === 'info' ? 'muted' : 'warn'}>
           {problem.level === 'info' ? 'ℹ' : '⚠'} {problem.text}
@@ -176,6 +197,21 @@ const LineEditor = ({ api, line, onOpened, hideOwner }: Pick<Props, 'api' | 'lin
     </div>
   );
 };
+
+const EmotionSelect = ({ portraits, value, onChange }: { portraits: string[]; value: string; onChange: (emotion: string) => void }) => (
+  <select aria-label="Emotion" title="Portrait shown" value={value} onChange={(e) => onChange(e.target.value)}>
+    <option value="">neutral</option>
+    {[...new Set<string>([...SUGGESTED_EMOTIONS, ...portraits, value])]
+      .filter((emotion) => emotion && emotion !== 'neutral')
+      .sort()
+      .map((emotion) => (
+        <option key={emotion} value={emotion}>
+          {emotion}
+          {portraits.includes(emotion) ? '' : ' (no portrait)'}
+        </option>
+      ))}
+  </select>
+);
 
 /** The quest stage or ending a line belongs to, or nothing (the speaker's own line) */
 export const OwnerField = ({ api, owner, onChange }: { api: LineApi; owner: StudioLineOwner | null; onChange: (owner: StudioLineOwner | null) => void }) => {
@@ -218,7 +254,7 @@ export const OwnerField = ({ api, owner, onChange }: { api: LineApi; owner: Stud
   );
 };
 
-/** What plays after the line: nothing, a scene written here, or a conversation of World › Conversations */
+/** What plays after the line: nothing, a scene written here, or one of World › Scenes */
 const SceneField = ({ api, line }: { api: LineApi; line: StudioLine }) => {
   const { scene } = line;
   const kind = !scene ? '' : 'conversation' in scene ? 'named' : 'inline';
@@ -233,17 +269,11 @@ const SceneField = ({ api, line }: { api: LineApi; line: StudioLine }) => {
       <Row label="Then play">
         <select aria-label="Then play" value={kind} onChange={(e) => void setKind(e.target.value)}>
           <option value="">nothing more</option>
-          <option value="inline">a scene written here (questions, answers…)</option>
-          <option value="named">a conversation</option>
+          <option value="inline">a scene written here (questions, a battle…)</option>
+          <option value="named">a scene of World › Scenes</option>
         </select>
         {scene && 'conversation' in scene && (
-          <PickSelect
-            label="Conversation"
-            required
-            options={api.data.conversations.map((id) => ({ id, label: id }))}
-            value={scene.conversation}
-            onChange={(conversation) => api.update(line.key, { scene: { conversation } })}
-          />
+          <ScenePick value={scene.conversation} options={api.data.conversations} suggested={`${api.speaker.dbSymbol}_scene_${line.key}`} character={api.speaker.klass === 'Character' ? api.speaker.dbSymbol : ''} onChange={(conversation) => api.update(line.key, { scene: { conversation } })} />
         )}
       </Row>
       {kind === 'inline' && <InlineScene api={api} line={line} />}
@@ -265,7 +295,7 @@ const editScene = (api: LineApi, key: number, edit: SceneEdit) =>
 const sceneContext = (api: LineApi, line: StudioLine): OutlineContext => {
   const conversation = sceneAsConversation(api.speaker, line);
   const problems = new Map<string, string[]>();
-  conversationProblems(conversation, api.characters, api.text).forEach(({ blockId, text }) => blockId && problems.set(blockId, [...(problems.get(blockId) ?? []), text]));
+  conversationProblems(conversation, api.characters, api.text, api.around).forEach(({ blockId, text }) => blockId && problems.set(blockId, [...(problems.get(blockId) ?? []), text]));
   return {
     conversation,
     characters: api.characters,
@@ -289,13 +319,13 @@ const InlineScene = ({ api, line }: { api: LineApi; line: StudioLine }) => {
     <div style={{ borderLeft: '3px solid var(--primary)', paddingLeft: 8, margin: '4px 0 8px' }}>
       <BlockList blocks={ctx.conversation.blocks} ctx={ctx} depth={1} onAppend={(kind) => ctx.edit((blocks, ids) => [...blocks, newBlock(kind, ids, ctx)])} />
       {name === undefined ? (
-        <button type="button" title="Moves the scene to World › Conversations, so other lines and events can play it too" onClick={() => setName(`${api.speaker.dbSymbol}_scene_${line.key}`)}>
+        <button type="button" title="Moves the scene to World › Scenes, so other lines, scenes and situations can play it too" onClick={() => setName(`${api.speaker.dbSymbol}_scene_${line.key}`)}>
           Make reusable…
         </button>
       ) : (
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-          <span className="muted">Name in World › Conversations</span>
-          <input aria-label="Conversation id" value={name} onChange={(e) => setName(e.target.value)} />
+          <span className="muted">Name in World › Scenes</span>
+          <input aria-label="Name of the scene" value={name} onChange={(e) => setName(e.target.value)} />
           <button type="button" className="primary" disabled={!!problem} onClick={() => api.makeReusable(line, symbol)}>
             Move it there
           </button>

@@ -1,6 +1,7 @@
 import type { StudioChoiceOption, StudioConversationBlock, StudioConversationSpeaker } from '@modelEntities/conversation';
 import type { StudioCondition, StudioEffect, StudioFactChange, StudioStateOp } from '@modelEntities/worldLogic';
 import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR, isBandOp } from '@modelEntities/worldLogic';
+import { BATTLE_WORDS, isBattleWord, isSceneBlock, looksLikeCommand, readCommand, writeCommand, type BattleWord } from './sceneScript';
 
 // "Script" text of a conversation, in the way the owner already writes dialogue, and back.
 //
@@ -19,6 +20,7 @@ import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR, isBandOp } from '@modelEnti
 //     Lyra: Strangers.
 //   [effects: verdale.coins + 1]                        effects on their own
 //   #again                                              label of the next block;  -> again  jumps to it
+//   [wait 1]  [sound knock]  [battle vex, may lose]     everything else a scene does: see sceneScript.ts
 //
 // Facts: a name alone in a condition is "the player knows it"; effects `hear name`, `confirm name`, `refute name`, `tell name`.
 // Conditions: `name`, `not name`, `name = 3`, `name != x`, `>=`, `<=`, `>`, `<`, joined with `and`.
@@ -142,12 +144,25 @@ export class ConversationScriptParser {
       } else if (/^\[effects\s*:/.test(content)) {
         const { modifiers } = peelModifiers(content);
         push({ id: this.context.blockId(), kind: 'effects', effects: this.effects(modifiers[0]?.value ?? '', line.no) });
+      } else if (looksLikeCommand(content)) {
+        this.parseCommand(line, push);
       } else {
         push(this.parseLine(line));
       }
     }
     if (label) blocks.push({ id: this.context.blockId(), kind: 'effects', effects: [], label });
     return blocks;
+  }
+
+  private parseCommand(line: Line, push: (block: StudioConversationBlock) => void) {
+    const read = readCommand(line.content);
+    if ('problem' in read) return this.problem(line.no, read.problem);
+    const block = { id: this.context.blockId(), ...read.block } as StudioConversationBlock;
+    while (block.kind === 'battle' && this.lines[this.index]?.indent === line.indent && isBattleWord(this.lines[this.index].content)) {
+      const word = this.lines[this.index++].content as BattleWord;
+      block[BATTLE_WORDS[word]] = this.parseChildren(line.indent);
+    }
+    return push(block);
   }
 
   private parseChildren(parentIndent: number) {
@@ -324,7 +339,7 @@ export type ScriptWriterContext = {
 
 /** A narration that the parser would read as a speaker, a command or a comment */
 const looksLikeSyntax = (text: string) =>
-  /^[^:]{1,40}?\s*(\([a-z0-9_]+\))?\s*:(\s|$)/.test(text) || /^(if\s|else\b|end(\s|$)|>|#|->|\[effects|\/\/)/.test(text);
+  /^[^:]{1,40}?\s*(\([a-z0-9_]+\))?\s*:(\s|$)/.test(text) || /^(if\s|else\b|end(\s|$)|>|#|->|\[effects|\/\/)/.test(text) || looksLikeCommand(text) || isBattleWord(text);
 /** Line breaks inside a text are written \n in the script */
 const encodeText = (text: string) => text.replace(/\r?\n/g, '\\n');
 const decodeText = (text: string) => text.replace(/\\n/g, '\n');
@@ -365,6 +380,17 @@ export const conversationToScript = (blocks: StudioConversationBlock[], context:
   const write = (list: StudioConversationBlock[], indent: string) => {
     list.forEach((block) => {
       if (block.label) out.push(`${indent}#${block.label}`);
+      if (isSceneBlock(block)) {
+        out.push(`${indent}${writeCommand(block)}`);
+        if (block.kind === 'battle')
+          (Object.keys(BATTLE_WORDS) as BattleWord[]).forEach((word) => {
+            const after = block[BATTLE_WORDS[word]];
+            if (!after.length) return;
+            out.push(`${indent}${word}`);
+            write(after, `${indent}  `);
+          });
+        return;
+      }
       switch (block.kind) {
         case 'line': {
           const { speaker } = block;

@@ -7,8 +7,8 @@ import type { WorldLogicData } from './worldLogicData';
 // Facts in a When and in a Then (H4.3), read as sentences: "[The rebel camp] [was told to the player by] [this person]"
 
 export const ASK_LABELS: Record<StudioFactAsk, string> = {
-  known: 'the player knows it',
-  heard: 'the player has only heard it',
+  known: 'the player knows it (heard, true or false)',
+  heard: 'the player heard it, but isn’t sure yet',
   confirmed: 'the player knows it is true',
   false: 'the player knows it is false',
   from: 'the player was told it by',

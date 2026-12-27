@@ -44,7 +44,7 @@ const TITLES: Record<WorldCommandType, string> = {
   change_screen_tone: 'Change screen tone',
   call_event: 'Call an event',
   emit_signal: 'Send a signal',
-  play_conversation: 'Conversation',
+  play_conversation: 'Scene',
   say_line: 'Say a line',
 };
 const DIRECTIONS = [
@@ -268,13 +268,13 @@ export const WorldCommandEditor = forwardRef<EditorHandlingClose, Props>(({ comm
         return (
           <>
             <Row label="Conversation">
-              <SymbolInput label="Conversation" list={Object.keys(state.projectData.conversations ?? {}).sort()} value={draft.conversation} onChange={(value) => set({ conversation: value })} />
+              <SymbolInput label="Scene" list={Object.keys(state.projectData.conversations ?? {}).sort()} value={draft.conversation} onChange={(value) => set({ conversation: value })} />
             </Row>
             {draft.conversation && !conversation && <div className="warn">{draft.conversation} does not exist.</div>}
             <div className="muted">
-              Plays the conversation here, then continues on the output named by the outcome its "end" gave. Outputs: {labels.join(', ')}.
+              Plays the scene here, then continues on the output named by the outcome its "end" gave. Outputs: {labels.join(', ')}.
             </div>
-            <div className="muted">Lines and choices are written in World › Conversations.</div>
+            <div className="muted">Scenes are written in World › Scenes.</div>
           </>
         );
       }

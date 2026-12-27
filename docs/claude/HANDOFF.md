@@ -55,10 +55,15 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **Speed check: done 2026-12-27** (`docs/claude/milestones/SPEED_CHECK.md`, section "Results"). F8 in debug mode, fork
   `4_Systems_890_Speed_Check.rb`. 200 walkers are fine; PSDK's pathfinding is not usable for several people at once, so the first
   milestone that needs walking to a place (H5 or H3) brings its own pathfinder.
-- **H4 Memory 2.0 and consolidation: H4.1 and H4.2 playtested OK 2026-12-27; H4.3 built, waiting for the playtest.** `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`.
-  Four parts, each a patch and a playtest: H4.1 Play from here and checkpoints; H4.2 Memory page, meters, situations; H4.3 facts and
-  journal pages; H4.4 scenes, line cards, clearing out (Story events is removed without a converter). **Next: the owner's playtest
-  of H4.3 (section 18 of that file, with how it was built), then build H4.4.** In H4.4 the owner's project has no event graphs, so Events is retired without a converter.
+- **H4 Memory 2.0 and consolidation: H4.1, H4.2 and H4.3 playtested OK 2026-12-27; H4.4 built, waiting for the playtest.** `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`.
+  H4.4 = scenes that do more than talk, line cards with several wordings and three priorities, clearing out. **Next: the owner's playtest of H4.4
+  (section 19 of that file, with how it was built), then the spec of the toolkit** (order: `claude/verdia-direction.md`).
+- **Scenes (H4.4):** World › Scenes; in the data and the code they are still `conversation(s)` (files stay where they are). A new kind of block needs: its validator and
+  `BLOCK_ROLES` (`src/models/entities/conversation.ts`), a row in `SceneBlocks.tsx`, `sceneScript.ts` (script view), `innerLists` if it holds other blocks, and
+  `World::SceneCompiler` + a `world_scene_…` method in fork `4_Systems_815_World_Scenes.rb`. What a scene leaves on the screen is put away at the end of the
+  outermost one. A scene that nobody starts (a situation's) waits for `World::Scenes.quiet?`.
+- **Lines (H4.4):** `priority` (`first`, `turns`, `last`) replaces `role`; old lines convert on load in Studio (`withPriority`) *and* in the game (`priority_and_repeat`).
+  `text` / `emotion` are the first wording, `wordings` the others.
 - **Memory (H4.2):** World › Memory replaces World state. `data.rows` has no situations (`data.situations` has them); look entries up with
   `data.row(uid)`, show `row.name`. Everything that answers or counts conditions looks inside situations with `expandCondition`
   (`src/utils/memory/situations.ts`). Make entries with `useMemoryEdits().create`, never by hand. Who uses what: `useProjectUsage`;
@@ -66,8 +71,8 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   signals a condition depends on: `World::Conditions.inputs_of`. A new kind of condition also needs a case there.
 - **Facts (H4.3):** `data.facts` (not in `data.rows`); pickers `FactQuestion`, `FactChange`, `PersonSelect` (`FactFields.tsx`); what follows from a changed fact in As if: `withKnowledge`
   (`src/utils/lines/situation.ts`), the same rules as `World::Facts` in fork `4_Systems_814_World_Facts.rb` (also `World::Journal`, `GamePlay::JournalPages`). "Not picked yet" is `NO_ENTRY`.
-  PSDK's menu has no journal button (only `quest_ui`): the owner decides whether it gets one.
-- World pages live under `/world/…` (Characters, Quests, Quest graph, Memory too); `/database/…` addresses of them only redirect.
+  The game's menu has a Journal button since H4.4 (`UI::JournalMenuButton`, fork 815), there once there is something to read.
+- World pages live under `/world/…` (Characters, Scenes, Quests with its view "All quests", Memory too); `/database/…` addresses of them only redirect.
 - **Play from here / checkpoints (H4.1):** one list of facts for As if, checkpoints and the game, by the ids of `factId`
   (`src/utils/lines/situation.ts`). A new kind of condition needs: `factId` + `describeFact`, `leafOf` (`src/utils/checkpoints/checkpointFacts.ts`) and
   `put` / `read` in fork `4_Systems_812_World_Checkpoints.rb`. Engine code that sets state without living through it runs inside `World::Signals.quietly`.
@@ -79,7 +84,6 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - Every graph uses `src/views/components/graph/*` and `useGraphHistory`; a new graph page uses them too, never its own keys,
   menu or arrows.
 - New i18n keys go into every `assets/i18n/*.json` (the owner synced M3's by hand), not only `en.json`.
-  Story events stays until H4.4 removes it (the owner has only tests in it); then only one event system remains.
 - Lines on any page go through `useLineApi` and `LineCard`; memory words live in `src/utils/memory/memoryThings.ts`.
 - Render tests need `npm i --no-save esbuild jsdom` once; run `custom/tests/render/run.sh` before `custom/tests/world/run.sh`
   (it exports the editor's files for the Studio -> game round trip).
@@ -88,21 +92,19 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   Fork Ruby must stay Ruby 3.0-compatible (PSDK ships Ruby 3.0.1).
   Hook PSDK methods with `alias_method` chaining (guarded by `unless method_defined?`), never `prepend`: project scripts
   alias the same methods and alias + prepend loops forever. Test new hooks with `world_compat_test.rb`.
-- Story events: editor `src/views/pages/database/StoryEvents.page.tsx`; runtime `custom/psdk-scripts/00200_story_events.rb`.
-  After editing the Ruby file run `node scripts/syncStoryScript.cjs` (Studio bundles it and installs it into
-  `<game>/scripts/` when the Story events page opens). PSDK only loads project scripts named `NNNNN_name.rb`.
+- Story events is gone (H4.4). `src/backendTasks/retireStoryEvents.ts` moves its script and data of a project into `backup_story_events/` when the project opens.
+  PSDK only loads project scripts named `NNNNN_name.rb`.
 - Claude cannot run PSDK or Studio. Each milestone ends with the owner playtesting in debug mode and sending console lines.
   PSDK source for audits: `git clone --depth 1 -b verdia/integration https://gitlab.com/DoranVale/pokemonsdk-verdia.git`.
 
 ## Checks to run before each delivery
 - `custom/tests/world/world_jobs_test.rb` walks a real player: `engine_harness.rb` loads PSDK's own Game_Character, Game_Player and
   Game_Map on a small text map (`$ground`). Use it (`REAL_ENGINE = true` before `event_harness`) for anything about steps, walls,
-  bumps and triggers. The timing check "emit with memory < 2 us" can fail on a slow build machine: compare with the last commit.
+  bumps and triggers. The timing checks "emit with memory < 2 us" and "choosing a line < 0.05 ms" can fail on a busy build machine: run them again, or compare with the last commit.
 - `npx tsc --noEmit -p .` (one upstream error in `@electron-forge/plugin-vite` is expected)
-- `npx eslint src/views/pages/database/StoryEvents.page.tsx` (0 errors)
+- `npx eslint` on the changed files (0 errors)
 - `npm i --no-save esbuild jsdom && sh custom/tests/render/run.sh` (every line PASS, no THROWN)
-- `sh custom/tests/runtime/run.sh <PSDK scripts folder>` (runs the runtime against PSDK's real quest code; needs Ruby 3.x)
-- `sh custom/tests/world/run.sh <PSDK fork scripts folder>` (world, event, dialogue and quest tests + benchmarks + Studio -> game round trips; every line PASS)
+- `sh custom/tests/world/run.sh <PSDK fork scripts folder>` (needs Ruby 3.x; world, event, dialogue, quest and scene tests + benchmarks + Studio -> game round trips; every line PASS)
 - `npm i --no-save esbuild playwright && node custom/tests/graph/run.mjs [screenshot folder]` (mouse and keyboard on the three
   graphs in a real Chromium; `CHROMIUM` = path of the browser, `PLAYWRIGHT` = a file next to a global playwright's node_modules)
 - `npm i --no-save esbuild playwright && node custom/tests/map/run.mjs [screenshot folder]` (the map view in Chromium; run it before

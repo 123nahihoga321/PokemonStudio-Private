@@ -353,7 +353,7 @@ old = Marshal.load(Marshal.dump($world))
 old.remove_instance_variable(:@facts)
 old.instance_variable_set(:@version, 4)
 start_game(old)
-check('a save from before H4.3 loads', $world.facts == {} && $world.version == 5)
+check('a save from before H4.3 loads', $world.facts == {} && $world.version == PFM::World::VERSION)
 start_game
 World::Signals.quietly do
   World::Facts.put(entry(1), :confirmed)

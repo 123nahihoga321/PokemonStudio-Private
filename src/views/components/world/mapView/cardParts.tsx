@@ -172,7 +172,7 @@ export const TryTalk = ({ talk, name, words }: { talk: Talk; name: string; words
     )}
     {talk.talked && (
       <div aria-label="They said" style={{ background: 'var(--field)', borderRadius: 8, padding: 8, marginTop: 4, whiteSpace: 'pre-wrap' }}>
-        {talk.said.length ? talk.said.map(({ from, line }, i) => <div key={i}>{words(from, line.text) || '(scene)'}{line.scene && <span className="muted"> ▶ then a scene plays</span>}</div>) : <span className="muted">They say nothing.</span>}
+        {talk.said.length ? talk.said.map(({ from, line, text }, i) => <div key={i}>{words(from, text) || '(scene)'}{line.scene && <span className="muted"> ▶ then a scene plays</span>}</div>) : <span className="muted">They say nothing.</span>}
       </div>
     )}
   </div>

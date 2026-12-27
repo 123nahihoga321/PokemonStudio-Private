@@ -27,7 +27,7 @@ export const describeCondition = (condition: StudioCondition, data: WorldLogicDa
       const who = !condition.who || condition.who === 'this' ? 'this person' : data.speakerName(condition.who);
       return {
         known: `the player knows ${name}`,
-        heard: `the player has only heard ${name}`,
+        heard: `the player heard ${name}, but isn’t sure yet`,
         confirmed: `the player knows that ${name} is true`,
         false: `the player knows that ${name} is false`,
         from: `${who} told the player ${name}`,
@@ -110,6 +110,10 @@ export const describeEffect = (effect: StudioEffect, data: WorldLogicData): stri
       return `give ${effect.pokemon || '?'} lv ${effect.level}`;
     case 'quest':
       return describeQuestEffect(effect, data);
+    case 'badge':
+      return `${effect.take ? 'lose' : 'get'} badge ${effect.badge}${effect.region && effect.region > 1 ? ` of region ${effect.region}` : ''}`;
+    case 'pokedex':
+      return 'get the Pokédex';
     case 'heal_party':
       return 'heal the party';
     case 'emit':
@@ -160,7 +164,7 @@ export const summarizeWorldCommand = (command: StudioEventCommand, data: WorldLo
     case 'emit_signal':
       return `${command.signal}${command.subject ? ` ${command.subject}` : ''}`;
     case 'play_conversation':
-      return command.conversation ? `Plays ${command.conversation}` : 'Pick a conversation';
+      return command.conversation ? `Plays ${command.conversation}` : 'Pick a scene';
     case 'say_line':
       return `The best ${command.kind === 'talk' ? 'talk line' : command.kind} that fits now`;
     default:

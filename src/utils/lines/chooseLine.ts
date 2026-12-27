@@ -1,4 +1,4 @@
-import type { StudioLine, StudioLineOwner } from '@modelEntities/line';
+import { lineWordings, type StudioLine, type StudioLineOwner, type StudioLineWording } from '@modelEntities/line';
 import type { StudioCondition } from '@modelEntities/worldLogic';
 import { expandWhen, type EntryLookup } from '@utils/memory/situations';
 
@@ -39,14 +39,16 @@ export type LineMarks = {
   heard: Record<number, 'before' | 'today'>;
   /** said since the player entered the map */
   visit: number[];
-  /** small talk said in the current round */
+  /** said in the current round */
   round: number[];
   /** said last */
   last?: number;
+  /** how many wordings of a line were said this time around */
+  wordings?: Record<number, number>;
 };
 export const NO_MARKS: LineMarks = { heard: {}, visit: [], round: [] };
 
-export type NotChosen = 'empty' | 'once' | 'daily' | 'visit' | 'when' | 'must' | 'news' | 'small' | 'facts' | 'round' | 'last' | 'own';
+export type NotChosen = 'empty' | 'once' | 'daily' | 'visit' | 'when' | 'first' | 'unheard' | 'turns' | 'facts' | 'round' | 'last' | 'own';
 /**
  * Lines of one kind from one speaker's file. A person placed on the map with words of their own (H2) has two: their own
  * first, then what everyone of their type says. Each keeps its own marks: news said by one sailor is heard from them all.
@@ -65,7 +67,7 @@ export type SourceChoice = {
   from: number;
   /** per source: why every other line of the kind is not said */
   reasons: Map<number, NotChosen>[];
-  /** every small talk line was said this round: the round starts again (marks of this kind are forgotten, in every source) */
+  /** every line that takes turns was said this round: the round starts again (marks of this kind are forgotten, in every source) */
   newRound: boolean;
 };
 
@@ -91,22 +93,17 @@ export const chooseFrom = (sources: LineSource[], last?: { from: number; key: nu
       if (reason) reasons[from].set(line.key, reason);
       return !reason;
     });
-    const news = fits.filter((line) => line.role === 'news' && !heard[line.key]);
-    return {
-      fits,
-      must: fits.filter((line) => line.role === 'must'),
-      news,
-      small: fits.filter((line) => line.role === 'small' || (line.role === 'news' && !news.includes(line))),
-    };
+    const turns = fits.filter((line) => line.priority === 'turns');
+    return { fits, first: fits.filter((line) => line.priority === 'first'), unheard: turns.filter((line) => !heard[line.key]), turns };
   });
   const done = (from: number, best: StudioLine[], newRound = false): SourceChoice => ({ best, from: Math.max(from, 0), reasons, newRound });
   if (groups.every((group) => !group.fits.length)) return done(0, []);
 
-  for (const role of ['must', 'news'] as const) {
-    const from = groups.findIndex((group) => group[role].length);
+  for (const step of ['first', 'unheard'] as const) {
+    const from = groups.findIndex((group) => group[step].length);
     if (from < 0) continue;
-    const group = groups[from][role];
-    groups.forEach(({ fits }, at) => drop(at, at === from ? fits.filter((line) => !group.includes(line)) : fits, role));
+    const group = groups[from][step];
+    groups.forEach(({ fits }, at) => drop(at, at === from ? fits.filter((line) => !group.includes(line)) : fits, step));
     const factsOf = sources[from].facts;
     const facts = Math.max(...group.map(factsOf));
     drop(from, group.filter((line) => factsOf(line) !== facts), 'facts');
@@ -117,23 +114,23 @@ export const chooseFrom = (sources: LineSource[], last?: { from: number; key: nu
   }
 
   // the first source that has something other than the line said last time (else that line again)
-  const turns = (role: 'fits' | 'small', newRound: boolean) => {
-    const from = groups.findIndex((group, at) => group[role].some((line) => !isLast(at, line)));
-    if (from < 0) return done(groups.findIndex((group) => group[role].length), groups.flatMap((group) => group[role]), newRound);
+  const turns = (list: 'fits' | 'turns', newRound: boolean) => {
+    const from = groups.findIndex((group, at) => group[list].some((line) => !isLast(at, line)));
+    if (from < 0) return done(groups.findIndex((group) => group[list].length), groups.flatMap((group) => group[list]), newRound);
     groups.forEach((group, at) => {
-      if (at !== from) drop(at, group[role], 'own');
-      drop(at, group[role].filter((line) => isLast(at, line)), 'last');
+      if (at !== from) drop(at, group[list], 'own');
+      drop(at, group[list].filter((line) => isLast(at, line)), 'last');
     });
-    return done(from, groups[from][role].filter((line) => !isLast(from, line)), newRound);
+    return done(from, groups[from][list].filter((line) => !isLast(from, line)), newRound);
   };
-  if (groups.every((group) => !group.small.length)) return turns('fits', false);
+  if (groups.every((group) => !group.turns.length)) return turns('fits', false);
 
-  groups.forEach(({ fits, small }, at) => drop(at, fits.filter((line) => !small.includes(line)), 'small'));
-  const fresh = groups.map(({ small }, at) => small.filter((line) => !sources[at].marks.round.includes(line.key) && !isLast(at, line)));
+  groups.forEach(({ fits, turns: taking }, at) => drop(at, fits.filter((line) => !taking.includes(line)), 'turns'));
+  const fresh = groups.map(({ turns: taking }, at) => taking.filter((line) => !sources[at].marks.round.includes(line.key) && !isLast(at, line)));
   const from = fresh.findIndex((lines) => lines.length);
-  if (from < 0) return turns('small', true);
-  groups.forEach(({ small }, at) => {
-    drop(at, small.filter((line) => !fresh[at].includes(line)), 'round');
+  if (from < 0) return turns('turns', true);
+  groups.forEach(({ turns: taking }, at) => {
+    drop(at, taking.filter((line) => !fresh[at].includes(line)), 'round');
     if (at !== from) drop(at, fresh[at], 'own');
   });
   return done(from, fresh[from]);
@@ -151,9 +148,17 @@ export const chooseLine = (lines: StudioLine[], holds: LineSource['holds'], fact
 export const afterSaying = (marks: LineMarks, kindKeys: number[], choice: Pick<LineChoice, 'newRound'>, said: StudioLine): LineMarks => {
   const round = choice.newRound ? marks.round.filter((key) => !kindKeys.includes(key)) : marks.round;
   return {
+    ...marks,
     heard: { ...marks.heard, [said.key]: 'today' },
     visit: [...marks.visit, said.key],
     round: [...round, said.key],
     last: said.key,
+    ...(said.wordings.length && { wordings: { ...marks.wordings, [said.key]: ((marks.wordings?.[said.key] ?? 0) + 1) % (said.wordings.length + 1) } }),
   };
+};
+
+/** The wording a line is said with now (World::Lines.wording) */
+export const nextWording = (line: StudioLine, marks: LineMarks): StudioLineWording | undefined => {
+  const all = lineWordings(line);
+  return all[(marks.wordings?.[line.key] ?? 0) % Math.max(all.length, 1)];
 };

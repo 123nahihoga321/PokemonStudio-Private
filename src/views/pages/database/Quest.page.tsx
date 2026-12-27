@@ -10,15 +10,45 @@ import { WorldBoundary, WorldSection, WorldShell } from '@components/worldLogic/
 import { useQuestPage } from '@src/hooks/usePage';
 import { useDialogsRef } from '@src/hooks/useDialogsRef';
 import { useOpenRequest } from '@src/hooks/useProjectUsage';
-import { useQuestProblemContext, useStoryEventsFile } from '@src/hooks/useQuestDesign';
+import { useQuestProblemContext } from '@src/hooks/useQuestDesign';
 import { QuestEditorAndDeletionKeys, QuestEditorOverlay } from '@components/database/quest/editors/QuestEditorOverlay';
 import { isClassicQuest, START_NODE } from '@utils/quests/questDesign';
 import { questProblems } from '@utils/quests/questProblems';
 import React, { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { QuestOverview } from '@components/database/quest/QuestOverview';
 
 type Tab = 'quest' | 'stages' | 'used' | 'problems';
 
+/** One quest, or all of them with what needs what */
+const ViewSwitch = ({ overview }: { overview: boolean }) => {
+  const [, setParams] = useSearchParams();
+  return (
+    <>
+      <button className="tab" disabled={!overview} onClick={() => setParams({}, { replace: true })}>
+        One quest
+      </button>
+      <button className="tab" disabled={overview} title="All quests as a graph: which one needs which" onClick={() => setParams({ view: 'overview' }, { replace: true })}>
+        All quests
+      </button>
+    </>
+  );
+};
+
 export const QuestPage = () => {
+  const [params] = useSearchParams();
+  if (params.get('view') !== 'overview') return <OneQuest />;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, height: '100%' }}>
+      <WorldShell style={{ flex: 'none', gap: 2, padding: '10px 16px 0' }}>
+        <ViewSwitch overview />
+      </WorldShell>
+      <QuestOverview />
+    </div>
+  );
+};
+
+const OneQuest = () => {
   const dialogsRef = useDialogsRef<QuestEditorAndDeletionKeys>();
   const { quest, cannotDelete } = useQuestPage();
   const { t } = useTranslation();
@@ -26,8 +56,7 @@ export const QuestPage = () => {
   const [earningIndex, setEarningIndex] = useState(0);
   const [tab, setTab] = useState<Tab>('quest');
   const [selection, setSelection] = useState({ quest: '', node: START_NODE });
-  const storyEvents = useStoryEventsFile();
-  const context = useQuestProblemContext(storyEvents);
+  const context = useQuestProblemContext();
   const problems = useMemo(() => questProblems(quest, context), [quest, context]);
   const uses = context.usage.byQuest.get(quest.dbSymbol) ?? [];
   const warnings = problems.filter((problem) => problem.level === 'warning').length;
@@ -54,6 +83,9 @@ export const QuestPage = () => {
               {label}
             </button>
           ))}
+          <span style={{ marginLeft: 'auto', display: 'flex', gap: 2 }}>
+            <ViewSwitch overview={false} />
+          </span>
         </WorldShell>
         {tab === 'quest' ? (
           <PageContainerStyle>
@@ -100,7 +132,7 @@ export const QuestPage = () => {
                 />
               )}
               {tab === 'used' && <QuestUsedBy uses={uses} />}
-              {tab === 'problems' && <QuestProblems quest={quest.dbSymbol} problems={problems} storyEvents={storyEvents} onOpen={openNode} />}
+              {tab === 'problems' && <QuestProblems quest={quest.dbSymbol} problems={problems} onOpen={openNode} />}
             </WorldBoundary>
           </WorldShell>
         )}

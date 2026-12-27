@@ -102,7 +102,8 @@ const situationProblems = (entry: StudioWorldStateEntry, { data, quests }: Memor
   if (!answers) return undefined;
   if (!answers.possible) return add('It can never be true: its questions exclude each other.');
   if (answers.certain) return add('It is always true.');
-  if (answers.atStart && entry.then?.length) add('It is already true in a new game. Its Then runs when it becomes true again after having been false.', 'info');
+  if (entry.scene && !data.conversations.includes(entry.scene)) add(`It plays the scene ${entry.scene}, which does not exist.`);
+  if (answers.atStart && (entry.then?.length || entry.scene)) add('It is already true in a new game. Its Then runs when it becomes true again after having been false.', 'info');
   return undefined;
 };
 
@@ -128,7 +129,7 @@ export const memoryProblems = (context: MemoryProblemContext): MemoryProblem[] =
     if (entry.tags.includes('engine') || entry.tags.includes('rmxp') || scripts.includes(fullName)) return;
     const read = uses.some((use) => use.kind === 'reads') || shownInTexts.has(fullName) || (entry.meter && entry.meter.show.see !== 'never');
     if (isSituation(entry)) {
-      if (!read && !entry.then?.length) add('No When uses it, and it has no Then.', 'info');
+      if (!read && !entry.then?.length && !entry.scene) add('No When uses it, and it has no Then.', 'info');
       return;
     }
     const changed = uses.some((use) => use.kind === 'changes') || !!entry.meter?.daily;

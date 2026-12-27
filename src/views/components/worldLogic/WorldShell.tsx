@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 
-/** Page frame of the world pages; Studio's theme tokens only (same look as the Story events page) */
+/** Page frame of the world pages; Studio's theme tokens only */
 export const WorldShell = styled.div`
   --card: ${({ theme }) => theme.colors.dark16};
   --panel: ${({ theme }) => theme.colors.dark12};

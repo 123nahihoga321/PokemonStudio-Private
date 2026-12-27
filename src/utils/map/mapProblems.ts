@@ -84,7 +84,7 @@ export const mapProblems = (things: MapThing[], { projectData, map, size, data, 
     if (event && 'characterType' in event && thing.kind === 'person' && (event.character || event.characterType !== type))
       add(`Their event says it is ${event.character || event.characterType || 'nobody'}: conditions about “this person” may not fit.`, 'info');
     if (file)
-      lineProblems(asPlacedPerson(file, placement), { data, quests: quests ?? {}, characters: characters ?? {}, conversations: conversations ?? {}, text: (id) => text(peopleFile(map.id), id) }).forEach(
+      lineProblems(asPlacedPerson(file, placement), { data, quests: quests ?? {}, characters: characters ?? {}, conversations: conversations ?? {}, text: (id) => text(peopleFile(map.id), id), around: projectData }).forEach(
         (problem) => (problem.level === 'warning' || thing.kind === 'sign') && add(problem.text, problem.level),
       );
     const shared = placement.shared ? (characterTypes?.[type]?.lines.length ?? 0) : 0;

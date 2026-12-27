@@ -6,20 +6,20 @@ import { buildQuestUsage, type MemoryUse, type QuestUsage, type QuestUsageIndex,
 const INPUTS = ['events', 'conversations', 'characters', 'characterTypes', 'quests', 'eventPlacements', 'shops', 'worldStates', 'groups'] as const;
 /** One index for all pages: built when something it reads changed, then kept while going from page to page */
 let last: { inputs: unknown[]; index: QuestUsageIndex } | undefined;
-const usageOf = (projectData: ProjectData, storyEvents: string) => {
-  const inputs = [...INPUTS.map((key) => projectData[key]), storyEvents];
-  if (!last || inputs.some((input, i) => input !== last?.inputs[i])) last = { inputs, index: buildQuestUsage(projectData, storyEvents) };
+const usageOf = (projectData: ProjectData) => {
+  const inputs = INPUTS.map((key) => projectData[key]);
+  if (!last || inputs.some((input, i) => input !== last?.inputs[i])) last = { inputs, index: buildQuestUsage(projectData) };
   return last.index;
 };
-export const useProjectUsage = (storyEvents = ''): QuestUsageIndex => {
+export const useProjectUsage = (): QuestUsageIndex => {
   const [{ projectData }] = useGlobalState();
-  return usageOf(projectData, storyEvents);
+  return usageOf(projectData);
 };
 
 type Selected = 'event' | 'conversation' | 'character' | 'map' | 'shop' | 'quest' | 'group';
 export const USAGE_SOURCES: Record<QuestUsage['source'], { title: string; path: string; selected?: Selected }> = {
   event: { title: 'Events', path: '/world/events', selected: 'event' },
-  conversation: { title: 'Conversations', path: '/world/conversations', selected: 'conversation' },
+  conversation: { title: 'Scenes', path: '/world/scenes', selected: 'conversation' },
   character: { title: 'Characters', path: '/world/characters', selected: 'character' },
   type: { title: 'Background types', path: '/world/characters', selected: 'character' },
   map: { title: 'On maps (people, things, doors)', path: '/world/view', selected: 'map' },
@@ -27,7 +27,6 @@ export const USAGE_SOURCES: Record<QuestUsage['source'], { title: string; path: 
   quest: { title: 'Quests', path: '/world/quests', selected: 'quest' },
   memory: { title: 'Memory (meters, situations)', path: '/world/memory' },
   group: { title: 'Wild Pokémon groups', path: '/database/groups', selected: 'group' },
-  story: { title: 'Story events (older system)', path: '/database/story-events' },
 };
 
 /** Goes to the page of something, and there to the line, stage, person or entry */

@@ -15,7 +15,7 @@ const REASONS_SHOWN = 12;
 /** What would they say, and why not something else? Only the facts these lines ask about can be changed */
 export const WhyPanel = ({ api, now, onOpen, onHide }: { api: LineApi; now: SituationApi; onOpen: (key: number) => void; onHide: () => void }) => {
   const { speaker } = api;
-  const words = (line: StudioLine) => (line.text === null ? '' : api.text(line.text)).split('\n')[0].trim() || (line.scene ? '(scene)' : '(empty)');
+  const words = (line: StudioLine, text = line.text) => (text === null ? '' : api.text(text)).split('\n')[0].trim() || (line.scene ? '(scene)' : '(empty)');
   const kinds = ORDER.filter((kind) => LINE_KINDS.includes(kind) && speaker.lines.some((line) => line.kind === kind));
   const find = (key: number) => speaker.lines.find((line) => line.key === key);
   const link = (line: StudioLine) => (
@@ -23,7 +23,10 @@ export const WhyPanel = ({ api, now, onOpen, onHide }: { api: LineApi; now: Situ
       “{words(line)}”
     </span>
   );
-  const said = now.said.map(({ key }) => find(key)).filter((line): line is StudioLine => !!line);
+  const said = now.said.flatMap(({ key, text }) => {
+    const line = find(key);
+    return line ? [{ line, text }] : [];
+  });
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'baseline' }}>
@@ -52,9 +55,9 @@ export const WhyPanel = ({ api, now, onOpen, onHide }: { api: LineApi; now: Situ
       </div>
       {said.length > 0 && (
         <div style={{ background: 'var(--field)', borderRadius: 8, padding: 8, marginBottom: 8 }} aria-label="They said">
-          {said.map((line) => (
+          {said.map(({ line, text }) => (
             <div key={line.key}>
-              {api.name}: {words(line)}
+              {api.name}: {words(line, text)}
               {line.scene && <span className="muted"> ▶ then a scene plays</span>}
               {line.then.length > 0 && <span className="muted"> (its Then is not applied here)</span>}
             </div>

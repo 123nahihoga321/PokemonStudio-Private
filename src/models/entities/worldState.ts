@@ -107,6 +107,8 @@ export const WORLD_STATE_ENTRY_VALIDATOR = z
     when: CONDITION_VALIDATOR.optional(),
     then: EFFECT_LIST_VALIDATOR.optional(),
     repeat: z.enum(['once', 'every']).optional(),
+    /** a situation: scene of World › Scenes played at the next quiet moment after it became true (H4.4) */
+    scene: z.string().optional(),
   })
   .superRefine((entry, ctx) => {
     const problem = worldStateEntryProblem(entry as StudioWorldStateEntry);
@@ -133,8 +135,8 @@ export const WORLD_STATE_IDS_VALIDATOR = z.object({
   nextText: z.number().int().nonnegative().optional(),
   /** days that count at once for changes per day when the game follows the computer's clock (7 when not said) */
   daysAway: z.number().int().positive().optional(),
-  /** titles of the journal's pages, texts of MEMORY_CSV_FILE_ID; the engine's own words when not said */
-  journal: z.object({ facts: FACT_TEXT, standing: FACT_TEXT }).optional(),
+  /** titles of the journal's pages and of its button in the game's menu, texts of MEMORY_CSV_FILE_ID; the engine's own words when not said */
+  journal: z.object({ facts: FACT_TEXT, standing: FACT_TEXT, menu: FACT_TEXT }).optional(),
 });
 export const DAYS_AWAY = 7;
 export type StudioWorldStateIds = z.infer<typeof WORLD_STATE_IDS_VALIDATOR>;

@@ -11,8 +11,6 @@ export type WorldStateImportSourcesOutput = {
   switches: (string | null)[];
   /** Variable names from Data/System.rxdata, indexed by variable id */
   variables: (string | null)[];
-  /** Content of Data/story_events.json, or '' when the project has none */
-  storyEvents: string;
 };
 
 const names = (value: unknown): (string | null)[] =>
@@ -29,10 +27,8 @@ const worldStateImportSources = async (payload: WorldStateImportSourcesInput): P
     switches = names(system['@switches']);
     variables = names(system['@variables']);
   }
-  const storyPath = path.join(payload.projectPath, 'Data', 'story_events.json');
-  const storyEvents = fs.existsSync(storyPath) ? await fsPromises.readFile(storyPath, { encoding: 'utf-8' }) : '';
-  log.info('world-state-import-sources/success', { switches: switches.length, variables: variables.length, story: storyEvents.length > 0 });
-  return { switches, variables, storyEvents };
+  log.info('world-state-import-sources/success', { switches: switches.length, variables: variables.length });
+  return { switches, variables };
 };
 
 export const registerWorldStateImportSources = defineBackendServiceFunction('world-state-import-sources', worldStateImportSources);

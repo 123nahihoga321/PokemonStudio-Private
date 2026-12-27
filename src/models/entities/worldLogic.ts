@@ -110,6 +110,10 @@ export const EFFECT_VALIDATOR = z.discriminatedUnion('kind', [
   }),
   // who: the listener (tell, learn), or who told the player (hear); whoever is talking when not said
   z.object({ kind: z.literal('fact'), uid: z.number().int().positive(), do: z.enum(FACT_CHANGES), who: z.string().optional() }),
+  // the player's card (H4.4); region: 1 when not said, as in the badge question; take: lost again
+  z.object({ kind: z.literal('badge'), badge: z.number().int().min(1).max(8), region: z.number().int().min(1).max(6).optional(), take: z.boolean().optional() }),
+  // its button in the menu
+  z.object({ kind: z.literal('pokedex') }),
   z.object({ kind: z.literal('heal_party') }),
   z.object({ kind: z.literal('emit'), signal: z.string().regex(/^custom\.[a-z0-9_.]+$/, 'Custom signals start with custom.'), subject: z.string().optional() }),
   z.object({ kind: z.literal('script'), code: z.string() }),
@@ -187,6 +191,9 @@ export const newEffect = (kind: StudioEffectKind, firstUid = 1): StudioEffect =>
       return { kind, pokemon: '', level: 5 };
     case 'quest':
       return { kind, quest: '', action: 'start' };
+    case 'badge':
+      return { kind, badge: 1 };
+    case 'pokedex':
     case 'heal_party':
       return { kind };
     case 'emit':

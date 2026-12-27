@@ -7,7 +7,7 @@ import { isBandOp, NO_ENTRY, type StudioCondition, type StudioConditionLeaf, typ
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
-import { conversationProblems, EMPTY_CONVERSATION } from '@utils/dialogue/conversationProblems';
+import { conversationProblems, EMPTY_CONVERSATION, type SceneSurroundings } from '@utils/dialogue/conversationProblems';
 import { memoryThing, splitLineSubject } from '@utils/memory/memoryThings';
 import { walkJson } from '@utils/quests/questDesign';
 import { questReferenceProblems } from '@utils/quests/questProblems';
@@ -31,6 +31,8 @@ export type LineProblemContext = {
   characters: Record<string, StudioCharacter>;
   conversations: Record<string, StudioConversation>;
   text: (id: number) => string;
+  /** what scenes written in lines can name */
+  around?: SceneSurroundings;
 };
 
 const speakerSets = new WeakMap<object, Set<string>>();
@@ -105,12 +107,12 @@ const KIND_NAMES: Record<StudioLineKind, string> = { talk: 'talk line', greeting
 export const lineProblems = (speaker: StudioSpeaker, context: LineProblemContext): LineProblem[] => {
   const { data, quests, characters, conversations, text } = context;
   const problems: LineProblem[] = [];
-  /** per kind, a must-say line said every time and always fitting (nothing else is ever said), and a small talk line always fitting (fallbacks are never said) */
+  /** per kind, an "always first" line said every time and always fitting (nothing else is ever said), and one taking turns that always fits ("only if nothing else fits" is never said) */
   const blocker = new Map<StudioLineKind, StudioLine>();
-  const smallAlways = new Map<StudioLineKind, StudioLine>();
+  const turnAlways = new Map<StudioLineKind, StudioLine>();
   speaker.lines.filter((line) => alwaysThere(line, data)).forEach((line) => {
-    if (line.role === 'must' && !blocker.has(line.kind)) blocker.set(line.kind, line);
-    if ((line.role === 'small' || line.role === 'news') && !smallAlways.has(line.kind)) smallAlways.set(line.kind, line);
+    if (line.priority === 'first' && !blocker.has(line.kind)) blocker.set(line.kind, line);
+    if (line.priority === 'turns' && !turnAlways.has(line.kind)) turnAlways.set(line.kind, line);
   });
   const quote = (line: StudioLine) => `“${line.text === null ? '(scene)' : text(line.text).split('\n')[0].slice(0, 30)}”`;
   speaker.lines.forEach((line) => {
@@ -120,20 +122,23 @@ export const lineProblems = (speaker: StudioSpeaker, context: LineProblemContext
     const gone = missingOwner(line.owner, quests);
     if (gone) add(`It belongs to ${gone}, which does not exist, so it is never said.`, 'warning', true);
     else if (contradictsOwner({ ...line, when: expandWhen(line.when, data) })) add('Its When can never be true during the quest stage or ending it belongs to.');
-    const must = blocker.get(line.kind);
-    if (must && must !== line) add(`Never said: ${quote(must)} must be said every time and always fits.`);
-    else if (line.role === 'fallback' && smallAlways.has(line.kind)) add(`Never said: small talk like ${quote(smallAlways.get(line.kind) as StudioLine)} always fits.`);
-    if (line.role === 'news' && line.repeat === 'visit') add('News is said once anyway: "once per visit" only matters after, when it takes turns with the small talk.', 'info');
+    const first = blocker.get(line.kind);
+    if (first && first !== line) add(`Never said: ${quote(first)} is always first, always fits and can be said every time.`);
+    else if (line.priority === 'last' && turnAlways.has(line.kind)) add(`Never said: ${quote(turnAlways.get(line.kind) as StudioLine)} always fits, so there is always something else.`);
+    if (line.wasNews) add('It was “News” without a When. It still comes before what was heard already, but no longer before other new lines. Before everything else, once: “Always first” and “only once, ever”.', 'info');
+    line.wordings.forEach((wording, i) => !text(wording.text).trim() && add(`Wording ${i + 2} has no text: they would say nothing that time.`));
     if (line.when) conditionProblems(line.when, 'when').forEach((problem) => add(problem));
     effectProblems(line.then).forEach((problem) => add(problem));
     [...questReferenceProblems([line.when, line.then, line.scene], quests), ...memoryReferenceProblems([line.when, line.then, line.scene], data)].forEach((problem) => add(problem));
-    if (speaker.klass === 'Character' && line.emotion && line.kind !== 'bark' && speaker.portraits.length && characterPortrait(speaker, line.emotion)?.emotion !== line.emotion)
-      add(`No "${line.emotion}" portrait: ${characterPortrait(speaker, line.emotion) ? 'the neutral one is shown' : 'none is shown'}.`, 'info');
+    if (speaker.klass === 'Character' && line.kind !== 'bark' && speaker.portraits.length)
+      new Set([line.emotion, ...line.wordings.map(({ emotion }) => emotion)]).forEach((emotion) => {
+        if (emotion && characterPortrait(speaker, emotion)?.emotion !== emotion) add(`No "${emotion}" portrait: ${characterPortrait(speaker, emotion) ? 'the neutral one is shown' : 'none is shown'}.`, 'info');
+      });
     if (line.scene && 'conversation' in line.scene) {
-      if (!line.scene.conversation) add('Pick the conversation it plays.');
+      if (!line.scene.conversation) add('Pick the scene it plays.');
       else if (!conversations[line.scene.conversation]) add(`It plays ${line.scene.conversation}, which does not exist.`);
     } else if (line.scene) {
-      conversationProblems(sceneAsConversation(speaker, line), characters, text)
+      conversationProblems(sceneAsConversation(speaker, line), characters, text, context.around ?? { conversations })
         .filter((problem) => problem.text !== EMPTY_CONVERSATION)
         .forEach((problem) => add(`Scene: ${problem.text}`));
       if (!line.scene.blocks.length) add('Its scene is empty.', words ? 'info' : 'warning');

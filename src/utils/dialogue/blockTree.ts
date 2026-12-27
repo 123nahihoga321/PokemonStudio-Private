@@ -1,4 +1,4 @@
-import type { StudioConversation, StudioConversationBlock, StudioConversationBlockKind } from '@modelEntities/conversation';
+import { withInnerLists, type StudioConversation, type StudioConversationBlock, type StudioConversationBlockKind } from '@modelEntities/conversation';
 import { ALWAYS } from '@modelEntities/worldLogic';
 
 // Immutable edits of a conversation's nested blocks, by block id.
@@ -7,11 +7,7 @@ type Lists = StudioConversationBlock[];
 
 /** Applies fn to every list of blocks (top level, option blocks, then/else) */
 const mapLists = (blocks: Lists, fn: (list: Lists) => Lists): Lists =>
-  fn(blocks).map((block) => {
-    if (block.kind === 'choice') return { ...block, options: block.options.map((o) => ({ ...o, blocks: mapLists(o.blocks, fn) })) };
-    if (block.kind === 'branch') return { ...block, then: mapLists(block.then, fn), else: mapLists(block.else, fn) };
-    return block;
-  });
+  fn(blocks).map((block) => withInnerLists(block, (list) => mapLists(list, fn)));
 
 export const updateBlock = (blocks: Lists, id: string, fn: (block: StudioConversationBlock) => StudioConversationBlock): Lists =>
   mapLists(blocks, (list) => list.map((block) => (block.id === id ? fn(block) : block)));
@@ -84,6 +80,22 @@ export const createBlock = (kind: StudioConversationBlockKind, ids: Conversation
       return { id, kind, target: '' };
     case 'end':
       return { id, kind, outcome: '' };
+    case 'wait':
+      return { id, kind, seconds: 1 };
+    case 'sound':
+      return { id, kind, do: 'play', channel: 'se', file: '', volume: 100, pitch: 100, seconds: 1, creature: '' };
+    case 'screen':
+      return { id, kind, do: 'dark', seconds: 0.5, wait: true };
+    case 'bubble':
+      return { id, kind, who: 'this', emotion: 'exclamation', wait: true };
+    case 'picture':
+      return { id, kind, do: 'show', file: '', seconds: 0.5 };
+    case 'go_to':
+      return { id, kind, to: null };
+    case 'battle':
+      return { id, kind, with: 'trainer', trainer: '', creature: '', level: 5, canLose: false, canFlee: true, win: [], lose: [], flee: [] };
+    case 'scene':
+      return { id, kind, scene: '' };
   }
 };
 

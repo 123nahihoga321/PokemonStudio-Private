@@ -4,7 +4,7 @@ import React from 'react';
 import '../render/i18n_stub';
 import '@xyflow/react/dist/style.css';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ThemeProvider } from 'styled-components';
 import theme from '../../../src/AppTheme';
 import GlobalStyle from '../../../src/AppGlobalStyle';
@@ -20,6 +20,7 @@ const { CheckpointsPage } = require('../../../src/views/pages/world/Checkpoints.
 const { PlayButton } = require('../../../src/views/components/buttons/PlayButton');
 const { QUEST_VALIDATOR } = require('../../../src/models/entities/quest');
 const { ENCOUNTER_VALIDATOR } = require('../../../src/models/entities/groupEncounter');
+const { ScenesPage } = require('../../../src/views/pages/world/Scenes.page');
 const { MemoryPage } = require('../../../src/views/pages/world/Memory.page');
 const { WorldNavigation } = require('../../../src/views/components/world/WorldNavigation');
 const { ShopsPage } = require('../../../src/views/pages/database/Shops.page');
@@ -122,13 +123,15 @@ if (new URLSearchParams(location.search).get('page') === 'play') {
 
 const Pages = () => {
   const [state] = useGlobalState();
-  Object.assign(window, { go: useNavigate() });
+  const { pathname } = useLocation();
+  Object.assign(window, { go: useNavigate(), path: () => pathname });
   return (
     <Routes>
       {/* as in World.Router.page: the list of maps on the left */}
       <Route path="/world/view" element={<RouterPageStyle><div style={{ width: 320, flex: 'none' }} /><MapViewPage listShown onToggleList={() => {}} /></RouterPageStyle>} />
       <Route path="/world/checkpoints" element={<RouterPageStyle><CheckpointsPage /></RouterPageStyle>} />
       <Route path="/world/characters" element={<RouterPageStyle><CharactersPage /></RouterPageStyle>} />
+      <Route path="/world/scenes" element={<RouterPageStyle><ScenesPage /></RouterPageStyle>} />
       <Route path="/world/memory" element={<RouterPageStyle><WorldNavigation /><MemoryPage /></RouterPageStyle>} />
       <Route path="/database/shops" element={<ShopsPage />} />
       <Route path="*" element={<div data-page>event {state.selectedDataIdentifier.event}</div>} />

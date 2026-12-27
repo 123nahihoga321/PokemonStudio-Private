@@ -348,7 +348,7 @@ old = Marshal.load(Marshal.dump($world))
 old.instance_variable_set(:@version, 3)
 set_state('v.log', 0)
 start_game(old)
-check('a save from before H4.2: situations take their present value, no Then runs', state('v.log').zero? && $world.situations[20] == true && $world.version == 5)
+check('a save from before H4.2: situations take their present value, no Then runs', state('v.log').zero? && $world.situations[20] == true && $world.version == PFM::World::VERSION)
 log = ->(value) { { kind: 'state', uid: 2, op: 'eq', value: value } }
 write('worldStates/w', klass: 'StateGroup', id: 2, dbSymbol: 'w', entries: [3, 2, 1].map { |i| situation(30 + i, "turn_#{i}", log.(i), [set(2, i % 3 + 1)], repeat: 'every') })
 compile

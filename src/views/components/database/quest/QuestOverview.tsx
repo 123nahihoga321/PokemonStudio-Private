@@ -9,7 +9,7 @@ import { GraphToolbar, historyMenuItems } from '@components/graph/GraphToolbar';
 import { selectedOnTop, useArrowDrag } from '@components/graph/useArrowDrag';
 import { useGraphHistory } from '@hooks/useGraphHistory';
 import { useProjectQuests } from '@hooks/useProjectData';
-import { useQuestProblemContext, useStoryEventsFile } from '@hooks/useQuestDesign';
+import { useQuestProblemContext } from '@hooks/useQuestDesign';
 import type { StudioQuest } from '@modelEntities/quest';
 import { questProblems } from '@utils/quests/questProblems';
 import { getEntityNameText } from '@utils/ReadingProjectText';
@@ -82,7 +82,7 @@ const Graph = () => {
   const { projectDataValues: quests, setProjectDataValues, setSelectedDataIdentifier, state } = useProjectQuests();
   const navigate = useNavigate();
   const flow = useReactFlow();
-  const context = useQuestProblemContext(useStoryEventsFile());
+  const context = useQuestProblemContext();
   // what would not work in each quest, counted once per change of the project
   const warnings = useMemo(
     () => Object.fromEntries(Object.values(context.quests).map((quest) => [quest.dbSymbol, questProblems(quest, context).filter((p) => p.level === 'warning').length])),
@@ -235,8 +235,8 @@ const Graph = () => {
   );
 };
 
-/** Visual quest dependency editor */
-export const QuestGraphPage = () => (
+/** World › Quests, "All quests": which quest needs which (a page of its own until H4.4) */
+export const QuestOverview = () => (
   <ReactFlowProvider>
     <Graph />
   </ReactFlowProvider>
