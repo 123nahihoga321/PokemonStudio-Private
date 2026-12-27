@@ -120,4 +120,6 @@ const startPSDKWithArgs = (projectPath: string, ...args: string[]) => {
 
 export const startPSDKDebug = (projectPath: string) => startPSDKWithArgs(projectPath, 'debug');
 export const startPSDKFastDebug = (projectPath: string) => startPSDKWithArgs(projectPath, 'debug', 'skip_title');
+/** Debug mode, straight to what Data/checkpoints/_start.json says (Play from here, checkpoints) */
+export const startPSDKFromCheckpoint = (projectPath: string) => startPSDKWithArgs(projectPath, 'debug', 'skip_title', 'play_from');
 export const startPSDKWorldmap = (projectPath: string) => startPSDKWithArgs(projectPath, '--worldmap');

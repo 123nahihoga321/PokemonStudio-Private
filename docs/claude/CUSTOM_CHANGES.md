@@ -62,6 +62,9 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_809_World_Lines.rb` (H2.2) | a talk runs jobs before and after the lines; `Lines.split`, `Interpreter#world_speak`, `#world_speech_prefix`; a gift that does not fit leaves its line unsaid |
 | `scripts/4_Systems_810_World_Places.rb` (H2.2) | things (`thing`), jobs of placements and characters; people whose way is free leave or stand beside it (`Jobs::Aside`); `zone`, `zone_here`, `stepped_aside` |
 | `scripts/tools/Studio2PSDK.rb`, `scripts/script_index.txt` (H2.2) | folder `shops` -> `:world_shops`; loads the 811 file after 810 |
+| `scripts/4_Systems_812_World_Checkpoints.rb` (new, H4.1), `script_index.txt` (after 811) | `World::Checkpoints` (start from `Data/checkpoints/_start.json`, facts set and read back, F9 keeps a moment); `PFM::World#put_count`, `put_since`, `put_within`; aliases on `GamePlay::Save.save_filename` (test plays: `playtest_…`), `Scene_Title#action_play_game`, `Scene_Map#update`. Debug mode only |
+| `scripts/4_Systems_805_World.rb` (H4.1) | `Signals.quietly`, `quiet?`: nothing is announced or recorded inside |
+| `scripts/4_Systems_808_World_Quests.rb` (H4.1) | `Quests.place_of`, `put`, `mark`: read and set where a quest is, without effects |
 | `scripts/4_Systems_890_Speed_Check.rb` (new, speed check 2026-12-27), `script_index.txt` | `SpeedCheck` (F8 in debug mode: walkers in steps, timings, `speed_check.txt`); alias on `Scene_Map#update` (times the game's work) |
 
 ## A. Story events and quest graph (new Studio pages + a PSDK script)
@@ -256,6 +259,20 @@ Spec, decisions, playtest: `docs/claude/milestones/H2_MAP_VIEW.md` (section 17).
 Spec, playtest: `docs/claude/milestones/SPEED_CHECK.md`. Studio: no change. Test: `custom/tests/world/world_speed_check_test.rb` (in `run.sh`).
 Run by the owner 2026-12-27: results in the same file.
 
+## R. Habitat H4.1: Play from here and checkpoints (2026-12-27)
+Spec and how it was built: `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md` (sections 6, 15 and 16). Fork: files 805, 808, 812.
+| File | Purpose |
+|---|---|
+| `src/models/entities/checkpoint.ts` | Checkpoint validator, `CheckpointStart`, new party members |
+| `src/utils/checkpoints/checkpointFacts.ts`, `checkpointProblems.ts` | Fact id -> question (`leafOf`), hour and time of day, a checkpoint as a situation, what the game is told; problems |
+| `src/backendTasks/checkpoints.ts` | Reads, writes, deletes `Data/checkpoints`; writes the start and runs the game (`startPSDKFromCheckpoint`) |
+| `src/hooks/useCheckpoints.ts` | One shared list, read again when Studio gets the focus; the chosen one; saves the project before playing |
+| `src/views/pages/world/Checkpoints.page.tsx`, `src/views/components/checkpoints/*` | World › Checkpoints; party editor |
+| `mapView/AsIf.tsx`, `useMapView.ts`, `MapCanvas.tsx` | Start from a checkpoint, keep changes; right-click: Play from here, New checkpoint here, Move here |
+| `PlayButton.tsx`, `WorldNavigation.tsx`, `World.Router.page.tsx`, `preload.ts`, `main/index.ts`, `startPSDK.ts` | Play menu, route, wiring |
+| `src/utils/lines/situation.ts` | Fixed: a choice's starting value is its word, not its position (As if and Why? showed it wrong) |
+| `custom/tests/world/world_checkpoints_test.rb`, `custom/tests/map/*` | Game and Studio tests; `…-checkpoints` export |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -277,7 +294,7 @@ Run by the owner 2026-12-27: results in the same file.
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-H4.1, Play from here and checkpoints (`docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`; spec answered 2026-12-27, nothing built yet).
+The owner's playtest of H4.1 (`docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`, section 15), then H4.2: Memory page, meters, situations.
 
 ## D. Story Debug Toolkit (branch claude/story-debug-toolkit)
 Debug mode only (`debug?`): the game prints which story steps run and which way each condition went

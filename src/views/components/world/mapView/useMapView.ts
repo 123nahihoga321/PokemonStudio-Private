@@ -5,7 +5,10 @@ import { TRAINER_CLASS_NAME_TEXT_ID } from '@modelEntities/trainerClass';
 import { useMapHistory } from '@hooks/useMapHistory';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { readText, useWorldLogicData } from '@components/worldLogic/worldLogicData';
-import { answerIn, collectFacts, type FactValue, type Situation } from '@utils/lines/situation';
+import { answerIn, collectFacts, conditionLeaves, type Fact, type FactValue, type Situation } from '@utils/lines/situation';
+import type { StudioCheckpointPlace } from '@modelEntities/checkpoint';
+import { settledFacts, situationFor, startOf, withFact } from '@utils/checkpoints/checkpointFacts';
+import { useCheckpoints } from '@hooks/useCheckpoints';
 import { withBarkLines } from '@utils/lines/lineEdits';
 import { lineCondition } from '@utils/lines/chooseLine';
 import { readSpeaker } from '@hooks/useDialogueData';
@@ -24,6 +27,10 @@ export const speakersOf = (thing: MapThing, map: StudioMap): string[] => {
   if (thing.kind !== 'person') return [];
   return [placedKey(map.dbSymbol, thing.placement.uid), ...(thing.placement.shared ? [thing.placement.who] : [])];
 };
+
+// ids of people in the game: World::Events::BASE_ID and World::Places::CHARACTER_ID
+const PLACED_ID = 20000;
+const CHARACTER_ID = 40000;
 
 /** Everything the map view shows and does for one map */
 export const useMapView = (map: StudioMap) => {
@@ -46,7 +53,6 @@ export const useMapView = (map: StudioMap) => {
   const [selected, setSelected] = useState<string[]>([]);
   const [showOld, setShowOld] = useState(true);
   const [situations, setSituations] = useState<Record<string, Situation>>({});
-  const situation = useMemo<Situation>(() => ({ map: String(map.id), ...situations[map.dbSymbol] }), [situations, map]);
   const size = useMemo(() => mapSize(map), [map]);
 
   const things = useMemo(() => mapThings(projectData, map, data, eventName), [projectData, map, data, eventName]);
@@ -58,8 +64,43 @@ export const useMapView = (map: StudioMap) => {
   const facts = useMemo(() => {
     const speakers = current ? speakersOf(current, map).map((key) => readSpeaker(projectData, key)) : [];
     const lines = speakers.flatMap((speaker) => (speaker ? withBarkLines(speaker).lines.map(lineCondition) : []));
-    return { presence: collectFacts(presenceConditions(projectData, things), data, projectData.quests ?? {}), all: collectFacts([...presenceConditions(projectData, things), ...lines, ...jobConditions(current)], data, projectData.quests ?? {}) };
+    // the player is on this map, so this visit already counts
+    const here = (fact: Fact): Fact => (fact.id === `memory:map.entered:${map.id}` ? { ...fact, start: 1 } : fact);
+    const presence = presenceConditions(projectData, things);
+    return { presence: collectFacts(presence, data, projectData.quests ?? {}).map(here), all: collectFacts([...presence, ...lines, ...jobConditions(current)], data, projectData.quests ?? {}).map(here) };
   }, [projectData, things, data, current, map]);
+
+  // the checkpoint "As if" starts from, and what was changed on top of it
+  const checkpoints = useCheckpoints();
+  const { chosen } = checkpoints;
+  /** Whose value "for this character", "for this map" means on this map: everyone who asks, the picked one first */
+  const owners = useCallback(
+    (id: string): string[] => {
+      const uid = Number(id.split(':')[1]);
+      const scope = data.rows.find((row) => row.entry.uid === uid)?.entry.scope;
+      if (scope === 'map') return [String(map.id)];
+      if (scope !== 'character' && scope !== 'event') return [];
+      const asks = (thing: MapThing) => {
+        const lines = speakersOf(thing, map).flatMap((key) => readSpeaker(projectData, key)?.lines ?? []);
+        return [...presenceConditions(projectData, [thing]), ...jobConditions(thing), ...lines.map(lineCondition)]
+          .flatMap(conditionLeaves)
+          .some((leaf) => leaf.kind === 'state' && leaf.uid === uid && (leaf.owner === undefined || leaf.owner === 'this'));
+      };
+      const owner = (thing: MapThing): string | undefined => {
+        if (scope === 'event') return thing.kind === 'character' ? `${map.id},${CHARACTER_ID + thing.character.id}` : 'placement' in thing ? `${map.id},${PLACED_ID + thing.placement.uid}` : undefined;
+        if (thing.kind === 'character') return thing.character.dbSymbol;
+        const event = 'placement' in thing ? projectData.events?.[thing.placement.event] : undefined;
+        return (event && 'character' in event && event.character) || undefined;
+      };
+      return [...new Set([...(current ? [current] : []), ...things].filter(asks).flatMap((thing) => owner(thing) ?? []))];
+    },
+    [data, map, projectData, things, current],
+  );
+  const base = useMemo(() => situationFor(chosen, facts.all, owners), [chosen, facts, owners]);
+  const changes = useMemo(() => situations[map.dbSymbol] ?? {}, [situations, map]);
+  const situation = useMemo<Situation>(() => ({ ...base, map: String(map.id), ...changes }), [base, changes, map]);
+  /** The game as "As if" shows it, on a tile of this map */
+  const playFrom = (at: Omit<StudioCheckpointPlace, 'map'>) => checkpoints.play(startOf(chosen, settledFacts(changes, owners), { ...at, map: map.id }));
   const holds = useMemo(() => answerIn(situation, facts.all), [situation, facts]);
   const looks = useMemo(() => new Map([...things, ...old].map((thing) => [thing.id, appearanceOf(projectData, thing, holds)])), [things, old, projectData, holds]);
   const problems = useMemo(() => mapProblems(things, { projectData, map, size, data, text }), [things, projectData, map, size, data, text]);
@@ -87,14 +128,16 @@ export const useMapView = (map: StudioMap) => {
   );
 
   return {
-    map, size, data, text, eventName, trainerClass, things, old, byId, current, looks, problems, holds, facts, situation, history, change,
+    map, size, data, text, eventName, trainerClass, things, old, byId, current, looks, problems, holds, facts, situation, history, change, checkpoints, base, playFrom,
+    /** what was changed on top of the checkpoint, each value said for whoever it is kept for */
+    changes: () => settledFacts(changes, owners),
     projectData,
     selected,
     select: setSelected,
     showOld,
     setShowOld,
-    setFact: (id: string, value: FactValue) => setSituations((all) => ({ ...all, [map.dbSymbol]: { ...all[map.dbSymbol], [id]: value } })),
-    setSituation: (next: Situation) => setSituations((all) => ({ ...all, [map.dbSymbol]: next })),
+    setFact: (id: string, value: FactValue) => setSituations((all) => ({ ...all, [map.dbSymbol]: withFact(all[map.dbSymbol] ?? {}, id, value) })),
+    setSituation: (next: Situation) => setSituations((all) => ({ ...all, [map.dbSymbol]: Object.fromEntries(Object.entries(next).filter(([id, value]) => id !== 'map' && value !== base[id])) })),
     changedFacts: Object.keys(situations[map.dbSymbol] ?? {}).length > 0,
     resetSituation: () => setSituations((all) => ({ ...all, [map.dbSymbol]: {} })),
     openMap: (symbol: string) => setState((s) => ({ ...s, selectedDataIdentifier: { ...s.selectedDataIdentifier, map: symbol } })),

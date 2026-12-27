@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Controls, ReactFlow, SelectionMode, useNodesState, useReactFlow, type NodeChange } from '@xyflow/react';
+import { useNavigate } from 'react-router-dom';
+import { checkpointTitle } from '@utils/checkpoints/checkpointFacts';
 import { useGraphMenu } from '@components/graph/GraphMenu';
 import { DELETE_KEYS, isDialogOpen, isTextField, useGraphKeys } from '@components/graph/graphKeys';
 import { historyMenuItems } from '@components/graph/GraphToolbar';
@@ -46,6 +48,8 @@ type Props = {
 const nodeThing = (id: string) => id.replace(/\/\d+$/, '');
 const ARROWS: Record<string, Tile> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
 const QUARTER: Record<number, StudioDirection> = { 2: 4, 4: 8, 8: 6, 6: 2 };
+const DIRECTIONS = [2, 4, 6, 8] as const;
+const STEPS: Record<number, Tile> = { 2: { x: 0, y: 1 }, 4: { x: -1, y: 0 }, 6: { x: 1, y: 0 }, 8: { x: 0, y: -1 } };
 
 export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours, focus, onOpenEditor, onPickTarget, children }: Props) => {
   const { map, size, things, old, showOld, looks, problems, selected, select, change, projectData, history } = view;
@@ -203,12 +207,40 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  // ---- playing from here (H4.1) ------------------------------------------------------------------------------------------
+  const navigate = useNavigate();
+  const { checkpoints, playFrom } = view;
+  const free = (tile: Tile) => onMap(tile) && !isWall(map, tile.x, tile.y) && !things.some((thing) => !['spot', 'area'].includes(thing.kind) && looks.get(thing.id)?.here && thing.x === tile.x && thing.y === tile.y);
+  const playItems = (tile: Tile, direction: StudioDirection, where = 'here') => [
+    { label: `▶ Play from ${where}`, disabled: !onMap(tile), run: () => playFrom({ ...tile, direction }) },
+    {
+      label: 'New checkpoint here…', disabled: !onMap(tile), run: () => {
+        const { chosen } = checkpoints;
+        const { name: _, dbSymbol: __, ...from } = chosen ?? {};
+        checkpoints.choose(checkpoints.create({ ...from, facts: { ...chosen?.facts, ...view.changes() }, place: { ...tile, direction, map: map.id } }).dbSymbol);
+        view.resetSituation();
+        navigate('/world/checkpoints');
+      },
+    },
+    ...(checkpoints.chosen ? [{ label: `Move “${checkpointTitle(checkpoints.chosen, view.data).slice(0, 24)}” ${where}`, disabled: !onMap(tile), run: () => checkpoints.chosen && checkpoints.write({ ...checkpoints.chosen, place: { ...tile, direction, map: map.id } }) }] : []),
+  ];
+  /** On the tile of a spot or in an area; in front of a person or thing, looking at it, or on another side when that is taken */
+  const playNear = (event: { clientX: number; clientY: number }, thing: MapThing) => {
+    if (thing.kind === 'area') return playItems(tileAt(event), 2);
+    if (thing.kind === 'spot') return playItems({ x: thing.x, y: thing.y }, (DIRECTIONS.find((side) => side === thing.direction) ?? 2) as StudioDirection);
+    const facing = DIRECTIONS.find((side) => side === thing.direction) ?? 2;
+    const sides = [facing, ...DIRECTIONS.filter((side) => side !== facing)].map((side) => ({ side, tile: { x: thing.x + STEPS[side].x, y: thing.y + STEPS[side].y } }));
+    const { side, tile } = sides.find((entry) => free(entry.tile)) ?? sides[0];
+    return playItems(tile, (10 - side) as StudioDirection, `${side === facing ? 'in front of' : 'beside'} ${isThing(thing) ? 'it' : 'them'}`);
+  };
+
   const nodeMenu = (event: MouseEvent | React.MouseEvent, thing: MapThing | undefined) => {
     if (!thing) return;
     const ids = selected.includes(thing.id) ? editable : [thing.id].filter((id) => thingRef(id));
     if (!selected.includes(thing.id)) select([thing.id]);
     const turning = ids.length > 0 && thing.kind !== 'area';
     openMenu(event, [
+      ...(ids.length > 1 ? [] : playNear(event, thing)),
       ...(ids.length === 1 && thing.kind !== 'spot' && thing.kind !== 'area' && !isThing(thing) ? [{ label: 'Open full editor', run: () => onOpenEditor(thing.id) }] : []),
       { label: 'Turn', disabled: !turning, run: () => change((draft) => turnThings(draft, ids, QUARTER[thing.direction] ?? 2)) },
       { label: 'Copy', keys: 'Ctrl+C', disabled: !ids.length, run: () => copy(ids) },
@@ -253,6 +285,7 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
           const tile = tileAt(event);
           const at = { clientX: event.clientX, clientY: event.clientY };
           openMenu(event, [
+            ...playItems(tile, 2),
             { label: 'Place something here…', disabled: !onMap(tile), run: () => openAdd(at) },
             { label: 'Paste', keys: 'Ctrl+V', disabled: !clipboard || !onMap(tile), run: () => paste(tile) },
             ...historyMenuItems(history),

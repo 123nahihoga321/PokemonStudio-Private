@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { FactControl } from '@components/lines/WhyPanel';
+import { PickSelect } from '@components/worldLogic/PickSelect';
+import { canBeSet, checkpointTitle } from '@utils/checkpoints/checkpointFacts';
 import type { Fact } from '@utils/lines/situation';
 import type { MapView } from './useMapView';
 
@@ -13,9 +16,22 @@ const shown = (fact: Fact, value: unknown) => {
 export const AsIf = ({ view }: { view: MapView }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const { facts, situation } = view;
+  const navigate = useNavigate();
+  const { facts, situation, base, checkpoints } = view;
+  const { chosen } = checkpoints;
+  const start = chosen ? checkpointTitle(chosen, view.data) : 'a new game';
   const value = (fact: Fact) => situation[fact.id] ?? fact.start;
-  const changed = facts.all.filter((fact) => fact.id !== 'map' && situation[fact.id] !== undefined && situation[fact.id] !== fact.start);
+  const changed = facts.all.filter((fact) => fact.id !== 'map' && value(fact) !== (base[fact.id] ?? fact.start));
+  /** the changes become part of the checkpoint they were made on, or of a new one */
+  const keep = () => {
+    if (chosen) checkpoints.write({ ...chosen, facts: { ...chosen.facts, ...view.changes() } });
+    else {
+      checkpoints.choose(checkpoints.create({ facts: view.changes() }).dbSymbol);
+      navigate('/world/checkpoints');
+    }
+    view.resetSituation();
+    setOpen(false);
+  };
   const present = new Set(facts.presence.map((fact) => fact.id));
   const lists: [string, Fact[]][] = [
     ['Who is here depends on', facts.presence.filter((fact) => fact.id !== 'map')],
@@ -34,11 +50,18 @@ export const AsIf = ({ view }: { view: MapView }) => {
   }, [open]);
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <button type="button" aria-expanded={open} className={changed.length ? 'primary' : undefined} title="See the map as if it were another moment of the game. Nothing here changes the project." onClick={() => setOpen(!open)}>
-        As if: {changed.length ? changed.slice(0, 3).map((fact) => shown(fact, value(fact))).join(' · ') + (changed.length > 3 ? ' …' : '') : 'a new game'} ▾
+      <button type="button" aria-expanded={open} className={changed.length || chosen ? 'primary' : undefined} title="See the map as if it were another moment of the game, and play from there (right-click a tile). Nothing here changes the project." onClick={() => setOpen(!open)}>
+        As if: {[...(chosen || !changed.length ? [start] : []), ...changed.slice(0, 3).map((fact) => shown(fact, value(fact)))].join(' · ') + (changed.length > 3 ? ' …' : '')} ▾
       </button>
       {open && (
         <div aria-label="As if" style={{ position: 'absolute', top: '110%', left: 0, zIndex: 20, width: 330, maxHeight: 460, overflowY: 'auto', background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 10, padding: 10, boxShadow: '0 8px 20px rgba(0,0,0,.45)' }}>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8 }}>
+            <strong>Start from</strong>
+            <PickSelect label="Start from" none="a new game" options={checkpoints.list.map((entry) => ({ id: entry.dbSymbol, label: checkpointTitle(entry, view.data) }))} value={checkpoints.chosen?.dbSymbol ?? ''} onChange={checkpoints.choose} />
+            <button type="button" title="Checkpoints: who is in the party, what is in the bag…" onClick={() => navigate('/world/checkpoints')}>
+              Edit…
+            </button>
+          </label>
           {lists.every(([, list]) => !list.length) && <div className="muted">Everyone here is always here. Give someone a “Here when” and it can be tried out here.</div>}
           {lists.map(
             ([title, list]) =>
@@ -52,14 +75,27 @@ export const AsIf = ({ view }: { view: MapView }) => {
                       </span>
                       <FactControl fact={fact} value={value(fact)} onChange={(next) => view.setFact(fact.id, next)} />
                       {fact.unit && <span className="muted">{fact.unit}</span>}
+                      {!canBeSet(fact.id) && (
+                        <span className="muted" title="Luck and scripts decide this in the game: it can be tried out here, but the game can't be started with it">
+                          only here
+                        </span>
+                      )}
                     </label>
                   ))}
                 </div>
               ),
           )}
-          <button type="button" disabled={!view.changedFacts} onClick={view.resetSituation}>
-            Back to a new game
-          </button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            <button type="button" disabled={!view.changedFacts} onClick={view.resetSituation}>
+              Back to {start}
+            </button>
+            <button type="button" disabled={!changed.length} title={chosen ? `“${start}” then always starts like this` : 'Keeps this moment under a name'} onClick={keep}>
+              {chosen ? 'Keep in this checkpoint' : 'Keep as a checkpoint…'}
+            </button>
+          </div>
+          <div className="muted" style={{ marginTop: 6 }}>
+            Right-click a tile › Play from here starts the game there, like this.
+          </div>
         </div>
       )}
     </div>

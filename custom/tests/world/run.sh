@@ -23,6 +23,8 @@ ruby -W0 "$DIR/world_jobs_test.rb" "$1" "$WORK" bench /tmp/verdia-studio-export
 WORK="$(mktemp -d)"
 ruby -W0 "$DIR/world_speed_check_test.rb" "$1" "$WORK"
 WORK="$(mktemp -d)"
+ruby -W0 "$DIR/world_checkpoints_test.rb" "$1" "$WORK"
+WORK="$(mktemp -d)"
 ruby "$DIR/world_bench.rb" "$1" "$WORK"
 if [ -d /tmp/verdia-studio-export ]; then
   ruby -W0 "$DIR/world_roundtrip_test.rb" "$1" /tmp/verdia-studio-export

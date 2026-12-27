@@ -9,13 +9,17 @@ import { ThemeProvider } from 'styled-components';
 import theme from '../../../src/AppTheme';
 import GlobalStyle from '../../../src/AppGlobalStyle';
 import { getTestState, setTestState, useGlobalState } from '../render/world_stub';
-import { SavingMap, SavingTextMap } from '../../../src/utils/SavingUtils';
+import { SavingConfigMap, SavingMap, SavingTextMap } from '../../../src/utils/SavingUtils';
 
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-require-imports */
 require('../../../src/views/components/buttons'); // first, as in the app
 const { RouterPageStyle } = require('../../../src/views/components/pages');
 const { MapViewPage } = require('../../../src/views/pages/world/MapView.page');
 const { CharactersPage } = require('../../../src/views/pages/database/Characters.page');
+const { CheckpointsPage } = require('../../../src/views/pages/world/Checkpoints.page');
+const { PlayButton } = require('../../../src/views/components/buttons/PlayButton');
+const { QUEST_VALIDATOR } = require('../../../src/models/entities/quest');
+const { ENCOUNTER_VALIDATOR } = require('../../../src/models/entities/groupEncounter');
 const { ShopsPage } = require('../../../src/views/pages/database/Shops.page');
 const { CHARACTER_VALIDATOR } = require('../../../src/models/entities/character');
 const { CHARACTER_TYPE_VALIDATOR } = require('../../../src/models/entities/characterType');
@@ -67,11 +71,51 @@ setTestState({
     700000: [['en', 'fr'], ['Tomas', 'Tomas'], ['', ''], ["Fish aren't biting today.", 'Ça ne mord pas.']],
     720000: [['en', 'fr'], ['Old villager', 'Villageois'], ['', ''], ['Nice weather.', 'Beau temps.'], ['My knees hurt.', '']],
   },
-  textVersion: 0, savingData: new SavingMap(), savingText: new SavingTextMap(), eventTree: DEFAULT_EVENT_TREE, savingEventTree: false, mapsModified: [],
+  textVersion: 0, savingData: new SavingMap(), savingText: new SavingTextMap(), savingConfig: new SavingConfigMap(), savingProjectStudio: false, savingTextInfos: false, savingMapInfo: false, savingWorldStateIds: false, eventTree: DEFAULT_EVENT_TREE, savingEventTree: false, mapsModified: [],
   selectedDataIdentifier: { map: 'map012', event: '__undef__', character: 'tomas', conversation: '__undef__', quest: '__undef__', shop: '__undef__', trainer: '__undef__' },
   worldStateIds: { nextUid: 2, nextSwitch: 102, nextVariable: 101 },
 });
 Object.assign(window, { getTestState, setTestState });
+
+// ?page=play: a night place, a quest, trust kept for each character (Play from here and checkpoints, H4.1)
+if (new URLSearchParams(location.search).get('page') === 'play') {
+  const s = getTestState();
+  const goal = (key: string) => ({ objectiveMethodName: 'objective_verdia', objectiveMethodArgs: [key], textFormatMethodName: 'text_verdia', hiddenByDefault: false, verdia: { key, stage: key, text: null, optional: false, group: null, track: { kind: 'manual' }, effects: [] } });
+  const stage = (key: string, next: object) => ({ key, name: null, journal: null, effects: [], failWhen: null, timeLimit: null, failTo: null, next: [{ when: null, ...next }], position: null });
+  const quest = QUEST_VALIDATOR.parse({
+    klass: 'Quest', id: 0, dbSymbol: 'old_rod', isPrimary: false, resolution: 'default', earnings: [], objectives: [goal('ask'), goal('find')],
+    verdia: { category: 'side', textFile: 800000, nextTextId: 2, stages: [stage('ask', { to: 'find' }), stage('find', { end: 'returned' })], endings: [{ key: 'returned', journal: null, rewards: [] }], outcomes: { start: [], finish: [], fail: [] } },
+  });
+  const night = { kind: 'period', periods: ['night'] };
+  const trusted = { kind: 'state', uid: 2, op: 'ge', value: 60 };
+  const member = (specie: string, level: number) => ENCOUNTER_VALIDATOR.parse({ specie, form: 0, shinySetup: { kind: 'automatic', rate: -1 }, levelSetup: { kind: 'fixed', level }, randomEncounterChance: 1, expandPokemonSetup: [{ type: 'nature', value: 'adamant' }] });
+  const { projectData: d } = s;
+  setTestState({
+    ...s,
+    projectData: {
+      ...d,
+      quests: { old_rod: quest },
+      pokemon: { pikachu: { id: 25, dbSymbol: 'pikachu', forms: [] }, eevee: { id: 133, dbSymbol: 'eevee', forms: [] } },
+      moves: { tackle: { id: 33, dbSymbol: 'tackle' }, growl: { id: 45, dbSymbol: 'growl' } },
+      trainers: { ...d.trainers, trainer_1: { ...d.trainers.trainer_1, party: [member('eevee', 21)] } },
+      characters: {
+        tomas: CHARACTER_VALIDATOR.parse({ ...d.characters.tomas, places: [{ key: 'p1', map: 12, x: 6, y: 10, when: night }, { key: 'p2', map: 12, x: 20, y: 10 }], nextPlace: 3 }),
+        lyra: CHARACTER_VALIDATOR.parse({ klass: 'Character', id: 2, dbSymbol: 'lyra', csvFileId: 700001, sprite: 'npc_c', lines: [{ key: 1, kind: 'talk', text: 2, when: { kind: 'happened', signal: 'character.talked', subject: 'lyra', op: 'never' } }], nextLineKey: 2, nextTextId: 3, places: [{ key: 'p1', map: 12, x: 10, y: 6, when: trusted }], nextPlace: 2 }),
+      },
+      eventPlacements: { map012: EVENT_PLACEMENTS_VALIDATOR.parse({ klass: 'EventPlacements', id: 12, dbSymbol: 'map012', mapId: 12, csvFileId: 740012, nextUid: 4, placements: [
+        { uid: 1, who: '@old_villager', x: 14, y: 8, direction: 4, here: { kind: 'quest', quest: 'old_rod', is: 'at_stage', stage: 'find' } },
+        { uid: 2, who: '@old_villager', x: 15, y: 12, direction: 2, here: { not: { kind: 'state', uid: 1, op: 'is', value: true } } },
+        { uid: 3, who: '@old_villager', x: 17, y: 12, direction: 8, here: { kind: 'state', uid: 3, op: 'eq', value: 'two' } },
+      ] }) },
+      worldStates: { verdale: STATE_GROUP_VALIDATOR.parse({ klass: 'StateGroup', id: 1, dbSymbol: 'verdale', path: '', description: '', entries: [
+        { uid: 1, key: 'bridge_repaired', type: 'flag', scope: 'global', switchId: 201, default: false },
+        { uid: 2, key: 'trust', type: 'number', scope: 'character', default: 50, min: 0, max: 100 },
+        { uid: 3, key: 'chapter', type: 'choice', scope: 'global', variableId: 101, default: 0, choices: ['one', 'two'] },
+      ] }) },
+    },
+    projectText: { ...s.projectText, 700001: [['en', 'fr'], ['Lyra', ''], ['', ''], ['Hello!', '']], 100000: [['en', 'fr'], ...Array.from({ length: 134 }, (_, i) => [i === 25 ? 'Pikachu' : i === 133 ? 'Eevee' : '-', ''])] },
+  });
+}
 
 const Pages = () => {
   const [state] = useGlobalState();
@@ -79,6 +123,7 @@ const Pages = () => {
     <Routes>
       {/* as in World.Router.page: the list of maps on the left */}
       <Route path="/world/view" element={<RouterPageStyle><div style={{ width: 320, flex: 'none' }} /><MapViewPage listShown onToggleList={() => {}} /></RouterPageStyle>} />
+      <Route path="/world/checkpoints" element={<RouterPageStyle><CheckpointsPage /></RouterPageStyle>} />
       <Route path="/database/characters" element={<CharactersPage />} />
       <Route path="/database/shops" element={<ShopsPage />} />
       <Route path="*" element={<div data-page>event {state.selectedDataIdentifier.event}</div>} />
@@ -88,8 +133,12 @@ const Pages = () => {
 createRoot(document.getElementById('root')!).render(
   <ThemeProvider theme={theme}>
     <GlobalStyle />
-    <nav />
     <MemoryRouter initialEntries={['/world/view']}>
+      <nav>
+        <div style={{ position: 'fixed', left: 0, bottom: 200, zIndex: 50 }}>
+          <PlayButton />
+        </div>
+      </nav>
       <Pages />
     </MemoryRouter>
   </ThemeProvider>,

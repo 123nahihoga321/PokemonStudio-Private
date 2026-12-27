@@ -34,6 +34,7 @@ export const WorldNavigation = () => {
   const routeLinks = {
     events: '/world/events',
     conversations: '/world/conversations',
+    checkpoints: '/world/checkpoints',
     view: '/world/view',
     map: '/world/map',
     maplink: '/world/maplink2',
@@ -48,6 +49,7 @@ export const WorldNavigation = () => {
       case routeLinks.events:
         return <EventMenu />;
       case routeLinks.conversations:
+      case routeLinks.checkpoints:
         return null;
       default:
         return <MapMenu />;
@@ -62,6 +64,7 @@ export const WorldNavigation = () => {
           <NavigationDatabaseItem path={routeLinks.events} label={t('events')} />
           <NavigationDatabaseItem path={routeLinks.conversations} label="Conversations" />
         </WorlMapsEventDiv>
+        <NavigationDatabaseItem path={routeLinks.checkpoints} label="Checkpoints" />
       </WorldBuildingNavigationStyle>
 
       {getMenuComponent(location.pathname)}

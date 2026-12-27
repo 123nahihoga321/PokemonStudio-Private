@@ -55,9 +55,13 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **Speed check: done 2026-12-27** (`docs/claude/milestones/SPEED_CHECK.md`, section "Results"). F8 in debug mode, fork
   `4_Systems_890_Speed_Check.rb`. 200 walkers are fine; PSDK's pathfinding is not usable for several people at once, so the first
   milestone that needs walking to a place (H5 or H3) brings its own pathfinder.
-- **H4 Memory 2.0 and consolidation: spec answered 2026-12-27, nothing built.** `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`.
+- **H4 Memory 2.0 and consolidation: spec answered 2026-12-27; H4.1 built, waiting for the playtest.** `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`.
   Four parts, each a patch and a playtest: H4.1 Play from here and checkpoints; H4.2 Memory page, meters, situations; H4.3 facts and
-  journal pages; H4.4 scenes, line cards, clearing out (Story events is removed without a converter). **Next: build H4.1.**
+  journal pages; H4.4 scenes, line cards, clearing out (Story events is removed without a converter). **Next: the owner's playtest
+  of H4.1 (section 15 of that file), then build H4.2.** How H4.1 was built: section 16.
+- **Play from here / checkpoints (H4.1):** one list of facts for As if, checkpoints and the game, by the ids of `factId`
+  (`src/utils/lines/situation.ts`). A new kind of condition needs: `factId` + `describeFact`, `leafOf` (`src/utils/checkpoints/checkpointFacts.ts`) and
+  `put` / `read` in fork `4_Systems_812_World_Checkpoints.rb`. Engine code that sets state without living through it runs inside `World::Signals.quietly`.
 - Edits on the map go through a `MapDraft` (`src/utils/map/mapDraft.ts`): one draft = one saved and undone step. Someone placed with
   own words is a speaker named `map012#7` (`StudioPlacedPerson`), so `useLineApi` and `LineCard` edit them like a character.
 - **Story model (decided 2026-12-26): three kinds of logic, state, rules and scenes**, on one base; conversations and

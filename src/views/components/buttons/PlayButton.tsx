@@ -6,12 +6,18 @@ import PlayIcon from '@assets/icons/global/play.svg';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { useTranslation } from 'react-i18next';
 import { StudioShortcutActions, useShortcut } from '@hooks/useShortcuts';
+import { useCheckpoints } from '@hooks/useCheckpoints';
+import { startOf } from '@utils/checkpoints/checkpointFacts';
+import { useCheckpointTitle } from '@components/checkpoints/useCheckpointTitle';
+import { useNavigate } from 'react-router-dom';
 
 const PlayMenuButtonContainer = styled.div`
   position: fixed;
   left: 60px;
   width: 256px;
   z-index: 100;
+  /* the button is at the bottom of the window: a longer menu (checkpoints) grows upwards */
+  transform: translateY(calc(-100% + 172px));
   cursor: default;
 
   & .play-menu {
@@ -37,6 +43,16 @@ const PlayMenuButtonContainer = styled.div`
 
       &:hover {
         background-color: ${({ theme }) => theme.colors.dark22};
+      }
+
+      &.heading {
+        padding: 8px 16px 0 16px;
+        color: ${({ theme }) => theme.colors.text500};
+        cursor: default;
+
+        &:hover {
+          background: none;
+        }
       }
     }
   }
@@ -86,6 +102,27 @@ const PlayButtonContainer = styled.div`
   }
 `;
 
+/** More would leave the window: the others are on the Checkpoints page */
+const CHECKPOINTS_SHOWN = 6;
+
+/** Starts of the game kept by the author (Habitat H4.1): the project is saved, then the game starts there */
+const CheckpointItems = ({ onDone }: { onDone: () => void }) => {
+  const { list, play } = useCheckpoints();
+  const title = useCheckpointTitle();
+  const navigate = useNavigate();
+  return (
+    <>
+      <span className="heading">Start from a checkpoint</span>
+      {list.slice(0, CHECKPOINTS_SHOWN).map((checkpoint) => (
+        <span key={checkpoint.dbSymbol} title="Saves the project, then starts the game at this moment (debug mode, with saves of its own)" onClick={() => (play(startOf(checkpoint)), onDone())}>
+          {title(checkpoint)}
+        </span>
+      ))}
+      <span onClick={() => (navigate('/world/checkpoints'), onDone())}>{list.length > CHECKPOINTS_SHOWN ? `All ${list.length} checkpoints…` : 'Checkpoints…'}</span>
+    </>
+  );
+};
+
 export const PlayButton = () => {
   const [state] = useGlobalState();
   const [isOpen, setIsOpen] = useState(false);
@@ -121,6 +158,7 @@ export const PlayButton = () => {
           <span onClick={() => startPSDKAndCloseMenu(window.api.startPSDKDebug)}>{t('play_debug_mode')}</span>
           <span onClick={() => startPSDKAndCloseMenu(window.api.startPSDKFastDebug)}>{t('play_fast_debug_mode')}</span>
           <span onClick={() => startPSDKAndCloseMenu(window.api.startPSDKWorldmap)}>{t('play_worldmap_mode')}</span>
+          <CheckpointItems onDone={() => setIsOpen(false)} />
         </div>
       </PlayMenuButtonContainer>
     </PlayButtonContainer>

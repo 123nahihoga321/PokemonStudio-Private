@@ -49,6 +49,7 @@ import type { StartupStudioFileOutput } from './backendTasks/startupStudioFile';
 import type { SynchronizeLanguageInput } from './backendTasks/synchronizeLanguage';
 import type { UpdateTextInfosInput } from './backendTasks/updateTextInfos';
 import type { StoryEventsInput, StoryEventsOutput, StoryMapInfoInput, StoryMapInfoOutput, StorySpritesInput } from './backendTasks/storyEvents';
+import type { CheckpointsInput, CheckpointsOutput } from './backendTasks/checkpoints';
 import type { WriteProjectMetadataInput } from './backendTasks/writeProjectMetadata';
 import type { ProjectText } from './GlobalStateProvider';
 
@@ -120,6 +121,7 @@ contextBridge.exposeInMainWorld('api', {
   getStudioVersion: defineBackendTask(ipcRenderer, 'get-studio-version'),
   chooseProjectFileToOpen: defineBackendTask(ipcRenderer, 'choose-project-file-to-open'),
   storyEvents: defineBackendTask(ipcRenderer, 'story-events'),
+  checkpoints: defineBackendTask(ipcRenderer, 'checkpoints'),
   storyMapInfo: defineBackendTask(ipcRenderer, 'story-map-info'),
   storySprites: defineBackendTask(ipcRenderer, 'story-sprites'),
   writeProjectMetadata: defineBackendTask(ipcRenderer, 'write-project-metadata'),
@@ -219,6 +221,7 @@ declare global {
       getStudioVersion: BackendTaskWithGenericErrorAndNoProgress<AnyObj, GetStudioVersionOutput>;
       chooseProjectFileToOpen: BackendTaskWithGenericErrorAndNoProgress<ChooseProjectFileToOpenInput, ChooseProjectFileToOpenOutput>;
       storyEvents: BackendTaskWithGenericErrorAndNoProgress<StoryEventsInput, StoryEventsOutput>;
+      checkpoints: BackendTaskWithGenericErrorAndNoProgress<CheckpointsInput, CheckpointsOutput>;
       storyMapInfo: BackendTaskWithGenericErrorAndNoProgress<StoryMapInfoInput, StoryMapInfoOutput>;
       storySprites: BackendTaskWithGenericErrorAndNoProgress<StorySpritesInput, Record<string, string>>;
       writeProjectMetadata: BackendTaskWithGenericErrorAndNoProgress<WriteProjectMetadataInput, AnyObj>;

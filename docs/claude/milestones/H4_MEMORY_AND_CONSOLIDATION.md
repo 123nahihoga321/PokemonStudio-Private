@@ -1,6 +1,6 @@
 # Habitat H4 — Memory 2.0 and consolidation
 
-Status: **spec answered by the owner 2026-12-27 (section 15, already worked into the text). Nothing built yet. Next: H4.1.** Follows `claude/verdia-direction.md` (building blocks 1 and 2, section 5) and `claude/habitat-plan.md` (H4).
+Status: **H4.1 (Play from here, checkpoints) built and tested 2026-12-27, waiting for the owner's playtest: section 16 says how it was built and what differs from section 6. Next: H4.2.** Spec answered by the owner 2026-12-27 (section 15, already worked into the text). Follows `claude/verdia-direction.md` (building blocks 1 and 2, section 5) and `claude/habitat-plan.md` (H4).
 Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`). Four parts, each with its own
 patch and playtest (section 12).
 
@@ -94,6 +94,10 @@ player talked to them today; shown as a bar.
 Something the player can know. Made on the Memory page or from a line's Then.
 - **Title and text** for the journal, with up to three texts: *heard* (first told), *confirmed*, *turned out false*. Only the
   first is needed.
+- **Player sees it: never / always / once a When holds** (owner, 2026-12-27: the author controls what the player gets to see). Same
+  setting as meters: a fact can be known to the game and to lines without appearing in the journal. A meter kept for each
+  character can be shown for some characters and hidden for others. Meters stay hidden by default. What the game records by itself
+  is never shown to the player.
 - **Then when the player learns it** (optional), and a small "New in your journal" message (on, can be turned off per fact).
 - **Who knows it from the start:** characters or background types.
 - **Changes** (Then): the player hears it / it is confirmed / it turns out false; *someone* learns it; the player tells *someone*.
@@ -270,13 +274,47 @@ Owner: **1** nothing, only tests: Story events is removed without a converter. *
 Claude's calls, open to change until the part is built: Play from here comes first; test plays save to their own file; nothing runs while
 a checkpoint is applied; at most 7 days of daily change at once with the PC's clock; news never travels by itself; the two dropped items in section 9.
 
-### Playtest H4.1 (after it is built)
+### Playtest H4.1
+0. Your game's opening usually chooses the player's look. Start the game in debug mode, play to the first moment you can walk, press
+   F9, and pick that moment in As if > Start from: everything below then starts from it.
 1. Map view: right-click a tile > Play from here. The game starts on that tile, without title or load screen.
 2. As if: night, a quest at its second stage, a flag on. Play from here: is it night, is the quest there, who is on the map?
 3. Make a checkpoint with two Pokémon, money and an item. Start it from the Play menu.
-4. In that game press F9, name the moment, close the game, start from it in Studio.
+4. In that game press F9, close the game, name the moment in Studio (World > Checkpoints) and start from it.
 5. Save inside a test play, then start the game normally: your real save must be unchanged.
 6. Send the console lines starting with `[Checkpoint]` or `[World]`, and anything that differed from As if.
+
+## 16. H4.1 as built (2026-12-27)
+**One idea carries it:** a checkpoint's "what is true" is a list of the same facts As if has, by the same ids (`state:12:lyra`,
+`quest:old_rod` = `stage:find`, `memory:character.talked:lyra`). Studio writes them, the game sets them, reads them back and reports
+differences; F9 writes them the same way. When H4.2 and H4.3 add meters, situations and facts to As if, checkpoints get them too:
+add the kind to `leafOf` (Studio) and to `put` / `read` (game).
+
+- **Files:** `Data/checkpoints/<name>.json`, `<name>.save`, `_start.json` (what the next start does). *Differs from section 10:* not in
+  `Data/Studio`, because the game compiles every folder in there and stops at one it does not know. Several checkpoints can share one
+  `.save`; it is deleted with the last of them. They are written at once, not with "Save project", and there is no undo.
+- **Start:** Studio saves the project, writes `_start.json`, runs `psdk.bat debug skip_title play_from`. The fork's
+  `4_Systems_812_World_Checkpoints.rb` hooks the title's "play". F12 starts the same moment again.
+- **Order in the game:** new game (without the project's start map) or the kept save > player, party > facts > clock > map > weather. All
+  of it inside `World::Signals.quietly`: nothing is announced, recorded or rewarded. Then listeners are rebuilt as after loading.
+- **What the game does once it runs is ordinary play:** a quest set to start by itself starts, a stage whose goals are already met
+  moves on, an area the player stands in is entered. That is what a loaded save does too.
+- **Not started** is one place: whether a quest is available follows from its conditions.
+- **Hour and time of day go together:** changing one in As if changes the other; the hour wins in the game. A start with a time switches
+  off "use the computer's clock" for that test play.
+- **A new game skips the opening**, so what an opening does is missing: the look comes from the first actor (`hero_m_walk` > set `hero`),
+  or from the checkpoint; running and the day/night tint are switched on. A moment kept with F9 has everything.
+- **"This character"** in As if becomes a value for everyone on the map who asks for it.
+- **As if** now starts from a chosen checkpoint (remembered per project). The visit to the open map counts as the first one, as in the game.
+- *Differs from section 6:* F9 does not ask for a name in the game (no typing screen); the moment is named in Studio and until then
+  shown by map and time. PSDK's trainer party editor is tied to the trainer pages, so the party has its own short form plus "Copy a
+  trainer's party", which keeps everything the trainer page can say.
+- Not built: undo for checkpoints; continuing a test play's own save later (F9 does that better).
+- The Playtest tab of Story events is ignored in games started this way and goes with the rest in H4.4.
+
+Tests: `custom/tests/world/world_checkpoints_test.rb` (52 checks), 24 new ones in `custom/tests/map/run.mjs`; three starts made with the mouse are
+played by the game's code and the people on the map compared. **Untested until the playtest:** starting from Studio on Windows, the title
+hook in a real PSDK window, F9's message, weather and tint after a start, starting on a map whose events run by themselves.
 
 ## Not in H4
 Later, Notices, Stashes, Pokémon in events, level caps, job boards (toolkit); walking, camera and scenes that start in an area (H5);

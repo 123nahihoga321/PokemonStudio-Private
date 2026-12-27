@@ -48,6 +48,10 @@ await build({
 });
 const api = `window.__SKIP_SELECT_OPTIONS__ = true; window.api = { isDev: false, platform: 'win32', shortcut: { on: () => {}, removeListener: () => {} }, log: { error: () => {}, info: () => {} },
   fileExists: ({ filePath }, done) => (setTimeout(() => done({ result: !/map014|Overviews\\/\\.png/.test(filePath) })), () => {}),
+  // Data/checkpoints as src/backendTasks/checkpoints.ts keeps it, in memory; what the game would be started with is in window.started
+  files: {}, saves: [], order: [],
+  checkpoints: (input, done) => { const a = window.api; a.order.push(input.action); if (input.action === 'write') a.files[input.name] = input.content; if (input.action === 'delete') { delete a.files[input.name]; if (input.save) a.saves = a.saves.filter((s) => s !== input.save); } if (input.action === 'start') (window.started ??= []).push(JSON.parse(input.content)); const answer = { files: Object.values(a.files), saves: [...a.saves] }; setTimeout(() => done(answer)); return () => {}; },
+  ...Object.fromEntries(['saveProjectData', 'saveProjectConfigs', 'saveProjectTexts', 'saveTextInfos', 'saveMapInfo', 'saveRMXPMapInfo', 'saveEventTree', 'saveWorldStateIds', 'projectStudioFile'].map((name) => [name, (_, done) => { window.api.order.push(name); setTimeout(() => done({})); return () => {}; }])), md5: (text) => text,
   worldStateImportSources: (_, done) => (setTimeout(() => done({ storyEvents: JSON.stringify({ npcs: { 12: [{ name: 'Old Marek', x: 5, y: 25, graphic: 'npc_a', dir: 'up', event: 'marek' }] } }) })), () => {}),
   readRMXPEvents: ({ mapId }, done) => (setTimeout(() => done({ rmxpEvents: mapId === 12 ? [{ id: 4, name: 'EV004', x: 3, y: 25, pages: [{ graphic: { characterName: '', direction: 2 } }] }] : [] })), () => {}),
 };`;
@@ -380,6 +384,99 @@ try {
   expect('deleting one door: the other keeps leading to its place', door.to.door === 0 && door.to.map === 13 && door.to.x === 6 && door.to.y === 10);
   await press('Control+Z');
   expect('Ctrl+Z joins them again', (await place('map012', 3)).behaviours[0].to.door === 1 && (await file('map013')).placements.length === 1);
+
+  // ---- H4.1: Play from here and checkpoints -----------------------------------------------------------------------------------------------------------------
+  await open('page=play');
+  const rightTile = async (x, y) => { const p = await tile(x, y); await page.mouse.click(p.x, p.y, { button: 'right' }); await settle(80); };
+  const menuItem = (label) => page.getByRole('menuitem', { name: label }).or(page.locator('.react-flow button', { hasText: label })).first();
+  const started = async () => { await settle(200); return page.evaluate(() => window.started?.at(-1)); };
+  const asIf = async (label, value) => { if (!(await page.locator('[aria-label="As if"]').count())) await page.getByRole('button', { name: /^As if/ }).click(); const field = page.getByLabel(label, { exact: true }); if (value === true) await field.click(); else if ((await field.evaluate((e) => e.tagName)) === 'SELECT') await field.selectOption(value); else { await field.fill(String(value)); } await settle(80); };
+  const present = async () => { const out = {}; for (const id of ['c:tomas:p1', 'c:tomas:p2', 'c:lyra:p1', 'p:map012:1', 'p:map012:2', 'p:map012:3']) out[id] = await isHere(id); return out; };
+  const exports = [];
+  const keepExport = async () => exports.push({ start: await started(), present: await present() });
+
+  await rightTile(12, 14); await menuItem('Play from here').click();
+  let s = await started();
+  expect('right-click a tile, Play from here: that tile, a new game at noon', JSON.stringify(s.place) === '{"x":12,"y":14,"direction":2,"map":12}' && s.facts.time === '12:00' && s.save === '' && s.party === null);
+  await keepExport();
+  expect('nothing to save: the project was not saved first', !(await page.evaluate(() => window.api.order.includes('saveProjectData'))));
+  await asIf('time of day', 'night'); await asIf('Old Rod', 'stage:find').catch(() => asIf('old_rod', 'stage:find')); await asIf('verdale.bridge_repaired', true); await asIf('verdale.trust', 80); await asIf('verdale.chapter', 'two');
+  await shot('10-as-if-play');
+  await page.locator('h3').first().click(); await settle(80);
+  const shownNow = await present();
+  expect('as if: night, the quest at its second stage, trust, chapter two', JSON.stringify(Object.values(shownNow)) === JSON.stringify([true, false, true, true, false, true]));
+  await rightTile(12, 14); await menuItem('Play from here').click();
+  s = await started();
+  if (shots) console.log('  started with', JSON.stringify(s));
+  expect('Play from here takes all of it along, trust for the one who asks', s.facts.time === '22:00' && !('period' in s.facts) && s.facts['quest:old_rod'] === 'stage:find' && s.facts['state:1:this'] === true && s.facts['state:2:lyra'] === 80 && s.facts['state:3:this'] === 'two' && !('map' in s.facts));
+  await keepExport();
+  const lyra = await tile(10, 6); await page.mouse.click(lyra.x, lyra.y, { button: 'right' }); await settle(80); await menuItem('Play from in front of them').click();
+  s = await started();
+  expect('right-click a person: in front of them, looking at them', s.place.x === 10 && s.place.y === 7 && s.place.direction === 8);
+  await page.keyboard.press('Escape');
+
+  await rightTile(9, 15); await shot('11-menu'); await menuItem('New checkpoint here').click(); await settle();
+  expect('New checkpoint here: its page opens', (await page.locator('[data-editor]').getAttribute('data-editor')) === 'checkpoint_1');
+  const cp = (name = 'checkpoint_1') => page.evaluate((n) => JSON.parse(window.api.files[n] ?? 'null'), name);
+  const editor = () => page.locator('[data-editor]');
+  await editor().getByLabel('Name', { exact: true }).fill('Act 1, before the betrayal'); await editor().getByLabel('Name', { exact: true }).blur(); await settle(80);
+  await editor().getByLabel('Add a Pokémon').selectOption('pikachu'); await settle(80);
+  await editor().getByLabel('Level').fill('12'); await editor().getByLabel('Held item').selectOption('potion'); await editor().getByLabel('Add a move').selectOption('tackle'); await editor().getByLabel('Add a Pokémon').selectOption('eevee'); await settle(80);
+  await editor().getByLabel('Money').fill('3000'); await editor().getByLabel('Badge 1').check(); await editor().getByLabel('Add an item').selectOption('poke_ball'); await editor().getByLabel('How many: Poké Ball').fill('5'); await settle(80);
+  await editor().getByRole('button', { name: '＋ Add anything…' }).click(); await editor().getByLabel('Add condition').selectOption('happened'); await settle(80);
+  await editor().getByRole('button', { name: 'Add', exact: true }).click(); await settle(80);
+  let c = await cp();
+  expect('its page: name, party, money, badge, bag and a memory, each written at once', c.name === 'Act 1, before the betrayal' && c.place.x === 9 && c.party.length === 2 && c.party[0].levelSetup.level === 12 && c.party[1].levelSetup.level === 12 && c.party[0].expandPokemonSetup.length === 2 && c.facts.money === 3000 && c.facts['badge:1:1'] === true && c.facts['item:poke_ball'] === 5 && Object.keys(c.facts).some((id) => id.startsWith('memory:') && c.facts[id] === 1) && c.facts['quest:old_rod'] === 'stage:find' && c.facts['state:2:lyra'] === 80);
+  expect('nothing of it is unsaved work of the project', (await data()).saving.length === 0);
+  await shot('12-checkpoint');
+  await editor().getByLabel('y', { exact: true }).fill('1'); await settle(80);
+  expect('a start inside a wall is told', /wall/.test(await editor().getByLabel('Problems').textContent()));
+  await editor().getByLabel('y', { exact: true }).fill('15'); await settle(80);
+  await editor().getByRole('button', { name: '▶ Play' }).click(); s = await started();
+  expect('Play on its page', s.name === 'Act 1, before the betrayal' && s.place.y === 15 && s.party.length === 2);
+  await editor().getByLabel("Copy a trainer's party").selectOption('trainer_1'); await settle(80);
+  expect('a trainer\'s party can be copied, with everything only their page can say', (await cp()).party.length === 1 && (await cp()).party[0].specie === 'eevee' && (await cp()).party[0].expandPokemonSetup[0].value === 'adamant');
+
+  await editor().getByRole('button', { name: 'Show on the map' }).click(); await page.waitForSelector('.react-flow__node'); await settle(700);
+  expect('Show on the map: as if at that moment', /As if: Act 1, before the betrayal/.test(await page.getByRole('button', { name: /^As if/ }).textContent()) && JSON.stringify(await present()) === JSON.stringify(shownNow));
+  await rightTile(11, 16); await menuItem('Move “Act 1').click(); await settle(80);
+  expect('right-click: move the start', (await cp()).place.x === 11 && (await cp()).place.y === 16);
+  await asIf('verdale.bridge_repaired', true); await page.locator('h3').first().click(); await settle(80);
+  await rightTile(12, 14); await menuItem('Play from here').click(); s = await started();
+  expect('a change on top of it: party and bag from the checkpoint, the change wins', s.facts['state:1:this'] === false && s.facts['item:poke_ball'] === 5 && s.party.length === 1 && s.place.x === 12 && (await cp()).facts['state:1:this'] === true);
+  await keepExport();
+  await page.getByRole('button', { name: /^As if/ }).click(); await page.getByRole('button', { name: 'Keep in this checkpoint' }).click(); await settle(80);
+  expect('or it is kept in the checkpoint', (await cp()).facts['state:1:this'] === false && /As if: Act 1, before the betrayal ▾/.test(await page.getByRole('button', { name: /^As if/ }).textContent()));
+
+  // the game keeps a moment (F9) while Studio is open
+  await page.evaluate(() => { const a = window.api; a.saves.push('moment_20261227_153000'); a.files.moment_20261227_153000 = JSON.stringify({ klass: 'Checkpoint', dbSymbol: 'moment_20261227_153000', name: '', save: 'moment_20261227_153000', facts: {}, taken: { at: '2026-12-27 15:30', day: 2, place: { map: 12, x: 5, y: 9, direction: 4 }, player: 'Red', party: [{ specie: 'pikachu', form: 0, level: 9 }], facts: { time: '23:10', period: 'night', weekday: '3', weather: '', money: 120, map: '12', 'quest:old_rod': 'available', 'state:2:lyra': 65, 'memory:character.talked:lyra': 2, 'memory:character.talked': 2 }, ago: { 'character.talked:lyra': 1 } } }); window.dispatchEvent(new Event('focus')); });
+  await settle(200);
+  await page.getByRole('button', { name: /^As if/ }).click(); await page.getByLabel('Start from').selectOption('moment_20261227_153000'); await page.locator('h3').first().click(); await settle(80);
+  const kept = await present();
+  expect('a moment kept with F9 appears by itself and the map shows it: night, Lyra trusts, the quest not started', JSON.stringify(Object.values(kept)) === JSON.stringify([true, false, true, false, true, false]));
+  await rightTile(12, 14); await menuItem('Play from here').click(); s = await started();
+  expect('Play from here on top of it: its save, and nothing else changed', s.save === 'moment_20261227_153000' && JSON.stringify(s.facts) === '{}' && s.place.x === 12);
+  await page.locator('nav > div').hover(); await settle(400); await shot('13-play-menu');
+  expect('the Play menu lists them', (await page.locator('.play-menu span').allTextContents()).filter((text) => /Act 1|Verdale Harbour, 23:10/.test(text)).length === 2);
+  expect('... inside the window', await page.evaluate(() => { const b = document.querySelector('.play-menu').getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }));
+  await page.evaluate(() => { const s = window.getTestState(); const saving = Object.assign(Object.create(Object.getPrototypeOf(s.savingData)), { map: new Map([['characters/lyra', 'UPDATE']]) }); saving.getSavingData = () => []; window.setTestState({ ...s, savingData: saving }); window.api.order.length = 0; });
+  await page.locator('.play-menu span', { hasText: 'Act 1' }).click(); s = await started(); await settle(300);
+  expect('unsaved work is saved first, then the game starts', await page.evaluate(() => { const o = window.api.order; return o.includes('saveProjectData') && o.indexOf('saveProjectData') < o.indexOf('start'); }));
+  await page.locator('nav > div').hover(); await settle(400); await page.locator('.play-menu span', { hasText: 'Checkpoints…' }).click(); await settle();
+  await page.locator('[data-checkpoint="moment_20261227_153000"]').click(); await settle(80); await editor().getByRole('button', { name: /What was true then/ }).click(); await settle(80); await shot('14-kept');
+  expect('its page tells what was true', /trust of lyra: 65/.test(await editor().textContent()) && /pikachu 9/.test(await editor().textContent()));
+  await editor().getByRole('button', { name: 'Duplicate' }).click(); await settle();
+  expect('a copy shares the save', (await editor().getAttribute('data-editor')) === 'checkpoint_2' && (await cp('checkpoint_2')).save === 'moment_20261227_153000');
+  await editor().getByRole('button', { name: 'Delete' }).click(); await settle(80); await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click(); await settle(200);
+  expect('deleting the copy keeps the save the other one needs', (await cp('checkpoint_2')) === null && (await page.evaluate(() => window.api.saves.length)) === 1);
+  await page.locator('[data-checkpoint="moment_20261227_153000"]').click(); await settle(80); await editor().getByRole('button', { name: 'Delete' }).click(); await settle(80); await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click(); await settle(200);
+  expect('deleting the last one deletes it', await page.evaluate(() => window.api.saves.length === 0 && Object.keys(window.api.files).join() === 'checkpoint_1'));
+
+  d = await data();
+  const playFolder = `${process.env.VERDIA_EXPORT ?? '/tmp/verdia-studio-export'}-checkpoints`;
+  await fs.rm(playFolder, { recursive: true, force: true });
+  for (const name of ['eventPlacements', 'characters', 'characterTypes', 'events', 'worldStates', 'quests']) { await fs.mkdir(`${playFolder}/Data/Studio/${name}`, { recursive: true }); for (const [id, entity] of Object.entries(d[name])) await fs.writeFile(`${playFolder}/Data/Studio/${name}/${id}.json`, JSON.stringify(entity, null, 2)); }
+  await fs.writeFile(`${playFolder}/starts.json`, JSON.stringify(exports, null, 2));
 
   // ---- the owner's screen ---------------------------------------------------------------------------------------------------------------------------------
   await open(); await page.setViewportSize({ width: 1366, height: 768 }); await settle(); await page.locator('[data-row="p:map012:1"]').click(); await settle(500); await shot('9-small-screen');

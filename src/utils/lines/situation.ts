@@ -84,7 +84,7 @@ const describeFact = (leaf: StudioConditionLeaf, data: WorldLogicData, quests: R
     case 'state': {
       const row = data.rows.find((r) => r.entry.uid === leaf.uid);
       const owner = leaf.owner === undefined || leaf.owner === 'this' ? '' : ` of ${String(leaf.owner)}`;
-      return { id, group: 'World state', label: `${row?.fullName ?? `#${leaf.uid}`}${owner}`, start: row?.entry.default ?? false, control: row ? stateControl(row.entry) : yesNo };
+      return { id, group: 'World state', label: `${row?.fullName ?? `#${leaf.uid}`}${owner}`, start: row ? stateStart(row.entry) : false, control: row ? stateControl(row.entry) : yesNo };
     }
     case 'quest': {
       const quest = quests[leaf.quest];
@@ -125,6 +125,8 @@ const describeFact = (leaf: StudioConditionLeaf, data: WorldLogicData, quests: R
   }
 };
 
+/** A choice is stored by its position and asked about by its word */
+const stateStart = (entry: StudioWorldStateEntry): FactValue => (entry.type === 'choice' && typeof entry.default === 'number' ? entry.choices?.[entry.default] ?? '' : entry.default);
 const stateControl = (entry: StudioWorldStateEntry): Fact['control'] => {
   if (entry.type === 'flag') return yesNo;
   if (entry.type === 'choice') return { type: 'pick', options: (entry.choices ?? []).map((choice) => [choice, choice]) };

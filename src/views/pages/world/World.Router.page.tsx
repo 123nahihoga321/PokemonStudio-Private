@@ -8,6 +8,7 @@ import { MapViewPage } from '@pages/world/MapView.page';
 import MapLinkV2Page from './MapLinkV2.page';
 import { EventPage } from './Event.page';
 import { ConversationsPage } from './Conversations.page';
+import { CheckpointsPage } from './Checkpoints.page';
 
 const WorldRouterComponent = () => {
   // on a small screen the map view needs the room of the list
@@ -21,6 +22,7 @@ const WorldRouterComponent = () => {
         <Route path="maplink2" element={<MapLinkV2Page />} />
         <Route path="events" element={<EventPage />} />
         <Route path="conversations" element={<ConversationsPage />} />
+        <Route path="checkpoints" element={<CheckpointsPage />} />
         <Route path="region" element={<Outlet />} />
         <Route path="map" element={<MapPage />} />
         <Route path="view" element={<MapViewPage listShown={showList} onToggleList={() => setShowList(!showList)} />} />
