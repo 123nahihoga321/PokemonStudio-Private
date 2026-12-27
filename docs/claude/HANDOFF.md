@@ -52,8 +52,12 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   Order: speed check → H4 with Memory 2.0 (meters, facts, story checkpoints, Play from here) → toolkit (Later, Notices, Stashes,
   Pokémon in events and quests, job boards, simple level caps) → H5 cutscenes → the owner builds the first act → H3 schedules
   and walking → world kit → H6/H7.
-- **Speed check: built 2026-12-27, waiting for the owner's results** (`docs/claude/milestones/SPEED_CHECK.md`). F8 in debug mode,
-  fork `4_Systems_890_Speed_Check.rb`. **Next: read the results, then the H4 spec.**
+- **Speed check: done 2026-12-27** (`docs/claude/milestones/SPEED_CHECK.md`, section "Results"). F8 in debug mode, fork
+  `4_Systems_890_Speed_Check.rb`. 200 walkers are fine; PSDK's pathfinding is not usable for several people at once, so the first
+  milestone that needs walking to a place (H5 or H3) brings its own pathfinder.
+- **H4 Memory 2.0 and consolidation: spec answered 2026-12-27, nothing built.** `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`.
+  Four parts, each a patch and a playtest: H4.1 Play from here and checkpoints; H4.2 Memory page, meters, situations; H4.3 facts and
+  journal pages; H4.4 scenes, line cards, clearing out (Story events is removed without a converter). **Next: build H4.1.**
 - Edits on the map go through a `MapDraft` (`src/utils/map/mapDraft.ts`): one draft = one saved and undone step. Someone placed with
   own words is a speaker named `map012#7` (`StudioPlacedPerson`), so `useLineApi` and `LineCard` edit them like a character.
 - **Story model (decided 2026-12-26): three kinds of logic, state, rules and scenes**, on one base; conversations and
@@ -62,7 +66,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - Every graph uses `src/views/components/graph/*` and `useGraphHistory`; a new graph page uses them too, never its own keys,
   menu or arrows.
 - New i18n keys go into every `assets/i18n/*.json` (the owner synced M3's by hand), not only `en.json`.
-  Story events stays until H4 converts it; then only one event system remains.
+  Story events stays until H4.4 removes it (the owner has only tests in it); then only one event system remains.
 - Lines on any page go through `useLineApi` and `LineCard`; memory words live in `src/utils/memory/memoryThings.ts`.
 - Render tests need `npm i --no-save esbuild jsdom` once; run `custom/tests/render/run.sh` before `custom/tests/world/run.sh`
   (it exports the editor's files for the Studio -> game round trip).

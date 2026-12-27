@@ -5,8 +5,8 @@ Owner: creative director. Claude: architect and lead developer. Decided 2026-12-
 
 ## 0. Decisions already taken
 - **One story model** (section 1C): state, rules and scenes on shared memory, conditions, effects and signals. Studio's
-  native event editor (World > Events, "Event V3") is its graph view. The separate Story events page is converted into it
-  and then retired. Old RPG Maker XP / Tiled events keep running beside it, untouched.
+  native event editor (World > Events, "Event V3") is its graph view. The separate Story events page is removed
+  in H4.4 (only tests in it). Old RPG Maker XP / Tiled events keep running beside it, untouched.
 - **We own the engine.** PSDK is our fork (`DoranVale/pokemonsdk-verdia`). Official PSDK and Studio updates are optional and
   will not be relied on. Engine changes are as large as the design needs; each is listed in `CUSTOM_CHANGES.md`.
 - **One with PSDK.** Every new concept follows PSDK's and Studio's existing design (section 1A). We extend PSDK's own classes
@@ -298,8 +298,10 @@ Milestones 1 to 4 are finished and playtested. **Habitat**, the living-world sys
   (rules) whose result can play any scene; quest stages own lines, written on the quest page.
 - **H2 Map view**: Studio's home screen; place and edit characters, doors, items, spots and areas on the map.
 - **H3 Schedules and walking**: starts with a speed check on the target PC; then schedules, map network, crowds.
-- **H4 Consolidation** with the owner's notes: Conversations become the Scenes library, event message/choice blocks become
-  inline scenes, event states join the rule engine, fewer pages; Story events converted.
+- **H4 Memory 2.0 and consolidation** (spec answered 2026-12-27, `milestones/H4_MEMORY_AND_CONSOLIDATION.md`): Play from here and
+  checkpoints; meters, situations (a named When with an optional Then: the general rule without an owner), facts; Conversations
+  become the Scenes library; fewer pages. Story events is removed, not converted. Dropped: turning old graphs' message blocks into
+  scenes, and merging event states into the rule engine.
 - **H5 Timeline view of scenes** (cutscenes). **H6 Live link, "Why?" in the game, writer's room, health checks.**
 - **H7 Storylets, factions, Pokémon reactivity**, then the remaining event commands and templates.
 Old events keep working throughout: nothing is removed before its replacement and a conversion work.

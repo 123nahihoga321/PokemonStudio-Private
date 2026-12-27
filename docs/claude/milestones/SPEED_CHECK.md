@@ -1,5 +1,7 @@
 # Speed check (before H4 and H3), 2026-12-27
 
+Status: **done 2026-12-27.** Two runs on the owner's PC; results and what follows from them are in the section "Results".
+
 ## Why
 H3 (schedules and walking) and everything after it put many more people on a map. The target PC (Intel HD 4400, 8 GB RAM)
 decides how many. Nothing can be measured from Claude's side: the check runs on the owner's PC.
@@ -46,10 +48,36 @@ sprites; not the drawing). Results go to the console and are added to `speed_che
 4. If you have a big town with many events, run it there too.
 5. Send the whole `speed_check.txt` (in the game's folder), and say whether it looked smooth or stuttered at some step.
 
+## Results (owner's PC, 2026-12-27)
+Game work = Ruby's share of a frame; a frame lasts 16.7 ms at 60 fps.
+
+| | Run 1: empty 50 × 50 map, no linked maps | Run 2: 48 × 96 map, 28 events, 1 linked map with people |
+|---|---|---|
+| the map alone | 0.64 ms | 1.31 ms |
+| 25 on screen, walking at random | not noted | 4.6 ms (25 spread over the map: 2.0 ms) |
+| 50 on screen, walking at random | 1.3 ms | not noted |
+| 200 anywhere, walking at random | 3.6 ms, 60 fps | 6.8 ms, 60 fps |
+| slowest 1 % of frames | at most 20 ms | 22.5 ms (200 walkers) |
+| 25 finding paths | **6.2 fps**, 158 ms | **17.6 fps** |
+| 50 finding paths | **1.3 fps** | **1.5 fps** |
+
+**Walking is cheap.** People on screen cost more than people off screen on the real map (their sprites update). The linked map made
+no visible difference. Off-screen people need no culling for speed at these numbers.
+
+**PSDK's pathfinding collapses.** Its budget is 150 search steps a frame, not a time. On this PC that is longer than a frame once several
+people search, and PSDK's FPS balancer then runs the game logic several times per drawn frame to catch up, so each slow frame makes
+the next one slower. The search itself is slow too: no distance estimate, and a list scanned on every step. In a benchmark, A* with a
+heap and a table of best costs found 20 of 25 paths in the time PSDK's search found 13.
+
+**What follows**, for the first milestone that makes people walk somewhere (H5 cutscene moves, or H3):
+- a pathfinder in the fork: A* with a heap, a budget in time (about 2 ms a frame, measured), run once per drawn frame;
+- schedules walk known routes between named spots, searched once and reused, with only local detours around blockers;
+- working limit: about 100 to 200 walking people per map, a few dozen of them on screen.
+
 ## Tests (Claude)
 `custom/tests/world/world_speed_check_test.rb`: PSDK's own Game_Character, Game_Event and Game_Map with stubbed sprites:
 F8 only in debug mode, the nine steps and their walker counts, walkers only on walkable free tiles, on-screen walkers around
 the player, path requests, cleanup (walkers, sprites, menu, detection switch), the report, stopping with F8 or by leaving the map.
 
-**Untested (Claude cannot run them):** the real timings; sprites of walkers in the real spriteset (added and disposed by hand
+**Could not be tested by Claude, run by the owner since:** the real timings; sprites of walkers in the real spriteset (added and disposed by hand
 in `@character_sprites`); the text line; F8 on the owner's keyboard.

@@ -1,0 +1,283 @@
+# Habitat H4 — Memory 2.0 and consolidation
+
+Status: **spec answered by the owner 2026-12-27 (section 15, already worked into the text). Nothing built yet. Next: H4.1.** Follows `claude/verdia-direction.md` (building blocks 1 and 2, section 5) and `claude/habitat-plan.md` (H4).
+Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`). Four parts, each with its own
+patch and playtest (section 12).
+
+## Goal
+- **One place for everything the game knows** (Memory), with numbers that mean something (meters), knowledge (facts) and
+  named moments (situations).
+- **Start the game at any moment of the story**, from Studio, in one click.
+- **One way to do each thing.** Today a story change can be written on five pages; after H4 there are five words in the menu:
+  Map, Characters, Scenes, Quests, Memory.
+
+## Facts that shape this milestone (read in Studio and the fork, 2026-12-27)
+Game:
+- World state already has numbers with min and max, choices, and values kept per character, map or quest. A number has no named
+  bands, never changes by itself, and is never shown to the player.
+- Every change of a value is announced once with the old and the new value (`state.changed`). A band crossing can be read from
+  that, with nothing to look at each frame.
+- The day count exists (`World::Clock`, `time.day`). With the PC's clock several days can pass at once.
+- **There is no general "when this becomes true, do that".** An event's signal start only listens while its map is loaded, and it
+  needs the event graph. A quest can start by itself when a condition holds, but every quest shows in the journal.
+- The code that watches a condition by its inputs exists (`World::Quests.inputs_of`) and can be shared.
+- Quick debug start skips the title but **opens the load screen as soon as one save exists**, and a test play saves into the
+  same files as a real one.
+- PSDK's journal has four categories (primary, secondary, finished, failed), all lists of quests. Its Y button does nothing.
+- Scenes (conversations) have six kinds of block: line, choice, branch, effects, jump, end. The same runner already plays
+  waits, sounds, screen tone, shake, flash and teleports for event graphs, but **a conversation cannot use them**.
+Studio:
+- "As if" on the map view already lists the facts a map depends on, with a control for each. It is a preview only.
+- `questUsage.ts` finds who reads and changes each quest. Nothing does this for flags, numbers or memory.
+- The same "when" is written again on every line, place and shop that needs it.
+- World state's second tab, Condition builder, saves nothing: it only shows what a condition looks like.
+- The event graph's menu lists 80 blocks in development mode; 30 work in the game.
+
+## 1. The first question: what can't quests and events do yet?
+| Wanted | Possible today | Missing piece, and all that gets built |
+|---|---|---|
+| Meters | a number, compared by hand ("trust ≥ 40") in every place | names for ranges, a Then on entering one, change per day, a way to show it |
+| Facts | a flag, plus a line about it | journal text, who told the player, who else knows |
+| Situations | the same When copied everywhere; reactions only through a quest or a graph | a name for a When, and one Then for the moment it becomes true |
+| Checkpoints, Play from here | Story events' Playtest tab (flags, values, money, items; not where, who or which quest) | a start state with place, party, quests and memory |
+| Scenes that do more than talk | an event graph | the blocks the runner already knows, offered in scenes |
+| Who changes, who reads | quests only | the same index for all of Memory |
+
+Not built because the answer was "nothing": a rule editor of its own (situations do it), a rumour simulation, a chapter system (a
+choice value plus situations), quest-like "fact boards".
+
+## 2. The Memory page (World › Memory, replaces Database › World state)
+```
+┌ Memory ───────────────┐┌ Trust in Doran                                     meter ┐
+│ 🔍 search             ││ Kept     once for the game | for each character | each map │
+│ Things  Meters  Facts ││ From 0 to 100, starts at 60                                │
+│ Situations  Recorded  ││ Bands    0 Broken · 25 Cold · 50 Brothers · 85 Inseparable │
+│ ▾ oars_rest           ││   Broken: Then…  [+]                                       │
+│   ◐ Trust in Doran    ││ Each day  — nothing —                                      │
+│   ◐ Debt              ││ Player sees   never | always | when…    as  word ▾         │
+│   ✎ The rebel camp    ││ Changed by  4   Doran: 3 lines · quest The Debt, stage 2   │
+│   ⚑ paid_collector    ││ Read by     7   Doran: 5 lines · Harbour map: 2 people     │
+└───────────────────────┘└────────────────────────────────────────────────────────────┘
+```
+- Five filters: **Things** (yes/no, choices, plain numbers, texts), **Meters**, **Facts**, **Situations**, **Recorded** (what
+  the game remembers by itself: read-only, with who asks about it).
+- **Changed by / Read by** on every entry; a click opens the line, stage, shop or map. Built once by one scan of all project
+  data (`questUsage.ts` grows into this index, and the quest page uses it too).
+- Hidden behind "Details": switch and variable numbers, keys, tags, the import from RPG Maker. The Condition builder tab goes.
+- **Make one where you need it:** the pickers in When and Then get "New yes/no, meter, fact, situation…", so the page is for
+  looking after things, not a stop on the way.
+- Saved data stays in `Data/Studio/worldStates/`; existing entries load unchanged.
+
+## 3. Meters
+A number with four additions. A plain number without them stays what it is.
+- **Bands:** a list "from N: name", with an optional **Then when it enters this band**. Conditions can ask "is Cold", "at least
+  Cold", "at most Cold", so numbers can be tuned later without touching a line.
+- **Each day** (optional): by N or N %, up, down or towards a value where it stops, only while an optional When holds.
+- **Player sees it** (optional, off): never, always, or once a When holds; as a word, a number or a bar. A separate switch shows
+  a short message when it changes.
+- **Kept** once for the game, for each character, or for each map ("trust" is made once and every character has their own).
+
+Rules in the game:
+- A change that jumps over a band announces only the band it lands in. "At least" covers the ones in between.
+- A band's Then that changes the same meter again is applied after it, at most 8 times in a row, then a debug warning.
+- Several days at once are added up in one step. With the game's own clock every day counts (an author may skip a month on
+  purpose). With the PC's clock at most 7 days count (a project setting), so nobody comes back from a break to a ruined game. A percentage is rounded away from zero, so a debt always grows.
+- "For each character" drifts only for characters whose value has been changed at least once.
+- A crossing is remembered (`meter.band`), so "was ever hunted" and "reached Brothers twice" are ordinary memory questions, and a
+  quest goal can be "reach band X".
+
+**Verdia:** Debt: 0 Clear, 1 Owing, 500 Pressed, 1500 Hunted; +2 % each day while the lender is not paid off. *Pressed: Then* the
+collector's lines unlock. **A ranch game:** Fondness, for each character: Shy, Friendly, Close; −1 each day towards Shy unless the
+player talked to them today; shown as a bar.
+
+## 4. Facts
+Something the player can know. Made on the Memory page or from a line's Then.
+- **Title and text** for the journal, with up to three texts: *heard* (first told), *confirmed*, *turned out false*. Only the
+  first is needed.
+- **Then when the player learns it** (optional), and a small "New in your journal" message (on, can be turned off per fact).
+- **Who knows it from the start:** characters or background types.
+- **Changes** (Then): the player hears it / it is confirmed / it turns out false; *someone* learns it; the player tells *someone*.
+  Who told the player is filled in by the game: whoever is talking.
+- **Questions** (When): the player knows it (heard, confirmed, false); learned it from X; X knows it; the player told X.
+- **Telling is a choice option** with the When "the player knows it" and the Then "the player tells X". Both are filled in by one
+  button, "Option: tell a fact".
+- Each fact also owns a switch ("the player knows it"), so encounter groups and old events can depend on it.
+- News does not travel by itself. If the guards should hear of it, some Then says so.
+
+**Verdia:** "The rebels meet at the old mill", heard from Doran. The player can tell the captain; Doran's lines ask "the captain knows,
+and the player told him". **A mystery:** "The lamp was still warm", confirmed after a look at the desk; accusing the butler needs three
+facts, and one of them turns out false.
+
+## 5. Situations (added to the plan, owner 2026-12-27)
+A named When: "The harbour is under attack" = quest at stage attack, and not evening.
+- It can be used in every When as one word. Change it once and every line, place and shop follows. "Save as a situation" in the
+  condition editor turns an existing When into one and offers to replace equal ones elsewhere.
+- **Optional: when it becomes true, Then…** once, or every time. This is the general rule the engine lacks: no person, no quest
+  and no graph needed. From part 4 on it can also play a scene, at the next quiet moment (no message, battle or running event).
+- Situations can use other situations (circles are refused). No chance and no "this character" inside: a situation is the same
+  for everyone.
+- Only those with a Then are watched, by their inputs, with the code quests already use. The others cost nothing until asked.
+
+**Verdia:** "Oars-Rest has no work" = the supply meter is Empty or the ships are gone: job lines, shop goods and Doran's mood read it.
+**A badge journey:** "Ready for the League" = eight badges; when it becomes true the rival's letter arrives.
+
+## 6. Checkpoints and Play from here
+**Play from here:** right-click a tile on the map view. The game starts there, in debug mode, as things stand in *As if*. What As if
+shows is what you play.
+
+**A checkpoint** is a saved start with a name ("Act 1, before the betrayal"):
+- where, facing, time of day, money, items, badges, party (PSDK's own Pokémon form, as for trainers);
+- what is true: values, meters, facts, quests at a stage or ending, memory. Edited with As if's controls, plus "add anything".
+- Listed in the Play menu and on the map view. As if can load one. Play from here uses the checkpoint last chosen for the party and
+  the rest.
+
+**Take one from the game:** in debug mode F9 keeps the current moment as a checkpoint: the complete game state, plus a readable
+summary for Studio. Use it for what is too much to type.
+
+Rules in the game:
+- **Test plays never touch real saves:** a game started this way saves into a file of its own.
+- **Setting a state is not living through it:** no Then, no reward, no message runs while a checkpoint is applied. A quest at stage 3
+  counts as being at stage 3; what happened before is only true if the checkpoint says so.
+- Conditions that are scripts or chance cannot be set and are listed as such.
+- Studio saves the project first, because the game reads the saved files.
+- Only in debug mode, never in a released game.
+
+Replaces Story events' Playtest tab.
+
+## 7. What the player sees
+The journal gets two pages after the quests, reached with Y: **What I know** (facts, newest first, with who told it and
+when) and **Standing** (the meters shown to the player). A page with nothing to show does not exist, so a game that uses neither
+sees no difference. Titles of both pages can be changed per project and translated. They are drawn with PSDK's own interface
+pieces, no new pictures needed.
+
+## 8. Scenes
+- **Conversations become Scenes** (World › Scenes): the same data and files, a new name, and a list with folders and used-by.
+- **New blocks**, all of them things the game's runner or PSDK can already do: **Wait · Sound and music · Screen** (fade, tone, flash,
+  shake) **· Go to** (a map, spot or door) **· Battle** (trainer or wild, with what follows a win and a loss, and "losing is allowed")
+  **· Play a scene**. Walking, camera and several things at once stay in H5; these blocks appear on its timeline.
+- The script view writes them as short words (`wait 1`, `sound …`).
+- Every scene is marked for skipping already here: blocks either show something or change the world (ARCHITECTURE 1C).
+
+**Verdia:** the arrest: Doran is speaking, a knock, fade to black, the player wakes at the quay. **A horror game:** the light goes out, a
+sound, one second of nothing, a wild battle that may be lost.
+
+## 8b. Line cards (parked after H1.1, now in H4.4)
+**What lines can't do yet:** say one thing in different words. Today that takes several cards with the same When, and each of them
+takes a turn of its own, so "nice weather" in three versions is said three times as often as anything else.
+- **Several wordings in one card:** one When, priority, Then and scene; each wording has its own text and emotion. The card counts once
+  per round. Wordings are said in order, one per time, then from the start; the save remembers which was last. "Heard the line"
+  means any wording.
+- **Three priorities instead of four roles:**
+
+| New | Was | Meaning |
+|---|---|---|
+| **Always first** | Must say | before everything else whenever it fits |
+| **Takes turns** (default) | News, Small talk | a card never heard comes first (the one with the most precise When before others), then all take turns |
+| **Only if nothing else fits** | Only when nothing else | as today |
+
+- News needs no setting any more: a line whose When has just become true was never heard, so it comes first by itself. For background
+  people "heard" stays shared, so one of them says it.
+- Lines convert on load. One difference: a News line *without* a When no longer comes before other unheard lines; Studio lists those,
+  so they can be set to Always first + only once.
+- The choice exists twice (game and Why?); both change together and `lines_studio.rb` compares them.
+
+**Verdia:** Doran's "We'll manage" in four moods, one card. **A ranch game:** an animal's owner greets in five ways without drowning out the
+one line about the sick Miltank.
+
+## 9. Clearing out
+| Today | After H4 |
+|---|---|
+| Database: Quests, Quest graph, Story events, World state, Characters | gone from there. World has **Map · Characters · Scenes · Quests · Memory** |
+| Quest graph page | the view "Overview" of the Quests page |
+| World state, Condition builder | Memory |
+| Conversations | Scenes |
+| Story events: events, NPC placement, outcomes, world state, playtest | removed, nothing is converted (only tests in it) |
+| World › Events | shown only when the project has events of this kind, or through a setting; still opens and edits them |
+| 50 blocks that do nothing in the game | hidden, in development mode too. The graph's "message" and "choice" are no longer offered for new blocks (a scene does it); existing ones keep working |
+
+**Removing Story events** takes more than the page, so nothing of it keeps running unseen:
+- the script Studio installed in the game (`scripts/00200_story_events.rb`) is removed, or its test NPCs would stay on the maps;
+- `Data/story_events.json` and `story_debug.json` are moved to a backup folder in the project, not deleted;
+- Studio: page, menu entry, backend task, script copy, the outcome import, its share of the quest index, World state's import and the
+  grey "older things" on the map view; its tests (`custom/tests/runtime`, the compatibility test) go or move to the fork's own code;
+- values imported from it into World state stay; "never read" in Memory shows which ones can go;
+- its recipes are not carried over: the map view's jobs and lines already cover the common ones.
+
+**Two things from the old H4 list are dropped, with reasons:**
+- *Turning message blocks of old graphs into inline scenes.* The owner no longer makes graphs and the blocks keep working, so a
+  converter would have no user.
+- *Event states joining the rule engine.* It would change nothing an author sees. What is worth having from it, a person or thing that
+  **looks** different when something is true, belongs to "places that change" in the world kit.
+
+RPG Maker and Tiled events are untouched.
+
+## 10. Data and saves
+- `worldStates/*.json`: entry types `fact` and `situation`; a number may have `meter` (bands with stable keys, `daily`, `show`).
+- `line.ts`: `wordings` (text, emotion), `priority` replaces `role`; older lines convert on load.
+- Names and texts of Memory the player sees: dialog files from 760000 (free today: maps end below, quests start at 800000).
+- `worldLogic.ts`: conditions `state` with band operators, `fact`, `situation`; effect `fact`. The scan for memory questions also
+  reads situations.
+- `Data/Studio/checkpoints/<name>.json`, with a `.save` beside it when taken from the game.
+- Game: meters stay in PSDK's variables. `PFM::World` version 4 adds facts (status, from whom, day, who knows), which situations
+  were true, and the last wording of a card. Older saves load: no facts known, situations take their present value **without** running their Then.
+- Bands are worked out from the number and never saved, so moving a border later is safe.
+
+## 11. Knock-on check (every major system)
+| System | Effect |
+|---|---|
+| Pokémon data and battles | A scene can start a battle and go on after it; checkpoints set a party. Battle code unchanged |
+| Quests and events | Quests move to World; goals can be a band, a fact or a situation; a checkpoint puts a quest at a stage |
+| NPCs, dialogue, relationships | Trust is a meter for each character; lines ask about bands, facts and who knows |
+| Factions, world state | Standing with a faction is a meter; a faction as "who knows" waits for the world kit (a background type works today) |
+| NPC and trainer AI | Nothing now; faction trainers read meters later |
+| Maps and encounters | Play from here; a fact's switch can drive an encounter group |
+| Save/load | Section 10; test plays use their own file |
+| Menus and UI editors | Two journal pages |
+| PSDK integration | Alias hooks on the save's file name, the title's quick start and the journal; no PSDK core file planned |
+
+**Later blocks this prepares:** Later (a situation with a day count), Notices (contraband checks read a meter), Pokémon jobs (a
+"missing" fact), level caps ("until" a situation), the drawn story overview (the used-by index).
+
+## 12. Parts and order
+Play from here comes first: every playtest after it takes seconds instead of a walk through the story.
+1. **H4.1 Play from here and checkpoints.** Works with everything that exists today; meters and facts join by themselves later,
+   because they appear in As if.
+2. **H4.2 Memory page, meters, situations.** Used-by index, creating from pickers, new menu order, blocks hidden.
+3. **H4.3 Facts and the journal pages.**
+4. **H4.4 Scenes, line cards and clearing out.** New blocks, situations play scenes, wordings and priorities, Quests overview, Story
+   events removed. The largest part; if it grows too big for one playtest, line cards become H4.5.
+
+## 13. Tests, targets, problems shown
+- Ruby against the fork's real files: bands (jumps, loops, limits), drift over 1, 7 and 400 days, facts, situations inside situations,
+  M1 to H2 saves, a checkpoint compared with the same state reached by playing, test saves kept apart from real ones.
+- Studio and game must agree on bands, facts and situations: the test with 400 random situations is extended, also for wordings and
+  priorities.
+- Targets on the build machine: a value change with bands under 2 µs more than today; 500 watched situations add nothing to a frame;
+  a day change with 200 drifting meters under 5 ms; the used-by index for 10,000 entries under 1 s, then kept.
+- Problems page: never read; never changed; a band nobody reacts to; a fact nobody can teach or nothing uses; a situation that can
+  never be true or goes in circles; daily change while the game's clock is off; a checkpoint inside a wall or with deleted things.
+- Claude cannot run Studio or PSDK: the journal pages, F9, starting from Studio and battles inside scenes are untested until the
+  owner's playtest of each part.
+
+## 14. Questions for the owner (answered: section 15)
+1. Is anything in Story events worth keeping? 2. Where does the player read facts and meters? 3. Add situations to the plan?
+4. When do the parked line changes come (wordings, three priorities)?
+
+## 15. Answers and decisions (2026-12-27)
+Owner: **1** nothing, only tests: Story events is removed without a converter. **2** in the quest journal, behind Y. **3** yes, with
+"when it becomes true, Then…". **4** in H4, with the last part (recommended was later; section 8b is the result).
+
+Claude's calls, open to change until the part is built: Play from here comes first; test plays save to their own file; nothing runs while
+a checkpoint is applied; at most 7 days of daily change at once with the PC's clock; news never travels by itself; the two dropped items in section 9.
+
+### Playtest H4.1 (after it is built)
+1. Map view: right-click a tile > Play from here. The game starts on that tile, without title or load screen.
+2. As if: night, a quest at its second stage, a flag on. Play from here: is it night, is the quest there, who is on the map?
+3. Make a checkpoint with two Pokémon, money and an item. Start it from the Play menu.
+4. In that game press F9, name the moment, close the game, start from it in Studio.
+5. Save inside a test play, then start the game normally: your real save must be unchanged.
+6. Send the console lines starting with `[Checkpoint]` or `[World]`, and anything that differed from As if.
+
+## Not in H4
+Later, Notices, Stashes, Pokémon in events, level caps, job boards (toolkit); walking, camera and scenes that start in an area (H5);
+"Why?" and changing values in the running game (H6); factions as groups, news that spreads (world kit, H7).

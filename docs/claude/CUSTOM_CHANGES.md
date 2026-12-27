@@ -254,6 +254,7 @@ Spec, decisions, playtest: `docs/claude/milestones/H2_MAP_VIEW.md` (section 17).
 
 ## Q. Speed check (2026-12-27)
 Spec, playtest: `docs/claude/milestones/SPEED_CHECK.md`. Studio: no change. Test: `custom/tests/world/world_speed_check_test.rb` (in `run.sh`).
+Run by the owner 2026-12-27: results in the same file.
 
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
@@ -262,7 +263,7 @@ Spec, playtest: `docs/claude/milestones/SPEED_CHECK.md`. Studio: no change. Test
 - Fixed after the first playtest (2026-12-25): the fork hooked `Game_Map#setup` and `check_up_signal` with `prepend` while
   `00200_story_events.rb` aliases them; Ruby then loops between the two (SystemStackError at the first map).
 - Story events renames are not mirrored into World state entries it imported (re-run Import for new values; renamed ones stay
-  under their old name until Story events is migrated in H4).
+  under their old name until Story events is removed in H4.4).
 - Signal listeners are not cleared between games yet (placed events release theirs on every map setup).
 - Milestone 2 playtest passed 2026-12-25; see the M2 spec section 10 for what is
   deliberately left for later (portraits, before-transition; neighbours and visual placement came with H2.1).
@@ -276,7 +277,7 @@ Spec, playtest: `docs/claude/milestones/SPEED_CHECK.md`. Studio: no change. Test
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-The owner's speed check results (`docs/claude/milestones/SPEED_CHECK.md`), then the H4 spec (Memory 2.0 and consolidation; order in `claude/verdia-direction.md`).
+H4.1, Play from here and checkpoints (`docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`; spec answered 2026-12-27, nothing built yet).
 
 ## D. Story Debug Toolkit (branch claude/story-debug-toolkit)
 Debug mode only (`debug?`): the game prints which story steps run and which way each condition went
