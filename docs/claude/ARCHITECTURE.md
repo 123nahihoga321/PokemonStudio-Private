@@ -236,7 +236,7 @@ launching the game.
 - **Memory**: characters can remember facts ("player helped me", "player lied") as character-scoped state.
 
 ## 7. Dialogue
-- A conversation is a scene (section 1C) with lines and choices, edited in the script view, inline where it is used or
+- A conversation is a scene (section 1C) with lines and choices, written on the scene page, inline where it is used or
   named in the Scenes library.
 - Lines with speaker (a character), portrait and emotion, text effects, variables in text,
   conditions per line, choices with conditions and effects, branches and jumps.

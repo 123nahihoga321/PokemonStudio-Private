@@ -1,7 +1,7 @@
 import { BUBBLES, CONVERSATION_BLOCK_VALIDATOR, SCREEN_ACTIONS, type StudioConversationBlock, type StudioScreenBlock, type StudioSoundBlock, type StudioSoundChannel } from '@modelEntities/conversation';
 import type { StudioDoorTarget } from '@modelEntities/job';
 
-// What a scene does besides talking, as short commands of the script view (H4.4). In brackets, so no sentence is read as one:
+// What a scene does besides talking, as short commands in a scene's text (H4.4). In brackets, so no sentence is read as one:
 //
 //   [wait 1]                                  seconds
 //   [sound knock]  [jingle item]  [music sad, volume 80, pitch 90]  [noise rain]

@@ -1,6 +1,7 @@
 import type { ProjectData } from '@src/GlobalStateProvider';
 import type { StudioSpeaker } from '@modelEntities/characterType';
 import type { StudioConditionLeaf, StudioEffect, StudioMemoryKey, StudioMemoryQuestion } from '@modelEntities/worldLogic';
+import { walkConversationBlocks, withInnerLists } from '@modelEntities/conversation';
 import { memoryKey, splitMeterSubject } from '@utils/memory/memoryThings';
 import { walkJson } from './questDesign';
 
@@ -18,8 +19,8 @@ export type QuestUsage = {
   /** objective key or position, stage or ending it names */
   target?: string | number;
 };
-/** Where in the character, quest or map: a line, a stage or ending (node of the graph), someone or something on the map, an entry of Memory */
-export type UsagePart = { line?: number; node?: string; thing?: number; uid?: number };
+/** Where in the character, quest or map: a line, a stage or ending (node of the graph), someone or something on the map, an entry of Memory, a step of a scene */
+export type UsagePart = { line?: number; node?: string; thing?: number; uid?: number; block?: string };
 /** One question about, or change of, something in Memory */
 export type MemoryUse = UsagePart & {
   source: QuestUsage['source'];
@@ -140,7 +141,9 @@ export const buildQuestUsage = ({ events, conversations, characters, characterTy
     scan(event, add('event', event.dbSymbol), index.signalsSent, memory('event', event.dbSymbol));
     if ('character' in event && event.character) index.eventCharacters.add(event.character);
   });
-  Object.values(conversations ?? {}).forEach((conversation) => scan(conversation, add('conversation', conversation.dbSymbol), index.signalsSent, memory('conversation', conversation.dbSymbol)));
+  Object.values(conversations ?? {}).forEach(({ dbSymbol, blocks }) =>
+    walkConversationBlocks(blocks, (block) => scan(withInnerLists(block, () => []), add('conversation', dbSymbol), index.signalsSent, memory('conversation', dbSymbol, { block: block.id }))),
+  );
   const speaks = (source: 'character' | 'type', speaker: StudioSpeaker) => {
     scan({ ...speaker, lines: [] }, add(source, speaker.dbSymbol), index.signalsSent, memory(source, speaker.dbSymbol));
     speaker.lines.forEach((line) => {

@@ -3,7 +3,8 @@ import type { StudioCondition, StudioEffect, StudioFactChange, StudioStateOp } f
 import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR, isBandOp } from '@modelEntities/worldLogic';
 import { BATTLE_WORDS, isBattleWord, isSceneBlock, looksLikeCommand, readCommand, writeCommand, type BattleWord } from './sceneScript';
 
-// "Script" text of a conversation, in the way the owner already writes dialogue, and back.
+// A scene as text, in the way the owner already writes dialogue, and back: what is pasted into the scene page and what is copied
+// from it (H4.5; until then also a tab of its own, "Script").
 //
 //   Lyra (happy): The bridge is fixed, {player}!        a line (speaker, optional emotion)
 //   Player: Finally.                                    the player speaks
@@ -34,8 +35,14 @@ export type ScriptContext = {
   states: ScriptStateRow[];
   /** text id for a text of this conversation's file (reuses an id holding the same text, else hands out a new one) */
   textId: (text: string) => number;
+  /** the same for the name of a speaker (without it: textId); lines of one speaker share it */
+  nameId?: (name: string) => number;
   /** next block id */
   blockId: () => string;
+  /** name of the background type the scene belongs to: that name is "this person" (text 0 of the file) */
+  self?: string;
+  /** what cannot be read stays as words where it stood, instead of being left out (pasting, H4.5) */
+  keepUnread?: boolean;
 };
 export type ScriptProblem = { line: number; text: string };
 
@@ -52,8 +59,9 @@ const literal = (raw: string): boolean | number | string => {
 };
 
 /** Splits "text [if: …] [effects: …] [cancel]" into the text and its bracket modifiers (read from the end) */
+type Modifier = { key: string; value: string };
 const peelModifiers = (content: string) => {
-  const modifiers: { key: string; value: string }[] = [];
+  const modifiers: Modifier[] = [];
   let text = content.trimEnd();
   while (text.endsWith(']')) {
     let depth = 0;
@@ -76,8 +84,13 @@ const peelModifiers = (content: string) => {
   return { text, modifiers };
 };
 
+/** Words that were meant as a command (left by `keepUnread`, or typed): the game would say them */
+export const looksUnread = (text: string) => looksLikeCommand(text.trim()) || /\[(if|else|effects|side|cancel)\b[^\]]*\]?/.test(text);
+
 export class ConversationScriptParser {
   problems: ScriptProblem[] = [];
+  /** rows of which something stayed as words */
+  unread: number[] = [];
   private lines: Line[] = [];
   private index = 0;
   private stateByName: Map<string, ScriptStateRow>;
@@ -106,6 +119,19 @@ export class ConversationScriptParser {
       blocks.push(...this.parseList(this.lines[this.index].indent));
     }
     return blocks;
+  }
+
+  /** Reads a part; what it leaves unread is given back as words */
+  private reading<T>(raw: string, no: number, read: () => T): { value: T; left?: string } {
+    const before = this.problems.length;
+    const value = read();
+    if (!this.context.keepUnread || this.problems.length === before) return { value };
+    if (!this.unread.includes(no)) this.unread.push(no);
+    return { value, left: raw };
+  }
+
+  private words(raw: string): StudioConversationBlock {
+    return { id: this.context.blockId(), kind: 'line', speaker: { type: 'narrator' }, emotion: '', text: this.context.textId(raw), side: '', effects: [] };
   }
 
   private problem(line: number, text: string) {
@@ -137,13 +163,19 @@ export class ConversationScriptParser {
       } else if (/^end(\s|$)/.test(content)) {
         push({ id: this.context.blockId(), kind: 'end', outcome: this.labelWord(content.slice(3), line.no) });
       } else if (/^if\s/.test(content)) {
-        push(this.parseBranch(line, content.replace(/^if\s+/, '')));
+        this.parseBranch(line, content.replace(/^if\s+/, '')).forEach(push);
       } else if (/^else\b/.test(content)) {
-        this.problem(line.no, '"else" without an "if" right above it; ignored');
-        this.parseChildren(line.indent);
+        this.problem(line.no, '"else" without an "if" right above it');
+        const children = this.parseChildren(line.indent);
+        if (this.context.keepUnread) {
+          this.unread.push(line.no);
+          [this.words(`[${content}]`), ...children].forEach(push);
+        }
       } else if (/^\[effects\s*:/.test(content)) {
         const { modifiers } = peelModifiers(content);
-        push({ id: this.context.blockId(), kind: 'effects', effects: this.effects(modifiers[0]?.value ?? '', line.no) });
+        const { value: effects, left } = this.reading(content, line.no, () => this.effects(modifiers[0]?.value ?? '', line.no));
+        if (left) push(this.words(left));
+        if (!left || effects.length) push({ id: this.context.blockId(), kind: 'effects', effects });
       } else if (looksLikeCommand(content)) {
         this.parseCommand(line, push);
       } else {
@@ -156,7 +188,14 @@ export class ConversationScriptParser {
 
   private parseCommand(line: Line, push: (block: StudioConversationBlock) => void) {
     const read = readCommand(line.content);
-    if ('problem' in read) return this.problem(line.no, read.problem);
+    if ('problem' in read) {
+      this.problem(line.no, read.problem);
+      if (this.context.keepUnread) {
+        this.unread.push(line.no);
+        push(this.words(line.content));
+      }
+      return undefined;
+    }
     const block = { id: this.context.blockId(), ...read.block } as StudioConversationBlock;
     while (block.kind === 'battle' && this.lines[this.index]?.indent === line.indent && isBattleWord(this.lines[this.index].content)) {
       const word = this.lines[this.index++].content as BattleWord;
@@ -171,18 +210,19 @@ export class ConversationScriptParser {
     return this.parseList(next.indent);
   }
 
-  private parseBranch(line: Line, conditionText: string): StudioConversationBlock {
-    const condition = this.condition(conditionText.replace(/:$/, ''), line.no);
+  private parseBranch(line: Line, conditionText: string): StudioConversationBlock[] {
+    const { value: condition, left } = this.reading(`[if ${conditionText}]`, line.no, () => this.condition(conditionText.replace(/:$/, ''), line.no));
+    const unread = left ? [this.words(left)] : [];
     const then = this.parseChildren(line.indent);
     let otherwise: StudioConversationBlock[] = [];
     const next = this.lines[this.index];
     if (next && next.indent === line.indent && /^else\b/.test(next.content)) {
       this.index++;
       const rest = next.content.replace(/^else\s*/, '').replace(/:$/, '');
-      if (/^if\s/.test(rest)) otherwise = [this.parseBranch(next, rest.replace(/^if\s+/, ''))];
+      if (/^if\s/.test(rest)) otherwise = this.parseBranch(next, rest.replace(/^if\s+/, ''));
       else otherwise = this.parseChildren(next.indent);
     }
-    return { id: this.context.blockId(), kind: 'branch', condition, then, else: otherwise };
+    return [...unread, { id: this.context.blockId(), kind: 'branch', condition, then, else: otherwise }];
   }
 
   private parseChoice(indent: number): StudioConversationBlock {
@@ -191,13 +231,14 @@ export class ConversationScriptParser {
     while (this.index < this.lines.length && this.lines[this.index].indent === indent && this.lines[this.index].content.startsWith('>')) {
       const line = this.lines[this.index++];
       const { text, modifiers } = peelModifiers(line.content.slice(1).trim());
-      const option: StudioChoiceOption = { text: this.context.textId(decodeText(text)), effects: [], blocks: [] };
-      modifiers.forEach(({ key, value }) => {
-        if (key === 'if') option.condition = this.condition(value, line.no);
+      const option: StudioChoiceOption = { text: 0, effects: [], blocks: [] };
+      const left = this.readModifiers(modifiers, line.no, ({ key, value }) => {
+        if (key === 'if') option.condition = this.wholeCondition(value, line.no);
         else if (key === 'effects') option.effects = this.effects(value, line.no);
         else if (key === 'cancel') cancel = options.length;
         else this.problem(line.no, `[${key}] does not apply to an option`);
       });
+      option.text = this.context.textId(decodeText(text + left));
       if (!text) this.problem(line.no, 'an option has no text');
       option.blocks = this.parseChildren(line.indent);
       options.push(option);
@@ -205,6 +246,11 @@ export class ConversationScriptParser {
     const block: StudioConversationBlock = { id: this.context.blockId(), kind: 'choice', options };
     if (cancel !== undefined) block.cancel = cancel;
     return block;
+  }
+
+  /** @returns the modifiers that could not be read, to be put behind the words */
+  private readModifiers(modifiers: Modifier[], no: number, read: (modifier: Modifier) => void) {
+    return modifiers.map((modifier) => this.reading(` [${modifier.key}${modifier.value ? `: ${modifier.value}` : ''}]`, no, () => read(modifier)).left ?? '').join('');
   }
 
   private parseLine(line: Line): StudioConversationBlock {
@@ -220,19 +266,21 @@ export class ConversationScriptParser {
       const lower = name.toLowerCase();
       const character = this.characterByName.get(lower);
       if (character) speaker = { type: 'character', character: character.dbSymbol };
+      else if (this.context.self !== undefined && lower === this.context.self.toLowerCase()) speaker = { type: 'name', nameText: 0 };
       else if (lower === 'player') speaker = { type: 'player' };
-      else if (lower !== 'narrator') speaker = { type: 'name', nameText: this.context.textId(name) };
+      else if (lower !== 'narrator') speaker = { type: 'name', nameText: (this.context.nameId ?? this.context.textId)(name) };
       if (emotion && speaker.type !== 'character') this.problem(line.no, `only characters have emotions; (${emotion}) ignored`);
       if (speaker.type !== 'character') emotion = '';
     }
     if (!text.trim()) this.problem(line.no, 'a line has no text');
-    const block: StudioConversationBlock = { id: this.context.blockId(), kind: 'line', speaker, emotion, text: this.context.textId(decodeText(text)), side: '', effects: [] };
-    modifiers.forEach(({ key, value }) => {
-      if (key === 'if') block.condition = this.condition(value, line.no);
+    const block: StudioConversationBlock = { id: this.context.blockId(), kind: 'line', speaker, emotion, text: 0, side: '', effects: [] };
+    const left = this.readModifiers(modifiers, line.no, ({ key, value }) => {
+      if (key === 'if') block.condition = this.wholeCondition(value, line.no);
       else if (key === 'effects') block.effects = this.effects(value, line.no);
       else if (key === 'side' && (value === 'left' || value === 'right')) block.side = value;
       else this.problem(line.no, `[${key}${value ? `: ${value}` : ''}] does not apply to a line`);
     });
+    block.text = this.context.textId(decodeText(text + left));
     return block;
   }
 
@@ -246,6 +294,13 @@ export class ConversationScriptParser {
     const row = this.stateByName.get(name.trim().toLowerCase());
     if (!row) this.problem(no, `nothing in Memory is called "${name.trim()}"`);
     return row;
+  }
+
+  /** Half a condition would be another one: when it stays as words, there is none */
+  private wholeCondition(text: string, no: number) {
+    const before = this.problems.length;
+    const condition = this.condition(text, no);
+    return this.context.keepUnread && this.problems.length > before ? undefined : condition;
   }
 
   condition(text: string, no: number): StudioCondition {

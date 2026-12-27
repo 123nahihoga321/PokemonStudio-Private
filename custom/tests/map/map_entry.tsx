@@ -8,7 +8,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 import { ThemeProvider } from 'styled-components';
 import theme from '../../../src/AppTheme';
 import GlobalStyle from '../../../src/AppGlobalStyle';
-import { getTestState, setTestState, useGlobalState } from '../render/world_stub';
+import { getTestState, setTestState, TestProvider, useGlobalState } from '@src/GlobalStateProvider';
 import { SavingConfigMap, SavingMap, SavingTextMap } from '../../../src/utils/SavingUtils';
 
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-require-imports */
@@ -131,7 +131,7 @@ const Pages = () => {
       <Route path="/world/view" element={<RouterPageStyle><div style={{ width: 320, flex: 'none' }} /><MapViewPage listShown onToggleList={() => {}} /></RouterPageStyle>} />
       <Route path="/world/checkpoints" element={<RouterPageStyle><CheckpointsPage /></RouterPageStyle>} />
       <Route path="/world/characters" element={<RouterPageStyle><CharactersPage /></RouterPageStyle>} />
-      <Route path="/world/scenes" element={<RouterPageStyle><ScenesPage /></RouterPageStyle>} />
+      <Route path="/world/scenes" element={<RouterPageStyle><WorldNavigation /><ScenesPage /></RouterPageStyle>} />
       <Route path="/world/memory" element={<RouterPageStyle><WorldNavigation /><MemoryPage /></RouterPageStyle>} />
       <Route path="/database/shops" element={<ShopsPage />} />
       <Route path="*" element={<div data-page>event {state.selectedDataIdentifier.event}</div>} />
@@ -141,6 +141,7 @@ const Pages = () => {
 createRoot(document.getElementById('root')!).render(
   <ThemeProvider theme={theme}>
     <GlobalStyle />
+    <TestProvider>
     <MemoryRouter initialEntries={['/world/view']}>
       <nav>
         <div style={{ position: 'fixed', left: 0, bottom: 200, zIndex: 50 }}>
@@ -149,5 +150,6 @@ createRoot(document.getElementById('root')!).render(
       </nav>
       <Pages />
     </MemoryRouter>
+    </TestProvider>
   </ThemeProvider>,
 );

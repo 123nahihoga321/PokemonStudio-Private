@@ -33,16 +33,18 @@ export const USAGE_SOURCES: Record<QuestUsage['source'], { title: string; path: 
 export const useOpenUsage = () => {
   const [, setState] = useGlobalState();
   const navigate = useNavigate();
-  return ({ source, name, line, node, thing, uid }: Pick<MemoryUse, 'source' | 'name' | keyof UsagePart>) => {
+  return ({ source, name, line, node, thing, uid, block }: Pick<MemoryUse, 'source' | 'name' | keyof UsagePart>) => {
     const { selected, path } = USAGE_SOURCES[source];
     if (selected) setState((current) => ({ ...current, selectedDataIdentifier: { ...current.selectedDataIdentifier, [selected]: source === 'type' ? `@${name}` : name } }));
-    navigate(path, { state: { open: { line, node, thing, uid } } });
+    navigate(path, { state: { open: { name, line, node, thing, uid, block } } });
   };
 };
 
+/** What a page is asked to open; `name`: of what (the selection of the project may arrive only after the page) */
+export type OpenRequest = UsagePart & { name?: string };
 /** On the page itself: what it was asked to open, once per visit */
-export const useOpenRequest = (open: (part: UsagePart) => void) => {
-  const { state, key } = useLocation() as { state: { open?: UsagePart } | null; key: string };
+export const useOpenRequest = (open: (part: OpenRequest) => void) => {
+  const { state, key } = useLocation() as { state: { open?: OpenRequest } | null; key: string };
   useEffect(() => {
     if (state?.open) open(state.open);
     // eslint-disable-next-line react-hooks/exhaustive-deps

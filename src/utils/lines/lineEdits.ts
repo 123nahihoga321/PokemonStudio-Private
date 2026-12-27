@@ -105,7 +105,7 @@ export const duplicateLine = (source: StudioSpeaker, key: number, text: (id: num
   return { key: line.key, speaker: { ...speaker, lines, nextLineKey: line.key + 1, nextTextId: next }, texts };
 };
 
-/** The scene written in a line, as a conversation the outline editor can edit (its texts are in the speaker's file) */
+/** The scene written in a line, as a conversation the scene page can edit (its texts are in the speaker's file) */
 export const sceneAsConversation = (speaker: StudioSpeaker, line: StudioLine): StudioConversation => {
   const scene = line.scene && 'blocks' in line.scene ? line.scene : { blocks: [], nextBlockId: 1 };
   return {

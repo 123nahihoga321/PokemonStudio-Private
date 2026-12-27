@@ -120,7 +120,7 @@ const type = async (el: Element | null, value: string, what = 'field') => act(as
 });
 const blur = async (el: Element) => act(async () => { el.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true })); });
 const click = async (el: Element | null | undefined, what = 'button') => act(async () => { (need(el, what) as HTMLElement).click(); });
-const write = async (el: Element | null, value: string) => { await type(el, value, 'text'); await blur(el!); };
+const write = async (el: Element | null, value: string) => { await act(async () => (el as HTMLElement | null)?.focus()); await type(el, value, 'text'); await blur(el!); };
 const speaker = (key: string) => (key.startsWith('@') ? getTestState().projectData.characterTypes[key.slice(1)] : getTestState().projectData.characters[key]);
 const words = (key: string, line: number, column = 0) => { const s = speaker(key); return getTestState().projectText[s.csvFileId][s.lines.find((l: any) => l.key === line).text + 1][column]; };
 const lastLine = (key: string) => speaker(key).lines.slice(-1)[0];
@@ -138,6 +138,11 @@ const addLine = async (key: string, kind: string, value: string) => {
   const line = lastLine(key).key;
   await write(card(line).querySelector('[aria-label="Line text"]'), value);
   return line as number;
+};
+/** A question with answers at the end of the scene in a line */
+const addChoice = async (scope: Element) => {
+  await click([...scope.querySelectorAll('[data-scene] > .writing > .steps > .row > .plus')].pop(), '＋ in the scene');
+  await click([...scope.querySelectorAll('[role="option"]')].find((x) => x.textContent!.includes('Question with answers')), 'Question with answers');
 };
 /** Starts the When of an open line with one question */
 const question = async (line: number, kind: string) => {
@@ -238,8 +243,7 @@ const question = async (line: number, kind: string) => {
     const story = await addLine('tomas', 'Talk', 'Want to hear a story?');
     await type(field('Then play', card(story)), 'inline');
     expect('a scene written in the line starts with one line of theirs', lastLine('tomas').scene.blocks.length === 1 && lastLine('tomas').scene.blocks[0].speaker.character === 'tomas');
-    await click([...card(story).querySelectorAll('button[title="Add a block here"]')].pop());
-    await click(button('Choice', card(story)));
+    await addChoice(card(story));
     const scene = lastLine('tomas').scene;
     const optionText = scene.blocks[1].options[0].text;
     expect('its choice has texts in the speaker\'s file, ids never shared', getTestState().projectText[700001][optionText + 1][0] === 'Yes' && speaker('tomas').nextTextId === optionText + 2 && scene.nextBlockId === 3);
@@ -292,9 +296,10 @@ const question = async (line: number, kind: string) => {
     await new Promise((r) => setTimeout(r, 300));
     await type(field('Then play', card(ask)), 'inline');
     await write(card(ask).querySelectorAll('[aria-label="Line text"]')[1], 'Will you look for it?');
-    await click([...card(ask).querySelectorAll('button[title="Add a block here"]')].pop());
-    await click(button('Choice', card(ask)));
-    await click(button('＋ Effects', card(ask)));
+    await addChoice(card(ask));
+    await click(card(ask).querySelector('.path-head .gear') as HTMLElement);
+    const answer = need(card(ask).querySelector('[aria-label="Settings of the step"]'), 'the settings of the answer');
+    await click(button('▸ Then', answer));
     await type(field('Add effect', card(ask)) ?? [...card(ask).querySelectorAll('select')].find((s) => (s.textContent ?? '').includes('Add effect')) ?? null, 'quest');
     await type(field('Quest', card(ask)), 'old_rod');
     await type(field('Action', card(ask)) ?? [...card(ask).querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'reveal')) ?? null, 'stage');

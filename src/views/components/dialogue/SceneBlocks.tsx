@@ -21,9 +21,10 @@ import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { PlaceDialog } from '@components/world/mapView/PlaceDialog';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { arrivalOf, mapById } from '@utils/map/mapJobs';
+import { BUBBLE_LABELS, CHANNELS, FLASHES, TONES } from '@utils/dialogue/stepLabels';
 import { ScenePick } from './ScenePick';
 
-// The one-row forms of what a scene does besides talking (H4.4).
+// The forms of what a scene does besides talking (H4.4); the scene page shows the one of the chosen step (H4.5).
 
 type Form<T extends StudioConversationBlock> = { block: T; set: (patch: Partial<T>) => void; data: WorldLogicData };
 
@@ -49,13 +50,6 @@ const Waits = ({ value, onChange }: { value: boolean; onChange: (wait: boolean) 
     <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} /> wait for it
   </label>
 );
-
-export const CHANNELS: Record<StudioSoundChannel, { label: string; folder: string; extensions: string[] }> = {
-  se: { label: 'a sound', folder: 'audio/se', extensions: ['.ogg', '.mp3', '.wav'] },
-  me: { label: 'a jingle', folder: 'audio/me', extensions: ['.ogg', '.mp3', '.wav', '.mid'] },
-  bgm: { label: 'music', folder: 'audio/bgm', extensions: ['.ogg', '.mp3', '.wav', '.mid'] },
-  bgs: { label: 'background noise', folder: 'audio/bgs', extensions: ['.ogg', '.mp3', '.wav'] },
-};
 
 export const SoundForm = ({ block, set, data }: Form<StudioSoundBlock>) => {
   const { label, folder, extensions } = CHANNELS[block.channel];
@@ -102,20 +96,6 @@ export const SoundForm = ({ block, set, data }: Form<StudioSoundBlock>) => {
       {block.do === 'cry' && <PickSelect label="Pokémon" required options={data.creatures.map((id) => ({ id, label: id }))} value={block.creature} onChange={(creature) => set({ creature })} />}
     </>
   );
-};
-
-/** Colours the screen can take; all can be changed afterwards */
-const TONES: Record<string, { label: string; color: number[] }> = {
-  night: { label: 'night', color: [-85, -85, -20, 0] },
-  sunset: { label: 'sunset', color: [40, -20, -50, 0] },
-  memory: { label: 'a memory (grey)', color: [0, 0, 0, 200] },
-  danger: { label: 'danger (red)', color: [80, -60, -60, 0] },
-  white: { label: 'white', color: [255, 255, 255, 0] },
-};
-const FLASHES: Record<string, { label: string; color: number[] }> = {
-  white: { label: 'white', color: [255, 255, 255, 255] },
-  red: { label: 'red', color: [255, 60, 60, 200] },
-  yellow: { label: 'yellow', color: [255, 230, 120, 220] },
 };
 
 const Colour = ({ value, presets, onChange, last }: { value: number[]; presets: typeof TONES; onChange: (color: number[]) => void; last: string }) => {
@@ -177,9 +157,6 @@ export const ScreenForm = ({ block, set }: Form<StudioScreenBlock>) => (
   </>
 );
 
-const BUBBLE_LABELS: Record<StudioBubbleBlock['emotion'], string> = {
-  exclamation: '❗ surprised', exclamation2: '‼ shocked', interrogation: '❓ question', music: '♪ humming', love: '♥ in love', joy: '😄 joy', happy: '🙂 happy', sad: '😢 sad', angry: '💢 angry', sulk: '😒 sulking', nocomment: '… speechless', poison: '☠ poisoned',
-};
 export const BubbleForm = ({ block, set, data }: Form<StudioBubbleBlock>) => (
   <>
     <strong>Bubble over</strong>
@@ -213,13 +190,14 @@ export const PictureForm = ({ block, set }: Form<StudioPictureBlock>) => (
   </>
 );
 
-/** "Verdale Harbour, x 12, y 7", or what is wrong */
-export const usePlaceName = (data: WorldLogicData) => {
+/** "Verdale Harbour, x 12, y 7"; short: "Verdale Harbour", or the name of the spot. Nothing when it does not exist */
+export const usePlaceName = (data: WorldLogicData, short = false) => {
   const [{ projectData }] = useGlobalState();
   return (to: StudioDoorTarget | null): string | undefined => {
     const at = to && arrivalOf(projectData, to);
     if (!to || !at) return undefined;
     const spot = to.spot && projectData.eventPlacements?.[at.map.dbSymbol]?.spots.find(({ key }) => key === to.spot);
+    if (short) return (spot && spot.name) || data.mapName(at.map.id);
     return `${data.mapName(at.map.id)}, ${spot ? `on “${spot.name || spot.key}”` : to.door ? 'out of a door' : `x ${at.x}, y ${at.y}`}`;
   };
 };
@@ -306,13 +284,6 @@ export const BattleForm = ({ block, set, data }: Form<StudioBattleBlock>) => (
     </label>
   </>
 );
-
-/** What can follow a battle, with what the author should know about it */
-export const battleOutcomes = (block: StudioBattleBlock): { key: 'win' | 'lose' | 'flee'; title: string; hint?: string }[] => [
-  { key: 'win', title: block.with === 'wild' ? 'If the player wins or catches it' : 'If the player wins' },
-  ...(block.canLose ? [{ key: 'lose' as const, title: 'If the player loses', hint: 'Their Pokémon have fainted: add the effect “Heal the party” before they walk on.' }] : []),
-  ...(block.with === 'wild' && block.canFlee ? [{ key: 'flee' as const, title: 'If one of them gets away' }] : []),
-];
 
 export const SceneForm = ({ value, own, onChange, data, character }: { value: string; /** a scene cannot play itself */ own: string; onChange: (scene: string) => void; data: WorldLogicData; character: string }) => (
   <>

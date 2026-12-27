@@ -58,12 +58,14 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **H4 Memory 2.0 and consolidation: all four parts playtested OK 2026-12-27; H4 is done.** `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`.
   H4.4 = scenes that do more than talk, line cards with several wordings and three priorities, clearing out. How it was
   built: section 19 of that file.
-- **Next: build H4.5a, one page to write scenes on** (`docs/claude/milestones/H4_5_SCENE_PAGE.md`, agreed 2026-12-27; Studio only). Then H4.5b (the picture beside it), then the
-  spec of the toolkit. The owner found Script + Outline redundant and the outline long and not intuitive: a scene has **one** editor, and how easily it is written comes first.
+- **H4.5a, one page to write scenes on: built and tested 2026-12-27, waiting for the owner's playtest** (`docs/claude/milestones/H4_5_SCENE_PAGE.md`, section 8; Studio only, no fork patch).
+  **Next: what the playtest brings, then H4.5b (the picture beside it), then the spec of the toolkit.** The owner found Script + Outline redundant and the outline long and not intuitive: a scene has **one** editor, and how easily it is written comes first.
 - **Scenes (H4.4):** World › Scenes; in the data and the code they are still `conversation(s)` (files stay where they are). A new kind of block needs: its validator and
-  `BLOCK_ROLES` (`src/models/entities/conversation.ts`), a row in `SceneBlocks.tsx`, `sceneScript.ts` (script view), `innerLists` if it holds other blocks, and
+  `BLOCK_ROLES` (`src/models/entities/conversation.ts`), `stepLabels.ts` (icon, chip, entries of the "/" menu), a form in `SceneBlocks.tsx` + `StepSettings.tsx`, `sceneScript.ts` (as text), `innerLists` and `pathsOf` (`sceneRows.ts`) if it holds other blocks, and
   `World::SceneCompiler` + a `world_scene_…` method in fork `4_Systems_815_World_Scenes.rb`. What a scene leaves on the screen is put away at the end of the
   outermost one. A scene that nobody starts (a situation's) waits for `World::Scenes.quiet?`.
+- **Scene page (H4.5a):** `ScenePage.tsx` is the only editor of a scene, also inside line cards (`inline`). Every edit goes through `act` of `useSceneEditing`; never keep words of a scene in a component except with
+  `useWords`. Anything that writes while one types is tested with `custom/tests/render/tracked_stub.tsx` (Studio's kind of state), not only with `world_stub.tsx`.
 - **Lines (H4.4):** `priority` (`first`, `turns`, `last`) replaces `role`; old lines convert on load in Studio (`withPriority`) *and* in the game (`priority_and_repeat`).
   `text` / `emotion` are the first wording, `wordings` the others.
 - **Memory (H4.2):** World › Memory replaces World state. `data.rows` has no situations (`data.situations` has them); look entries up with
@@ -109,6 +111,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - `sh custom/tests/world/run.sh <PSDK fork scripts folder>` (needs Ruby 3.x; world, event, dialogue, quest and scene tests + benchmarks + Studio -> game round trips; every line PASS)
 - `npm i --no-save esbuild playwright && node custom/tests/graph/run.mjs [screenshot folder]` (mouse and keyboard on the three
   graphs in a real Chromium; `CHROMIUM` = path of the browser, `PLAYWRIGHT` = a file next to a global playwright's node_modules)
+- `node custom/tests/scenes/run.mjs [screenshot folder]` (the scene page in Chromium; before `custom/tests/world/run.sh`, which plays what it wrote)
 - `npm i --no-save esbuild playwright && node custom/tests/map/run.mjs [screenshot folder]` (the map view in Chromium; run it before
   `custom/tests/world/run.sh`, which plays what it saved). Close other programs first: the speed checks are sensitive.
 - New screens can also be looked at for real: bundle the page with Vite against `custom/tests/render/world_stub.tsx` and drive it with

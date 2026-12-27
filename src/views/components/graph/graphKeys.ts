@@ -24,9 +24,16 @@ export const canDeleteInGraph = () => {
   return !focused || focused === document.body || !!focused.closest('.react-flow');
 };
 
+type Undo = Pick<GraphHistory, 'undo' | 'redo'>;
+let ofPage: Undo | undefined;
+/** The history of the open page, if it has one: a scene written inside a line uses it instead of its own, so there is one undo per page */
+export const pageHistory = () => ofPage;
+
 /** Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z (a text field keeps its own undo); pressing the mouse on the canvas gives it the keyboard */
-export const useGraphKeys = ({ undo, redo }: Pick<GraphHistory, 'undo' | 'redo'>) => {
+export const useGraphKeys = ({ undo, redo }: Undo) => {
   useEffect(() => {
+    const own = { undo, redo };
+    ofPage = own;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || isTextField(event.target) || isDialogOpen()) return;
       const key = event.key.toLowerCase();
@@ -44,6 +51,7 @@ export const useGraphKeys = ({ undo, redo }: Pick<GraphHistory, 'undo' | 'redo'>
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('mousedown', onMouseDown, true);
     return () => {
+      if (ofPage === own) ofPage = undefined;
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('mousedown', onMouseDown, true);
     };

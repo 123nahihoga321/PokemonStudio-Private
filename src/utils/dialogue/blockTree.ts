@@ -1,34 +1,116 @@
-import { withInnerLists, type StudioConversation, type StudioConversationBlock, type StudioConversationBlockKind } from '@modelEntities/conversation';
+import { innerLists, walkConversationBlocks, withInnerLists, type StudioConversation, type StudioConversationBlock, type StudioConversationBlockKind } from '@modelEntities/conversation';
 import { ALWAYS } from '@modelEntities/worldLogic';
 
-// Immutable edits of a conversation's nested blocks, by block id.
+// Immutable edits of a scene's nested blocks, by block id. What an edit does not touch stays the same object, so the page only
+// draws again what changed.
 
 type Lists = StudioConversationBlock[];
 
-/** Applies fn to every list of blocks (top level, option blocks, then/else) */
-const mapLists = (blocks: Lists, fn: (list: Lists) => Lists): Lists =>
-  fn(blocks).map((block) => withInnerLists(block, (list) => mapLists(list, fn)));
+/** The list itself when nothing in it changed */
+const keep = (before: Lists, after: Lists) => (before.length === after.length && before.every((block, i) => block === after[i]) ? before : after);
+
+/** Applies fn to every list of blocks (top level, option blocks, then/else, what follows a battle) */
+const mapLists = (blocks: Lists, fn: (list: Lists) => Lists): Lists => {
+  const list = keep(blocks, fn(blocks));
+  return keep(
+    list,
+    list.map((block) => {
+      const before = innerLists(block);
+      const after = before.map((inner) => mapLists(inner, fn));
+      if (after.every((inner, i) => inner === before[i])) return block;
+      let i = 0;
+      return withInnerLists(block, () => after[i++]);
+    }),
+  );
+};
 
 export const updateBlock = (blocks: Lists, id: string, fn: (block: StudioConversationBlock) => StudioConversationBlock): Lists =>
   mapLists(blocks, (list) => list.map((block) => (block.id === id ? fn(block) : block)));
 
-export const removeBlock = (blocks: Lists, id: string): Lists => mapLists(blocks, (list) => list.filter((block) => block.id !== id));
+/** A list inside a block, by its position in `innerLists`; null: the scene's own list */
+export type ListRef = { block: string; path: number } | null;
+/** Between two steps: behind `after`, or at the beginning of the list */
+export type Place = { list: ListRef; after: string | null };
+export type Location = { list: ListRef; items: Lists; index: number };
 
-export const insertAfter = (blocks: Lists, id: string, added: StudioConversationBlock): Lists =>
-  mapLists(blocks, (list) => {
-    const index = list.findIndex((block) => block.id === id);
-    return index < 0 ? list : [...list.slice(0, index + 1), added, ...list.slice(index + 1)];
-  });
+/** Where a block is */
+export const locate = (blocks: Lists, id: string, list: ListRef = null): Location | undefined => {
+  const index = blocks.findIndex((block) => block.id === id);
+  if (index >= 0) return { list, items: blocks, index };
+  for (const block of blocks) {
+    const inner = innerLists(block);
+    for (let path = 0; path < inner.length; path++) {
+      const found = locate(inner[path], id, { block: block.id, path });
+      if (found) return found;
+    }
+  }
+  return undefined;
+};
+export const findBlock = (blocks: Lists, id: string) => {
+  const at = locate(blocks, id);
+  return at?.items[at.index];
+};
+export const listAt = (blocks: Lists, list: ListRef): Lists | undefined => {
+  if (!list) return blocks;
+  const block = findBlock(blocks, list.block);
+  return block && innerLists(block)[list.path];
+};
+export const isPlace = (blocks: Lists, { list, after }: Place) => {
+  const items = listAt(blocks, list);
+  return !!items && (after === null || items.some(({ id }) => id === after));
+};
+/** The place just before a block */
+export const placeBefore = ({ list, items, index }: Location): Place => ({ list, after: items[index - 1]?.id ?? null });
 
-export const moveBlock = (blocks: Lists, id: string, by: -1 | 1): Lists =>
-  mapLists(blocks, (list) => {
-    const index = list.findIndex((block) => block.id === id);
-    const to = index + by;
-    if (index < 0 || to < 0 || to >= list.length) return list;
-    const next = [...list];
-    [next[index], next[to]] = [next[to], next[index]];
-    return next;
+export const insertAt = (blocks: Lists, { list, after }: Place, added: Lists): Lists => {
+  const into = (items: Lists) => {
+    const index = after === null ? 0 : items.findIndex(({ id }) => id === after) + 1;
+    return index || after === null ? [...items.slice(0, index), ...added, ...items.slice(index)] : items;
+  };
+  if (!list) return into(blocks);
+  return updateBlock(blocks, list.block, (block) => {
+    let path = 0;
+    return withInnerLists(block, (items) => (path++ === list.path ? into(items) : items));
   });
+};
+
+/** Takes blocks out. A heading (label) names a part, not a step: it stays, on the step that follows */
+export const removeBlocks = (blocks: Lists, ids: string[]): Lists => {
+  const gone = new Set(ids);
+  return mapLists(blocks, (list) => {
+    if (!list.some(({ id }) => gone.has(id))) return list;
+    let label: string | undefined;
+    return list.flatMap((block) => {
+      if (gone.has(block.id)) {
+        label ??= block.label;
+        return [];
+      }
+      const heir = label && !block.label ? { ...block, label } : block;
+      label = undefined;
+      return [heir];
+    });
+  });
+};
+
+/** Puts blocks somewhere else, in their order. Nothing happens when the place is inside one of them */
+export const moveBlocksTo = (blocks: Lists, ids: string[], place: Place): Lists => {
+  const wanted = new Set(ids);
+  const moved: Lists = [];
+  mapLists(blocks, (list) => {
+    moved.push(...list.filter(({ id }) => wanted.has(id)));
+    return list;
+  });
+  if (place.list && findBlock(moved, place.list.block)) return blocks;
+  // the block it goes behind may be one of those that move: the last one before it that stays
+  const items = listAt(blocks, place.list);
+  if (!items) return blocks;
+  let index = place.after === null ? -1 : items.findIndex(({ id }) => id === place.after);
+  while (index >= 0 && wanted.has(items[index].id)) index--;
+  const rest = removeBlocks(blocks, ids);
+  // a heading that stayed behind is not carried along too
+  const labels = new Set(conversationLabels(rest));
+  return insertAt(rest, { list: place.list, after: items[index]?.id ?? null }, moved.map((block) => (block.label && labels.has(block.label) ? { ...block, label: undefined } : block)));
+};
 
 /** Hands out text and block ids of a conversation; `texts` are the new texts to write with it */
 export class ConversationIds {
@@ -40,6 +122,11 @@ export class ConversationIds {
     this.conversation = { ...this.conversation, nextTextId: id + 1 };
     this.texts.push([id, value]);
     return id;
+  }
+
+  /** new words of a text that exists */
+  write(id: number, value: string) {
+    this.texts.push([id, value]);
   }
 
   block() {
@@ -101,10 +188,7 @@ export const createBlock = (kind: StudioConversationBlockKind, ids: Conversation
 
 /** Labels of a conversation, for jump targets */
 export const conversationLabels = (blocks: Lists): string[] => {
-  const labels: string[] = [];
-  mapLists(blocks, (list) => {
-    list.forEach((block) => block.label && labels.push(block.label));
-    return list;
-  });
-  return [...new Set(labels)].sort();
+  const labels = new Set<string>();
+  walkConversationBlocks(blocks, ({ label }) => label && labels.add(label));
+  return [...labels].sort();
 };

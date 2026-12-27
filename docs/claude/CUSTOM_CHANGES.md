@@ -310,6 +310,22 @@ Spec, how it was built, playtest: `docs/claude/milestones/H4_MEMORY_AND_CONSOLID
 | Removed | `StoryEvents.page.tsx`, `backendTasks/storyEvents.ts`, `storyEventsScript.ts`, `utils/quests/importStoryOutcomes.ts`, `scripts/syncStoryScript.cjs`, `custom/psdk-scripts/`, `custom/tests/runtime/`, the page's render test, `src/main/index.ts.before-window-test.bak` |
 | Tests | `custom/tests/world/world_scenes_test.rb`, `scenes_studio.rb`, `custom/tests/render/story_retire.mjs`; `world_compat_test.rb` has its own small project script now |
 
+## V. Habitat H4.5a: one page to write scenes on (2026-12-27)
+Spec, how it was built, playtest: `docs/claude/milestones/H4_5_SCENE_PAGE.md` (section 8). Studio only: no fork change, no change to files or existing scenes.
+| File | Purpose |
+|---|---|
+| `src/hooks/useSceneEditing.ts`, `useSceneSource.ts` | Everything the page does to a scene; where it is kept (a file or a line), its problems and undo |
+| `src/utils/dialogue/sceneRows.ts`, `stepLabels.ts`, `sceneText.ts`, `blockTree.ts` | Blocks as rows, moving through paths, headings; icons, chips and the "/" menu; steps as text; edits that leave untouched blocks as they are |
+| `src/views/components/dialogue/ScenePage.tsx`, `StepList`, `SceneLine`, `StepChip`, `ScenePaths`, `StepMenu`, `SpeakerMenu`, `StepSettings`, `useWords`, `sceneContext`, `ScenePageStyle` | The page and its parts |
+| `src/views/components/dialogue/MarkerTextArea.tsx` | Moved out of the outline; its buttons are used by the page too |
+| `src/utils/dialogue/conversationScript.ts`, `conversationProblems.ts` | What cannot be read when pasting stays as words and is a problem; words of problems follow the page ("answer", "heading") |
+| `Scenes.page.tsx`, `LineCard.tsx` | Write · Used by · Problems; the same page in a line card |
+| `useGraphHistory.ts`, `useMapHistory.ts`, `graphKeys.ts` | The undo also for scenes; ids are not handed out twice; one undo per page |
+| `useDialogueData.ts` | `changeConversation`, `createCharacter` |
+| `questUsage.ts`, `useProjectUsage.ts` | "Used by" knows the step of a scene |
+| Removed | `ConversationOutline.tsx`, the Script tab |
+| Tests | `custom/tests/scenes/run.mjs`, `custom/tests/map/studio.mjs` (the browser part, shared), `custom/tests/render/scene_rows.tsx`, `tracked_stub.tsx`, `scenes_studio.rb` |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -333,4 +349,4 @@ Spec, how it was built, playtest: `docs/claude/milestones/H4_MEMORY_AND_CONSOLID
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-H4.5, one page to write scenes on (`docs/claude/milestones/H4_5_SCENE_PAGE.md`; Studio only), then the spec of the toolkit (`claude/verdia-direction.md`).
+Playtest of H4.5a, then H4.5b, the picture beside the scene (`docs/claude/milestones/H4_5_SCENE_PAGE.md`; Studio only), then the spec of the toolkit (`claude/verdia-direction.md`).

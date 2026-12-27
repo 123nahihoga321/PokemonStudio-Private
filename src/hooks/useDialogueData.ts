@@ -1,5 +1,5 @@
 import { useGlobalState, type ProjectData, type State } from '@src/GlobalStateProvider';
-import { CHARACTER_START_CSV_FILE_ID, type StudioCharacter } from '@modelEntities/character';
+import { CHARACTER_DESCRIPTION_TEXT_ID, CHARACTER_NAME_TEXT_ID, CHARACTER_START_CSV_FILE_ID, CHARACTER_VALIDATOR, type StudioCharacter } from '@modelEntities/character';
 import {
   CHARACTER_TYPE_START_CSV_FILE_ID,
   speakerCollection,
@@ -156,6 +156,35 @@ export const useDialogueData = () => {
       };
     });
 
+  /** One step: change a scene of World › Scenes as it is now, with texts of its file (several can follow each other in one go) */
+  const changeConversation = (dbSymbol: string, change: (conversation: StudioConversation) => { conversation: StudioConversation; texts?: [number, string][] } | undefined) =>
+    setState((current) => {
+      const source = current.projectData.conversations[dbSymbol];
+      const result = source && change(source);
+      if (!result) return current;
+      const savingData = new SavingMap(current.savingData.map);
+      if (result.conversation !== source) savingData.set({ key: 'conversations', id: dbSymbol }, 'UPDATE');
+      return {
+        ...current,
+        ...applyTexts(current, result.texts?.length ? [{ fileId: source.csvFileId, texts: result.texts }] : []),
+        projectData: result.conversation === source ? current.projectData : { ...current.projectData, conversations: { ...current.projectData.conversations, [dbSymbol]: result.conversation } },
+        savingData,
+      };
+    });
+
+  /** A new character with a name; the symbol follows from it. Returns the symbol: they are there from the next render on */
+  const createCharacter = (name: string) => {
+    const base = name.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, '_$1').padEnd(2, '_') || 'someone';
+    let dbSymbol = base;
+    for (let n = 2; state.projectData.characters?.[dbSymbol]; n++) dbSymbol = `${base}_${n}`;
+    const { id, csvFileId } = allocate('characters', dbSymbol);
+    save('characters', CHARACTER_VALIDATOR.parse({ klass: 'Character', id, dbSymbol, csvFileId }), [
+      [CHARACTER_NAME_TEXT_ID, name.trim()],
+      [CHARACTER_DESCRIPTION_TEXT_ID, ''],
+    ]);
+    return dbSymbol;
+  };
+
   /** "Make reusable": the scene of a line becomes a conversation; its texts move in every language */
   const makeSceneReusable = (key: string, line: StudioLine, dbSymbol: string) => {
     const target = allocate('conversations', dbSymbol);
@@ -199,6 +228,8 @@ export const useDialogueData = () => {
     writeTexts,
     removeTextFile,
     changeSpeaker,
+    changeConversation,
+    createCharacter,
     makeSceneReusable,
     characters: state.projectData.characters ?? {},
     characterTypes: state.projectData.characterTypes ?? {},

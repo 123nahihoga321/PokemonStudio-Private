@@ -1,6 +1,6 @@
 # Habitat H4.5 — One page to write scenes on
 
-Status: **agreed with the owner 2026-12-27, not built yet.** Comes before the toolkit. Two parts, each a patch and a playtest: H4.5a the page, H4.5b the picture.
+Status: **H4.5a built and tested 2026-12-27, waiting for the owner's playtest** (section 8 says how it was built and what differs). H4.5b not built yet. Agreed with the owner 2026-12-27. Comes before the toolkit. Two parts, each a patch and a playtest: H4.5a the page, H4.5b the picture.
 Studio only: no change to the game, to the files or to scenes that exist. Follows H4.4 (`H4_MEMORY_AND_CONSOLIDATION.md`, sections 8 and 19).
 
 ## Why (owner, after the playtest of H4.4)
@@ -119,13 +119,42 @@ where several things overlap (Lyra walks while the camera follows). On the page 
 3. H4.5a ships without the picture, so that writing can be judged by itself. Until H4.5b the side holds the settings only.
 4. No "record" of playing, no picture for scenes inside line cards.
 
+## 8. H4.5a as built (2026-12-27)
+**How it works inside.**
+- `useSceneEditing` does everything to a scene; the page and its parts only show it and call `act`, which never changes. `useSceneSource` says where the scene is kept: a file (`useNamedScene`) or a
+  line (`useInlineScene`). Edits always change the scene *as it is now*, so several can follow each other in one go.
+- **The empty line one is about to write is not in the scene.** It is a draft: a place and a speaker. It becomes a block with its first words and is gone when it is left empty, so no empty message box gets into
+  the game by accident.
+- **Words** (`useWords`): what is typed stays in the field and is stored after half a second or on leaving it. Studio's state reaches a page in a second step after the page's own; the field therefore shows what was
+  typed until the scene has moved on, otherwise the cursor would jump to the end of the line. `custom/tests/render/tracked_stub.tsx` hands out the state the same way: use it for anything that writes while one types.
+- Read the project without react-tracked's proxies where a lot is read (`useSceneSource`): through them one word cost a look at every row of its dialog file.
+- Two texts never share an id after an edit: a text that something else in the scene shows too gets a copy (the old Script tab gave equal words one id, so changing one changed the other).
+- One undo per page: `pageHistory()` in `graphKeys.ts`. A scene in a line uses the undo of the map view or the quest page; on World › Characters, which has none, it has its own.
+
+**Different from the spec:**
+- Paths stand side by side from 180 px each (not 220): otherwise three answers would be tabs at 1366 x 768.
+- An empty row in the words (Shift+Enter twice) makes **two lines** when the line is left. In the game only the words of a line card are split at an empty row, not those of a scene; so the page does it.
+- Two Enters lead out of a path, behind the question or the battle. `>` in an answer that is still empty makes the next answer.
+- Esc chooses the step itself: then the arrows, Delete, Ctrl+C / X / V, Alt+↑ ↓ and "/" work on steps; Enter goes back into the words.
+- A heading belongs to the part, not to its first step: it stays when that step is moved or deleted, and "back to" follows when it is renamed. It is kept as a label (lowercase, no accents), so "Act II" is shown as "Act ii".
+- "/" also finds sound files, trainers, Pokémon, scenes, headings and who a bubble is over ("/knock", "/battle vex", "/bubble player shocked"). A place is always picked on the map.
+- Pasted rows that could not be read are also in Problems, for as long as they are there.
+- "Used by" opens the step for scenes of World › Scenes; for a scene in a line it opens the line, as before.
+
+**Tests:** `custom/tests/scenes/run.mjs` (Chromium, keyboard only, mouse only, undo to nothing, clipboard, dragging, line card, map card, 500 steps), `custom/tests/render/scene_rows.tsx` (rows, moving, menu, pasted
+text), and what was written there is played by the game's code (`scenes_studio.rb`). On Claude's machine a scene of 500 steps opens in about 80 ms, a letter takes 2 ms, a changed step 20 ms.
+**Untested until the playtest:** all of it in the real Studio window on Windows: Ctrl+C / X / V, dragging, the look with Studio's own font, the speed on the target PC, and the list of sound files.
+
 ## Not in H4.5
 Walking, camera, things at the same time, skipping (H5); real battles in the picture; writing scenes together; translation.
 
-## Playtest H4.5a (draft)
+## Playtest H4.5a
 1. Without reading anything: make a scene with two people, a question and two answers. Where did you stop or look for something? That is the most useful answer.
 2. Put a knock, a bubble and a change of place between two lines. Do they share a row, and can you tell what happens?
 3. Open the scene with the battle from the last playtest. Is everything still there? Play it: is it the same as before?
 4. Write ten lines quickly. Undo them all.
 5. Paste a written dialogue from a text file.
 6. The same in a line card on the map.
+7. Shift and click over several steps, Ctrl+C, open another scene, Ctrl+V. Drag a chip into an answer and out again.
+8. Three answers: can you read them side by side in your window?
+9. Save, close Studio, open it again: is the scene as you left it?

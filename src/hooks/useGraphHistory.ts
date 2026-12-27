@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getUntrackedObject } from 'react-tracked';
 import type { SpeakerCollection } from '@modelEntities/characterType';
 import { useGlobalState, type ProjectData, type ProjectText, type State } from '@src/GlobalStateProvider';
 import { SavingMap, SavingTextMap } from '@utils/SavingUtils';
@@ -29,8 +30,11 @@ const sameCompanions = (a: Companions | undefined, b: Companions | undefined) =>
     COMPANIONS.every((collection) => sameEntities((a[collection] ?? {}) as Entities<unknown>, (b[collection] ?? {}) as Entities<unknown>)) &&
     Object.keys(b.texts).every((file) => a.texts[Number(file)] === b.texts[Number(file)]));
 
+/** What a page with this history edits: graphs, and since H4.5 a scene (its own file, or the file of whoever's line it is in) */
+export type HistoryCollection = 'events' | 'quests' | 'conversations' | SpeakerCollection | 'eventPlacements';
+
 type Options<T> = {
-  collection: 'events' | 'quests';
+  collection: HistoryCollection;
   /** What the graph edits, by dbSymbol. Keep the object stable between renders (useMemo) */
   entities: Entities<T>;
   /** The history starts again when this changes (another event is opened) */
@@ -39,19 +43,21 @@ type Options<T> = {
   textFile?: number;
   /** Characters and background types whose lines the page edits (keep the object stable: useCompanions) */
   also?: Companions;
-  /** Applied to an entity before it is put back */
-  normalize?: (entity: T) => T;
+  /** Applied to an entity before it is put back; `current` is what it replaces */
+  normalize?: (entity: T, current: T | undefined) => T;
   /** For a graph that keeps its own copy of the nodes */
   onRestore?: (entities: Entities<T>) => void;
 };
 
 /**
- * Undo and redo for a graph page. It watches the project data instead of the graph, so every edit of the page counts:
+ * Undo and redo for a graph page and for a scene. It watches the project data instead of the graph, so every edit of the page counts:
  * blocks, arrows, positions, the node editors and the side panels. The history lives as long as the page is open.
  */
 export const useGraphHistory = <T extends object>({ collection, entities, scope, textFile, also, normalize, onRestore }: Options<T>) => {
   const [state, setState] = useGlobalState();
-  const text = textFile === undefined ? undefined : state.projectText[textFile];
+  const rows = textFile === undefined ? undefined : state.projectText[textFile];
+  // the rows themselves, not react-tracked's proxy of them: they go back into the project on undo
+  const text = rows && (getUntrackedObject(rows) ?? rows);
   const past = useRef<Snapshot<T>[]>([]);
   const future = useRef<Snapshot<T>[]>([]);
   const present = useRef<Snapshot<T>>({ entities, text, also });
@@ -83,7 +89,7 @@ export const useGraphHistory = <T extends object>({ collection, entities, scope,
     if (!target) return;
     const current = present.current;
     const restored: Snapshot<T> = {
-      entities: normalize ? Object.fromEntries(Object.entries(target.entities).map(([key, entity]) => [key, normalize(entity)])) : target.entities,
+      entities: normalize ? Object.fromEntries(Object.entries(target.entities).map(([key, entity]) => [key, normalize(entity, current.entities[key])])) : target.entities,
       // a dialog file created since then stays: an unused text does no harm
       text: target.text ?? current.text,
       also: target.also && { ...target.also, texts: { ...current.also?.texts, ...target.also.texts } },
@@ -107,10 +113,10 @@ export const useGraphHistory = <T extends object>({ collection, entities, scope,
 };
 export type GraphHistory = ReturnType<typeof useGraphHistory>;
 
-const withSnapshot = <T>(state: State, collection: 'events' | 'quests', { entities, text, also }: Snapshot<T>, textFile?: number): State => {
+const withSnapshot = <T>(state: State, collection: HistoryCollection, { entities, text, also }: Snapshot<T>, textFile?: number): State => {
   const savingData = new SavingMap(state.savingData.map);
   const projectData = { ...state.projectData };
-  const restore = (key: 'events' | 'quests' | SpeakerCollection, wanted: Entities<unknown>) => {
+  const restore = (key: HistoryCollection, wanted: Entities<unknown>) => {
     const all = (projectData[key] ?? {}) as Entities<unknown>;
     // only what exists is put back: this never brings back an event or a quest deleted elsewhere
     const changed = Object.entries(wanted).filter(([symbol, entity]) => all[symbol] && all[symbol] !== entity);

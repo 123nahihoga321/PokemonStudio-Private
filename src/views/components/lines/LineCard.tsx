@@ -2,15 +2,16 @@ import React, { useState } from 'react';
 import { askConfirm } from '@components/worldLogic/askConfirm';
 import { SUGGESTED_EMOTIONS } from '@modelEntities/character';
 import { lineWordings, withWordings, type StudioLine, type StudioLineKind, type StudioLineOwner, type StudioLinePriority, type StudioLineRepeat, type StudioLineWording } from '@modelEntities/line';
-import { BlockList, MarkerTextArea, newBlock, type OutlineContext } from '@components/dialogue/ConversationOutline';
+import { MarkerTextArea } from '@components/dialogue/MarkerTextArea';
+import { ScenePage } from '@components/dialogue/ScenePage';
 import { EffectsFold, OptionalCondition, Row } from '@components/database/quest/design/designFields';
 import { NumberField } from '@components/worldLogic/fields';
 import { PickSelect } from '@components/worldLogic/PickSelect';
 import { ScenePick } from '@components/dialogue/ScenePick';
 import { describeCondition, describeEffect } from '@components/world/event/commands/world/worldCommandSummary';
 import type { LineApi } from '@hooks/useLineApi';
-import { ConversationIds, conversationLabels } from '@utils/dialogue/blockTree';
-import { conversationProblems } from '@utils/dialogue/conversationProblems';
+import { useInlineScene } from '@hooks/useSceneSource';
+import { ConversationIds, createBlock } from '@utils/dialogue/blockTree';
 import { lineFacts } from '@utils/lines/chooseLine';
 import { QUEST_LINE, sceneAsConversation, withScene } from '@utils/lines/lineEdits';
 
@@ -262,7 +263,16 @@ const SceneField = ({ api, line }: { api: LineApi; line: StudioLine }) => {
     if (kind === 'inline' && scene && 'blocks' in scene && scene.blocks.length && !(await askConfirm('The scene written here is removed. ("Make reusable" keeps it.)', 'Remove it'))) return;
     if (next === '') api.update(line.key, { scene: null });
     if (next === 'named') api.update(line.key, { scene: { conversation: '' } });
-    if (next === 'inline') editScene(api, line.key, (_, ids, ctx) => [newBlock('line', ids, ctx)]);
+    if (next === 'inline')
+      api.change((current) => {
+        const now = current.lines.find((l) => l.key === line.key);
+        if (!now) return undefined;
+        const ids = new ConversationIds(sceneAsConversation(current, now));
+        const first = createBlock('line', ids, ids.conversation.character);
+        // a background person says it themselves
+        if (first.kind === 'line' && current.klass === 'CharacterType') first.speaker = { type: 'name', nameText: 0 };
+        return { speaker: withScene(current, line.key, { ...ids.conversation, blocks: [first] }), texts: ids.texts };
+      });
   };
   return (
     <>
@@ -281,43 +291,14 @@ const SceneField = ({ api, line }: { api: LineApi; line: StudioLine }) => {
   );
 };
 
-type SceneEdit = (blocks: OutlineContext['conversation']['blocks'], ids: ConversationIds, ctx: OutlineContext) => OutlineContext['conversation']['blocks'];
-/** Changes a scene as it is in the project now; new texts go into the speaker's file */
-const editScene = (api: LineApi, key: number, edit: SceneEdit) =>
-  api.change((current) => {
-    const line = current.lines.find((l) => l.key === key);
-    if (!line) return undefined;
-    const ids = new ConversationIds(sceneAsConversation(current, line));
-    const blocks = edit(ids.conversation.blocks, ids, sceneContext(api, line));
-    return { speaker: withScene(current, key, { ...ids.conversation, blocks }), texts: ids.texts };
-  });
-
-const sceneContext = (api: LineApi, line: StudioLine): OutlineContext => {
-  const conversation = sceneAsConversation(api.speaker, line);
-  const problems = new Map<string, string[]>();
-  conversationProblems(conversation, api.characters, api.text, api.around).forEach(({ blockId, text }) => blockId && problems.set(blockId, [...(problems.get(blockId) ?? []), text]));
-  return {
-    conversation,
-    characters: api.characters,
-    data: api.data,
-    labels: conversationLabels(conversation.blocks),
-    problems,
-    text: api.text,
-    setText: api.setText,
-    edit: (fn) => editScene(api, line.key, fn),
-    characterName: api.data.speakerName,
-    selfName: api.speaker.klass === 'CharacterType' ? api.text(0) : undefined,
-  };
-};
-
 const InlineScene = ({ api, line }: { api: LineApi; line: StudioLine }) => {
   const [name, setName] = useState<string | undefined>();
-  const ctx = sceneContext(api, line);
+  const source = useInlineScene(api, line);
   const symbol = (name ?? '').trim().toLowerCase();
   const problem = !/^[a-z_][a-z0-9_]+$/.test(symbol) ? 'Two or more lowercase letters, digits or _.' : api.conversations[symbol] ? `${symbol} already exists.` : undefined;
   return (
     <div style={{ borderLeft: '3px solid var(--primary)', paddingLeft: 8, margin: '4px 0 8px' }}>
-      <BlockList blocks={ctx.conversation.blocks} ctx={ctx} depth={1} onAppend={(kind) => ctx.edit((blocks, ids) => [...blocks, newBlock(kind, ids, ctx)])} />
+      <ScenePage source={source} inline />
       {name === undefined ? (
         <button type="button" title="Moves the scene to World › Scenes, so other lines, scenes and situations can play it too" onClick={() => setName(`${api.speaker.dbSymbol}_scene_${line.key}`)}>
           Make reusable…

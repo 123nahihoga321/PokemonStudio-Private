@@ -19,10 +19,10 @@ const sameTexts = (a: ProjectText, b: ProjectText) => {
 };
 const same = (a: Snapshot, b: Snapshot) => COLLECTIONS.every((key) => a[key] === b[key]) && a.eventTree === b.eventTree && sameTexts(a.texts, b.texts);
 
-type Counters = { nextUid?: number; nextTextId?: number; nextZone?: number; nextLineKey?: number; nextPlace?: number };
-const COUNTERS = ['nextUid', 'nextTextId', 'nextZone', 'nextLineKey', 'nextPlace'] as const;
+type Counters = { nextUid?: number; nextTextId?: number; nextZone?: number; nextLineKey?: number; nextPlace?: number; nextBlockId?: number };
+const COUNTERS = ['nextUid', 'nextTextId', 'nextZone', 'nextLineKey', 'nextPlace', 'nextBlockId'] as const;
 /** Ids handed out once are never handed out again, also after an undo: a saved game may know them */
-const keepCounters = <T,>(wanted: T, current: T | undefined): T => {
+export const keepCounters = <T,>(wanted: T, current: T | undefined): T => {
   if (!current) return wanted;
   const result = { ...wanted } as T & Counters;
   COUNTERS.forEach((counter) => {
@@ -31,7 +31,7 @@ const keepCounters = <T,>(wanted: T, current: T | undefined): T => {
   });
   return result;
 };
-const restoredFile = (wanted: StudioEventPlacements | undefined, current: StudioEventPlacements): StudioEventPlacements => {
+export const restoredFile = (wanted: StudioEventPlacements | undefined, current: StudioEventPlacements): StudioEventPlacements => {
   // a file made since then stays, empty: its counters are still true
   const file = keepCounters(wanted ?? { ...current, placements: [], spots: [], areas: [] }, current);
   const now = new Map(current.placements.map((placement) => [placement.uid, placement]));

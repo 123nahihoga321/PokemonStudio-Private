@@ -2,74 +2,11 @@
 // written to <export>-map for the game (custom/tests/world/world_places_test.rb plays it).
 // One-time: npm i --no-save esbuild playwright    Run: node custom/tests/map/run.mjs [screenshot folder]
 // CHROMIUM = path of the browser; VERDIA_EXPORT = export folder (default /tmp/verdia-studio-export)
-import { build } from 'esbuild';
-import { createRequire } from 'module';
 import fs from 'fs/promises';
-import http from 'http';
-import os from 'os';
 import path from 'path';
-import zlib from 'zlib';
-const { chromium } = createRequire(process.env.PLAYWRIGHT ?? import.meta.url)('playwright');
-const here = path.dirname(new URL(import.meta.url).pathname);
-const out = await fs.mkdtemp(path.join(os.tmpdir(), 'verdia-map-'));
+import { openStudio } from './studio.mjs';
 const shots = process.argv[2];
-
-// ---- pictures: ground with walls on top, character sheets of 4 x 4 frames ------------------------------------------------------
-const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
-const crc = (bytes) => { let c = 0xffffffff; for (const b of bytes) c = crcTable[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-const chunk = (type, data) => { const body = Buffer.concat([Buffer.from(type), data]); const size = Buffer.alloc(4); size.writeUInt32BE(data.length); const sum = Buffer.alloc(4); sum.writeUInt32BE(crc(body)); return Buffer.concat([size, body, sum]); };
-const png = (width, height, color) => {
-  const rows = Buffer.alloc((width * 4 + 1) * height);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const at = y * (width * 4 + 1) + 1 + x * 4; const c = color(x, y); rows[at] = c[0]; rows[at + 1] = c[1]; rows[at + 2] = c[2]; rows[at + 3] = c[3] ?? 255; }
-  const head = Buffer.alloc(13); head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head[8] = 8; head[9] = 6;
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows, { level: 1 })), chunk('IEND', Buffer.alloc(0))]);
-};
-const ground = (a, b) => (x, y) => (y < 64 ? [90, 84, 100] : ((x >> 5) + (y >> 5)) % 2 ? a : b);
-const person = (shirt) => (x, y) => { const fx = x % 32, fy = y % 48, row = Math.floor(y / 48); if (fy < 8 || fx < 8 || fx > 23) return [0, 0, 0, 0]; if (fy < 22) { const face = { 0: fx > 10 && fx < 21 && fy > 13, 1: fx < 14 && fy > 13, 2: fx > 17 && fy > 13, 3: false }[row]; return face ? [240, 200, 160] : [90, 50, 30]; } return fy < 38 ? shirt : [40, 40, 70]; };
-const images = {
-  'Data/Tiled/Overviews/harbour.png': png(1280, 960, ground([96, 160, 90], [104, 170, 96])), 'Data/Tiled/Overviews/inn.png': png(480, 384, ground([150, 110, 70], [160, 120, 78])),
-  'graphics/characters/npc_a': png(128, 192, person([60, 90, 200])), 'graphics/characters/npc_b': png(128, 192, person([190, 80, 60])), 'graphics/characters/npc_c': png(128, 192, person([90, 160, 90])),
-};
-
-await build({
-  entryPoints: [path.join(here, 'map_entry.tsx')], bundle: true, platform: 'browser', format: 'iife', jsx: 'automatic', outfile: path.join(out, 'map.js'), logLevel: 'error',
-  define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}', global: 'window' },
-  loader: { '.png': 'dataurl', '.ttf': 'dataurl', '.woff': 'dataurl', '.woff2': 'dataurl', '.otf': 'dataurl' },
-  alias: { '@src/GlobalStateProvider': path.join(here, '../render/world_stub.tsx'), '@src/i18n': path.join(here, '../render/i18n_stub.ts') },
-  plugins: [
-    { name: 'svg', setup(b) { b.onLoad({ filter: /\.svg$/ }, () => ({ contents: 'export default () => null;', loader: 'js' })); } },
-    // project:// only exists in Electron
-    { name: 'images', setup(b) { b.onLoad({ filter: /ResourceImage\.tsx$/ }, async (args) => ({ contents: (await fs.readFile(args.path, 'utf8')).replace("'project://--/'", 'window.location.origin + "/project/"'), loader: 'tsx' })); } },
-    { name: 'select-options', setup(b) { b.onLoad({ filter: /hooks[\\/]useSelectOptions\.ts$/ }, async (args) => {
-      const marker = 'export const addSelectOption = (key: TextSourceKey, state: State) => {';
-      return { contents: (await fs.readFile(args.path, 'utf8')).replace(marker, `${marker}\n  if ((globalThis as any).__SKIP_SELECT_OPTIONS__) return;`), loader: 'ts' };
-    }); } },
-  ],
-});
-const api = `window.__SKIP_SELECT_OPTIONS__ = true; window.api = { isDev: false, platform: 'win32', shortcut: { on: () => {}, removeListener: () => {} }, log: { error: () => {}, info: () => {} },
-  fileExists: ({ filePath }, done) => (setTimeout(() => done({ result: !/map014|Overviews\\/\\.png/.test(filePath) })), () => {}),
-  // Data/checkpoints as src/backendTasks/checkpoints.ts keeps it, in memory; what the game would be started with is in window.started
-  files: {}, saves: [], order: [],
-  checkpoints: (input, done) => { const a = window.api; a.order.push(input.action); if (input.action === 'write') a.files[input.name] = input.content; if (input.action === 'delete') { delete a.files[input.name]; if (input.save) a.saves = a.saves.filter((s) => s !== input.save); } if (input.action === 'start') (window.started ??= []).push(JSON.parse(input.content)); const answer = { files: Object.values(a.files), saves: [...a.saves] }; setTimeout(() => done(answer)); return () => {}; },
-  ...Object.fromEntries(['saveProjectData', 'saveProjectConfigs', 'saveProjectTexts', 'saveTextInfos', 'saveMapInfo', 'saveRMXPMapInfo', 'saveEventTree', 'saveWorldStateIds', 'projectStudioFile'].map((name) => [name, (_, done) => { window.api.order.push(name); setTimeout(() => done({})); return () => {}; }])), md5: (text) => text,
-  worldStateImportSources: (_, done) => (setTimeout(() => done({ switches: [], variables: [] })), () => {}),
-  readRMXPEvents: ({ mapId }, done) => (setTimeout(() => done({ rmxpEvents: mapId === 12 ? [{ id: 4, name: 'EV004', x: 3, y: 25, pages: [{ graphic: { characterName: '', direction: 2 } }] }] : [] })), () => {}),
-};`;
-await fs.writeFile(path.join(out, 'index.html'), '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="map.css"><style>html,body,#root{height:100%;margin:0}#root{display:flex;height:100vh}</style><div id="root"></div><div id="dialogs"></div><script>' + api + '</script><script src="map.js"></script>');
-const server = http.createServer(async (req, res) => {
-  const url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  if (url.startsWith('/project/')) {
-    const name = url.slice(9);
-    images['Data/Tiled/Overviews/big.png'] ??= name.endsWith('big.png') ? png(6400, 6400, ground([96, 160, 90], [104, 170, 96])) : undefined;
-    const image = images[name];
-    res.statusCode = image ? 200 : 404;
-    return res.end(image);
-  }
-  const file = path.join(out, path.basename(url) || 'index.html');
-  try { const body = await fs.readFile(file); res.setHeader('content-type', { '.js': 'text/javascript', '.css': 'text/css' }[path.extname(file)] ?? 'text/html'); res.end(body); } catch { res.statusCode = 404; res.end(); }
-}).listen(0, '127.0.0.1');
-await new Promise((done) => server.once('listening', done));
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, args: ['--no-sandbox'] });
+const { browser, url, close } = await openStudio();
 
 let failed = 0;
 const expect = (label, ok) => { if (!ok) failed++; console.log(ok ? 'PASS' : 'FAIL', label); };
@@ -79,7 +16,7 @@ const open = async (query = '') => {
   page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   page.on('pageerror', (e) => { failed++; console.log('FAIL page error:', e.message, e.stack?.split('\n').slice(1, 4).join(' | ')); });
   page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) { failed++; console.log('FAIL console:', m.text().slice(0, 300)); } });
-  await page.goto(`http://127.0.0.1:${server.address().port}/?${query}`);
+  await page.goto(`${url}?${query}`);
   await page.waitForSelector('.react-flow__node');
   await settle(700);
 };
@@ -566,10 +503,10 @@ try {
   await shot('23-line-teaches');
   const asks = await addLine('What is it?');
   await lineCard(asks).getByLabel('Then play').selectOption('inline'); await settle(80);
-  await lineCard(asks).getByTitle('Add a block here').last().click(); await lineCard(asks).getByRole('button', { name: 'Choice', exact: true }).click(); await settle(80);
-  await lineCard(asks).getByRole('button', { name: '＋ Option: tell a fact' }).click(); await settle(40); await pickFact(lineCard(asks), 'The rebel camp'); await settle(80);
+  await page.keyboard.type('Well?'); await page.keyboard.press('Enter'); await page.keyboard.type('/question'); await settle(40); await page.keyboard.press('Enter'); await settle(80);
+  await lineCard(asks).getByRole('button', { name: 'the question' }).click(); await settle(40); await lineCard(asks).getByRole('button', { name: '＋ Answer: tell a fact' }).click(); await settle(40); await pickFact(lineCard(asks), 'The rebel camp'); await settle(80);
   const choice = (await tomas()).lines.at(-1).scene.blocks.find((b) => b.kind === 'choice'); const telling = choice.options.at(-1);
-  expect('"Option: tell a fact": offered once it is known and until it was told, and it tells it', JSON.stringify(telling.condition) === JSON.stringify({ all: [{ kind: 'fact', uid: camp.uid, ask: 'known' }, { not: { kind: 'fact', uid: camp.uid, ask: 'told' } }] }) && telling.effects[0].do === 'tell' && (await data()).text[700000][telling.text + 1][0] === 'The rebel camp');
+  expect('"Answer: tell a fact": offered once it is known and until it was told, and it tells it', JSON.stringify(telling.condition) === JSON.stringify({ all: [{ kind: 'fact', uid: camp.uid, ask: 'known' }, { not: { kind: 'fact', uid: camp.uid, ask: 'told' } }] }) && telling.effects[0].do === 'tell' && (await data()).text[700000][telling.text + 1][0] === 'The rebel camp');
   await shot('24-tell-option');
   // a line that only comes after telling him; a fact made on the spot
   const after = await addLine('So you know. Keep it quiet.');
@@ -620,24 +557,28 @@ try {
   let shown = (await tomas()).lines.at(-1);
   expect('a line with two wordings, each with its own face, always first', shown.wordings.length === 1 && shown.wordings[0].emotion === 'happy' && shown.emotion === '' && shown.priority === 'first' && (await data()).text[700000][shown.wordings[0].text + 1][0] === 'Ready? Follow me.');
   await lineCard(trip).getByLabel('Then play').selectOption('inline'); await settle(80);
-  const addBlock = async (name) => { await lineCard(trip).getByTitle('Add a block here').last().click(); await settle(30); await lineCard(trip).getByRole('menu').getByRole('button', { name, exact: true }).click(); await settle(60); };
-  const start = lineCard(trip).getByLabel('Line text').last(); await start.fill('Close your eyes.'); await start.blur(); await settle(40);
-  await addBlock('Screen'); await lineCard(trip).getByTitle('Add a block here').last().click(); await settle(60); await shot('30-scene-menu'); await lineCard(trip).getByTitle('Add a block here').last().click();
-  await addBlock('Go to'); expect('a Go to without a place says so', /Choose where the player goes/.test(await lineCard(trip).textContent()));
+  /** the scene in the line: its own rows, without the rows of paths */
+  const inScene = lineCard(trip).locator('[data-scene]'); const its = inScene.getByRole('region', { name: 'Settings of the step' });
+  /** ＋ below the last row of a list of steps, then the menu */
+  const addStep = async (name, list = inScene.locator('> .writing > .steps')) => { const last = list.locator('> .row').last(); if (await last.count()) { await last.hover(); await last.locator('> .plus').last().click(); } else { await list.locator('> .end').hover(); await list.locator('> .end > .plus').click(); } await settle(40); await list.getByRole('option', { name }).first().click(); await settle(80); };
+  await page.keyboard.type('Close your eyes.'); await settle(600);
+  await inScene.locator('.row').last().hover(); await inScene.getByTitle('Add a step here').last().click(); await settle(60); await shot('30-scene-menu'); await page.keyboard.press('Escape'); await settle(40);
+  await addStep('Screen goes dark');
+  await addStep('Go to a place'); expect('going to no place says so', /Choose where the player goes/.test(await lineCard(trip).textContent()));
   await lineCard(trip).getByRole('button', { name: 'Choose where…' }).click(); await settle(100);
   const where = page.getByRole('dialog', { name: 'Where does the player go?' }); await where.locator('[data-map="map014"]').click(); await settle(300); await shot('31-go-to');
   const picture = where.locator('[data-target-map]'); const area = await picture.boundingBox(); await page.mouse.click(area.x + area.width * 0.5, area.y + area.height * 0.5); await settle(100);
   shown = (await tomas()).lines.at(-1); const goTo = shown.scene.blocks.find((b) => b.kind === 'go_to');
   expect('Go to: a click on the picture of another map', goTo.to?.map === 14 && goTo.to.x > 0 && goTo.to.door === 0 && (await where.count()) === 0);
   await lineCard(trip).getByLabel('Facing').selectOption({ label: 'up' }); await settle(40);
-  await addBlock('Line'); const words2 = lineCard(trip).getByLabel('Line text').last(); await words2.fill('Here it is.'); await words2.blur(); await settle(40);
-  await addBlock('Screen'); await lineCard(trip).getByLabel('What the screen does').last().selectOption('normal'); await settle(40);
-  await addBlock('Bubble'); await lineCard(trip).getByLabel('Over whom').selectOption('player'); await lineCard(trip).getByLabel('Bubble', { exact: true }).selectOption('exclamation2'); await settle(40);
-  await addBlock('Battle'); await lineCard(trip).getByLabel('Trainer', { exact: true }).selectOption({ index: 1 }); await lineCard(trip).getByText('losing is allowed').click(); await settle(80);
-  const winning = lineCard(trip).getByLabel('If the player wins'); await winning.getByTitle('Add a block here').last().click(); await winning.getByRole('menu').getByRole('button', { name: 'Effects' }).click(); await settle(60);
-  await winning.getByLabel('Add effect').selectOption('badge'); await settle(60); await winning.getByLabel('Badge', { exact: true }).fill('3'); await settle(60);
+  await addStep('Words'); await page.keyboard.type('Here it is.'); await settle(600);
+  await addStep('Screen back to normal');
+  await addStep('Bubble over someone'); await lineCard(trip).getByLabel('Over whom').selectOption('player'); await lineCard(trip).getByLabel('Bubble', { exact: true }).selectOption('exclamation2'); await settle(40);
+  await addStep('Battle with a trainer'); await lineCard(trip).getByLabel('Trainer', { exact: true }).selectOption({ index: 1 }); await lineCard(trip).getByText('losing is allowed').click(); await settle(80);
+  const winning = lineCard(trip).getByLabel('If the player wins'); await addStep('Give, take or change something', winning.locator('> .steps'));
+  await its.getByLabel('Add effect').selectOption('badge'); await settle(60); await its.getByLabel('Badge', { exact: true }).fill('3'); await settle(60);
   const losing = lineCard(trip).getByLabel('If the player loses'); expect('what follows a loss says that the party has to be healed', /Heal the party/.test(await losing.textContent()));
-  await losing.getByTitle('Add a block here').last().click(); await losing.getByRole('menu').getByRole('button', { name: 'Effects' }).click(); await settle(60); await losing.getByLabel('Add effect').selectOption('heal_party'); await settle(60);
+  await addStep('Give, take or change something', losing.locator('> .steps')); await its.getByLabel('Add effect').selectOption('heal_party'); await settle(60);
   await shot('32-scene-battle');
   shown = (await tomas()).lines.at(-1); const duel = shown.scene.blocks.find((b) => b.kind === 'battle');
   expect('a battle: won, a badge; lost, healed; no problem left on the line', duel.trainer && duel.canLose && duel.win[0].effects[0].badge === 3 && duel.lose[0].effects[0].kind === 'heal_party' && !/⚠/.test(await lineCard(trip).textContent()) && !/Heal the party” before/.test(await losing.textContent()));
@@ -645,14 +586,14 @@ try {
   await lineCard(trip).getByRole('button', { name: 'Make reusable…' }).click(); await lineCard(trip).getByLabel('Name of the scene').fill('tomas_trip'); await lineCard(trip).getByRole('button', { name: 'Move it there' }).click(); await settle(100);
   await lineCard(trip).getByRole('button', { name: 'Open', exact: true }).click(); await settle(200); await shot('33-scenes');
   expect('Open goes to World > Scenes, where the scene is', /\/world\/scenes/.test(await page.evaluate(() => window.path())) && /tomas_trip/.test(await page.locator('h3').first().textContent()));
-  await page.getByRole('button', { name: 'Script', exact: true }).click(); await settle(60);
-  const script = await page.getByLabel('Scene script').inputValue();
-  expect('the script has short words for all of it', /\[screen dark\]/.test(script) && /\[go to 14 \d+ \d+ up\]/.test(script) && /\[bubble player exclamation2\]/.test(script) && /\[battle \w+, may lose\]\nwon\n/.test(script)); await shot('34-scene-script');
-  // without ids, in one order
-  const plainBlocks = async () => { const plain = (v) => Array.isArray(v) ? v.map(plain) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([key]) => key !== 'id').sort(([a], [b]) => a.localeCompare(b)).map(([key, x]) => [key, plain(x)])) : v; return JSON.stringify(plain((await data()).conversations.tomas_trip.blocks)); };
-  const asBefore = await plainBlocks();
-  await page.getByRole('button', { name: 'Apply script' }).click(); await settle(80);
-  expect('... and reads back the same', (await plainBlocks()) === asBefore);
+  // the whole scene as text, pasted into another one: the same again
+  const plainBlocks = async (name) => { const plain = (v, key) => Array.isArray(v) ? v.map((x) => plain(x)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k2]) => k2 !== 'id' && k2 !== 'text').sort(([a], [b]) => a.localeCompare(b)).map(([k2, x]) => [k2, plain(x, k2)])) : v; return JSON.stringify(plain((await data()).conversations[name].blocks)); };
+  await page.evaluate(() => { navigator.clipboard.writeText = async (words) => { window.copied = words; }; }); await page.getByTitle('More', { exact: true }).click(); await page.getByRole('menuitem', { name: 'Copy as text' }).click(); await settle(60);
+  const script = await page.evaluate(() => window.copied);
+  expect('as text it has short words for all of it', /\[screen dark\]/.test(script) && /\[go to 14 \d+ \d+ up\]/.test(script) && /\[bubble player exclamation2\]/.test(script) && /\[battle \w+, may lose\]\nwon\n/.test(script)); await shot('34-scene-text');
+  await page.getByLabel('Name of a new scene').fill('trip_again'); await page.keyboard.press('Enter'); await settle(100);
+  await page.evaluate((words) => { const e = new DataTransfer(); e.setData('text/plain', words); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: e, bubbles: true, cancelable: true })); }, script); await settle(100);
+  expect('... and reads back the same', (await plainBlocks('trip_again')) === (await plainBlocks('tomas_trip')));
 
   await go('/world/memory'); await settle(80); await page.getByRole('button', { name: /^Situations/ }).click(); await settle(80);
   await page.getByLabel('New name').fill('oars_rest/The letter comes'); await page.getByRole('button', { name: '＋ situation' }).click(); await settle(80);
@@ -692,7 +633,6 @@ try {
   console.log('FAIL stopped:', e.message.split('\n').slice(0, 6).join(' | '), e.stack?.split('\n').find((row) => row.includes('run.mjs')));
   await shot('failed');
 }
-await browser.close();
-server.close();
+await close();
 console.log(`${failed} failure(s)`);
 process.exit(failed ? 1 : 0);

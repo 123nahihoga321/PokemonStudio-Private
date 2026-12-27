@@ -1,18 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { askConfirm } from '@components/worldLogic/askConfirm';
 import type { StudioCharacter } from '@modelEntities/character';
 import { conversationOutcomes, walkConversationBlocks, type StudioConversation } from '@modelEntities/conversation';
-import { BlockList, newBlock, type OutlineContext } from '@components/dialogue/ConversationOutline';
+import { ScenePage } from '@components/dialogue/ScenePage';
+import { useGraphKeys } from '@components/graph/graphKeys';
+import { useGraphMenu } from '@components/graph/GraphMenu';
+import type { SceneActions } from '@hooks/useSceneEditing';
+import { useNamedScene } from '@hooks/useSceneSource';
 import { useDialogueData } from '@hooks/useDialogueData';
-import { useGlobalState } from '@src/GlobalStateProvider';
-import { CommitInput, VirtualList, WorldBoundary, WorldSection, WorldShell } from '@components/worldLogic/WorldShell';
+import { CommitInput, VirtualList, WorldBoundary, WorldShell } from '@components/worldLogic/WorldShell';
 import { useWorldLogicData, type WorldLogicData } from '@components/worldLogic/worldLogicData';
-import { ConversationIds, conversationLabels } from '@utils/dialogue/blockTree';
-import { conversationProblems, type ConversationProblem } from '@utils/dialogue/conversationProblems';
-import { ConversationScriptParser, conversationToScript, type ScriptProblem } from '@utils/dialogue/conversationScript';
+import type { ConversationProblem } from '@utils/dialogue/conversationProblems';
 import { SCENE_NAME, toSceneName, useCreateScene } from '@components/dialogue/ScenePick';
 import { usePlaceNames } from '@components/memory/UsedBy';
-import { USAGE_SOURCES, useOpenUsage, useProjectUsage } from '@hooks/useProjectUsage';
+import { USAGE_SOURCES, useOpenRequest, useOpenUsage, useProjectUsage } from '@hooks/useProjectUsage';
 import type { MemoryUse } from '@utils/quests/questUsage';
 
 type Row = { folder: string; count: number } | { scene: StudioConversation };
@@ -35,6 +36,8 @@ const Scenes = () => {
   const [newName, setNewName] = useState('');
   const [status, setStatus] = useState('');
   const [closed, setClosed] = useState<Set<string>>(new Set());
+  const [request, setRequest] = useState<{ step: string; scene: string } | undefined>();
+  useOpenRequest((part) => part.block && part.name && setRequest({ step: part.block, scene: part.name }));
   const list = useMemo(() => Object.values(conversations).sort((a, b) => `${a.path}/${a.dbSymbol}`.localeCompare(`${b.path}/${b.dbSymbol}`)), [conversations]);
   const rows = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -52,8 +55,8 @@ const Scenes = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
-      <div style={{ width: 260, borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', padding: 8, gap: 6 }}>
+    <div style={{ display: 'flex', flex: 1, minHeight: 0, minWidth: 0 }}>
+      <div style={{ width: 240, flex: 'none', boxSizing: 'border-box', borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', padding: 8, gap: 6 }}>
         <input placeholder="Search name, folder, tag or character" aria-label="Search scenes" value={query} onChange={(e) => setQuery(e.target.value)} />
         <div style={{ display: 'flex', gap: 4 }}>
           <input
@@ -62,7 +65,11 @@ const Scenes = () => {
             value={newName}
             style={{ flex: 1 }}
             onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && create()}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault(); // the cursor goes to the new scene, and this Enter must not
+              create();
+            }}
           />
           <button className="primary" onClick={create}>
             ＋ New
@@ -113,6 +120,7 @@ const Scenes = () => {
             conversation={conversation}
             characters={characters}
             dialogue={dialogue}
+            request={request?.scene === conversation.dbSymbol ? request : undefined}
             uses={byScene.get(conversation.dbSymbol) ?? NO_USES}
             onDelete={() => {
               const count = byScene.get(conversation.dbSymbol)?.length ?? 0;
@@ -137,62 +145,58 @@ type EditorProps = {
   characters: Record<string, StudioCharacter>;
   dialogue: ReturnType<typeof useDialogueData>;
   uses: MemoryUse[];
+  request: { step: string } | undefined;
   onDelete: () => void;
 };
+type Tab = 'write' | 'used' | 'problems';
 
-const SceneEditor = ({ conversation, characters, dialogue, uses, onDelete }: EditorProps) => {
-  const [tab, setTab] = useState<'outline' | 'script' | 'used' | 'problems'>('outline');
+const SceneEditor = ({ conversation, characters, dialogue, uses, request, onDelete }: EditorProps) => {
+  const [tab, setTab] = useState<Tab>('write');
+  const [step, setStep] = useState(request);
+  useEffect(() => {
+    if (!request) return;
+    setTab('write');
+    setStep(request);
+  }, [request]);
   const data = useWorldLogicData();
-  const [state] = useGlobalState();
-  const text = (id: number) => dialogue.text(conversation.csvFileId, id);
-  const save = (next: StudioConversation, texts: [number, string][] = []) => dialogue.save('conversations', next, texts);
-  const problems = useMemo(
-    () => conversationProblems(conversation, characters, (id) => dialogue.text(conversation.csvFileId, id), state.projectData),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [conversation, characters, state.projectData, state.projectText, state.textVersion],
-  );
-  const byBlock = useMemo(() => {
-    const map = new Map<string, string[]>();
-    problems.forEach((p) => p.blockId && map.set(p.blockId, [...(map.get(p.blockId) ?? []), p.text]));
-    return map;
-  }, [problems]);
-  const characterName = (symbol: string) => {
-    const character = characters[symbol];
-    const name = character ? dialogue.text(character.csvFileId, 0) : '';
-    const unique = name && !/[:()]/.test(name) && Object.values(characters).filter((c) => dialogue.text(c.csvFileId, 0) === name).length === 1;
-    return unique ? name : symbol;
-  };
-  const ctx: OutlineContext = {
-    conversation,
-    characters,
-    data,
-    labels: conversationLabels(conversation.blocks),
-    problems: byBlock,
-    text,
-    setText: (id, value) => dialogue.writeTexts(conversation.csvFileId, [[id, value]]),
-    edit: (fn) => {
-      const ids = new ConversationIds(conversation);
-      const blocks = fn(conversation.blocks, ids);
-      save({ ...ids.conversation, blocks }, ids.texts);
-    },
-    characterName,
-  };
+  const source = useNamedScene(conversation, data);
+  const { problems, history } = source;
+  useGraphKeys(history);
+  const actions = useRef<SceneActions | undefined>(undefined);
+  const { openMenu, menu } = useGraphMenu();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const lineCount = useMemo(() => {
     let n = 0;
-    walkConversationBlocks(conversation.blocks, (b) => b.kind === 'line' && n++);
+    walkConversationBlocks(source.conversation.blocks, (b) => b.kind === 'line' && n++);
     return n;
-  }, [conversation.blocks]);
+  }, [source.conversation.blocks]);
+  const outcomes = conversationOutcomes(source.conversation);
+  const keep = (e: React.MouseEvent) => e.preventDefault(); // the words keep the cursor
 
   return (
     <>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 12px', borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
-        <h3 style={{ margin: 0, fontSize: 16 }}>{conversation.dbSymbol}</h3>
-        <span className="muted">
-          {lineCount} lines · dialog file {conversation.csvFileId}
-        </span>
+        <h3 style={{ margin: 0, fontSize: 16 }} title={`${lineCount} lines. Dialog file ${conversation.csvFileId}`}>
+          {conversation.dbSymbol}
+        </h3>
+        <label className="muted">
+          folder{' '}
+          <CommitInput
+            ariaLabel="Folder"
+            value={conversation.path}
+            placeholder="verdale/bridge"
+            style={{ width: 120 }}
+            onCommit={(v) => dialogue.save('conversations', { ...conversation, path: v.trim().toLowerCase().replace(/[^a-z0-9_/]/g, '_').replace(/^\/+|\/+$/g, '') })}
+          />
+        </label>
         <label className="muted" title="Inside the scene, &quot;this person&quot; is this character when nobody is talking (a situation plays it)">
           main character{' '}
-          <select aria-label="Main character" value={conversation.character} onChange={(e) => save({ ...conversation, character: e.target.value })}>
+          <select aria-label="Main character" value={conversation.character} onChange={(e) => dialogue.save('conversations', { ...conversation, character: e.target.value })}>
             <option value="">none</option>
             {Object.keys(characters)
               .sort()
@@ -203,47 +207,60 @@ const SceneEditor = ({ conversation, characters, dialogue, uses, onDelete }: Edi
               ))}
           </select>
         </label>
-        <label className="muted">
-          folder{' '}
-          <CommitInput
-            ariaLabel="Folder"
-            value={conversation.path}
-            placeholder="verdale/bridge"
-            style={{ width: 130 }}
-            onCommit={(v) => save({ ...conversation, path: v.trim().toLowerCase().replace(/[^a-z0-9_/]/g, '_').replace(/^\/+|\/+$/g, '') })}
-          />
-        </label>
-        <button className="danger" style={{ marginLeft: 'auto' }} onClick={onDelete}>
-          Delete
-        </button>
-      </div>
-      <div style={{ display: 'flex', gap: 2, padding: '4px 12px', borderBottom: '1px solid var(--line)', alignItems: 'center' }}>
-        <button className="tab" disabled={tab === 'outline'} onClick={() => setTab('outline')}>
-          Outline
-        </button>
-        <button className="tab" disabled={tab === 'script'} onClick={() => setTab('script')}>
-          Script
-        </button>
-        <button className="tab" disabled={tab === 'used'} onClick={() => setTab('used')}>
-          Used by ({uses.length})
-        </button>
-        <button className="tab" disabled={tab === 'problems'} onClick={() => setTab('problems')}>
-          {problems.length ? `⚠ Problems (${problems.length})` : 'Problems'}
-        </button>
-        {conversationOutcomes(conversation).length > 0 && (
-          <span className="muted" style={{ marginLeft: 'auto' }}>
-            Outcomes: {conversationOutcomes(conversation).join(', ')}
+        <span style={{ marginLeft: 'auto', display: 'flex', gap: 2 }}>
+          <button className="tab" disabled={tab === 'write'} onClick={() => setTab('write')}>
+            Write
+          </button>
+          <button className="tab" disabled={tab === 'used'} onClick={() => setTab('used')}>
+            Used by ({uses.length})
+          </button>
+          <button className="tab" disabled={tab === 'problems'} onClick={() => setTab('problems')}>
+            {problems.length ? `⚠ Problems (${problems.length})` : 'Problems'}
+          </button>
+        </span>
+        <span style={{ display: 'flex', gap: 2 }}>
+          <button title="Undo (Ctrl+Z)" disabled={!history.canUndo} onMouseDown={keep} onClick={() => actions.current?.undo()}>
+            ↶
+          </button>
+          <button title="Redo (Ctrl+Y)" disabled={!history.canRedo} onMouseDown={keep} onClick={() => actions.current?.redo()}>
+            ↷
+          </button>
+          <button
+            title="More"
+            onClick={(e) =>
+              openMenu(e, [
+                { label: 'Copy as text', disabled: tab !== 'write', run: () => void navigator.clipboard.writeText(actions.current?.copied(true) ?? '').then(() => setCopied(true)) },
+                { label: 'Delete the scene', danger: true, run: onDelete },
+              ])
+            }
+          >
+            ⋯
+          </button>
+          {menu}
+        </span>
+        {(copied || outcomes.length > 0) && (
+          <span className="muted" role="status" style={{ flexBasis: '100%' }}>
+            {copied ? 'The whole scene is copied: paste it anywhere.' : `Outcomes: ${outcomes.join(', ')}`}
           </span>
         )}
       </div>
-      <div style={{ flex: 1, overflowY: 'auto', padding: 12 }}>
-        {tab === 'outline' && (
-          <BlockList blocks={conversation.blocks} ctx={ctx} onAppend={(kind) => ctx.edit((blocks, ids) => [...blocks, newBlock(kind, ids, ctx)])} />
-        )}
-        {tab === 'script' && <ScriptTab ctx={ctx} dialogue={dialogue} onApplied={() => setTab('outline')} />}
-        {tab === 'used' && <PlayedBy uses={uses} data={data} />}
-        {tab === 'problems' && <ProblemsList problems={problems} />}
-      </div>
+      {tab === 'write' ? (
+        <ScenePage source={source} request={step} actions={actions} />
+      ) : (
+        <div style={{ flex: 1, overflowY: 'auto', padding: 12 }}>
+          {tab === 'used' ? (
+            <PlayedBy uses={uses} data={data} />
+          ) : (
+            <ProblemsList
+              problems={problems}
+              onOpen={(id) => {
+                setStep({ step: id });
+                setTab('write');
+              }}
+            />
+          )}
+        </div>
+      )}
     </>
   );
 };
@@ -267,101 +284,23 @@ const PlayedBy = ({ uses, data }: { uses: MemoryUse[]; data: WorldLogicData }) =
   );
 };
 
-const ProblemsList = ({ problems }: { problems: ConversationProblem[] }) =>
+const ProblemsList = ({ problems, onOpen }: { problems: ConversationProblem[]; onOpen: (step: string) => void }) =>
   problems.length ? (
     <>
-      {problems.map((p, i) => (
+      {problems.map(({ text, blockId }, i) => (
         <div key={i} className="warn" style={{ margin: '4px 0' }}>
-          ⚠ {p.text}
+          ⚠ {text}{' '}
+          {blockId && (
+            <button type="button" onClick={() => onOpen(blockId)}>
+              Show it
+            </button>
+          )}
         </div>
       ))}
     </>
   ) : (
     <div className="muted">Nothing wrong found.</div>
   );
-
-const ScriptTab = ({ ctx, dialogue, onApplied }: { ctx: OutlineContext; dialogue: ReturnType<typeof useDialogueData>; onApplied: () => void }) => {
-  const { conversation } = ctx;
-  const writer = () =>
-    conversationToScript(conversation.blocks, {
-      text: ctx.text,
-      characterName: ctx.characterName,
-      stateName: (uid) => ctx.data.row(uid)?.fullName,
-    });
-  const [script, setScript] = useState(writer);
-  const [problems, setProblems] = useState<ScriptProblem[]>([]);
-  const apply = () => {
-    const ids = new ConversationIds(conversation);
-    // a text already in the file is reused (its translations too); new texts get new ids
-    const existing = new Map<string, number>();
-    for (let id = 0; id < conversation.nextTextId; id++) {
-      const value = ctx.text(id);
-      if (value && !existing.has(value)) existing.set(value, id);
-    }
-    const parser = new ConversationScriptParser({
-      characters: Object.values(ctx.characters).map((c) => ({ dbSymbol: c.dbSymbol, name: dialogue.text(c.csvFileId, 0) })),
-      states: [...ctx.data.rows, ...ctx.data.situations, ...ctx.data.facts].map((row) => ({ uid: row.entry.uid, fullName: row.fullName, type: row.entry.type })),
-      textId: (value) => {
-        const found = existing.get(value);
-        if (found !== undefined) return found;
-        const id = ids.text(value);
-        existing.set(value, id);
-        return id;
-      },
-      blockId: () => ids.block(),
-    });
-    const blocks = parser.parse(script);
-    setProblems(parser.problems);
-    dialogue.save('conversations', { ...ids.conversation, blocks }, ids.texts);
-    if (!parser.problems.length) onApplied();
-  };
-  return (
-    <WorldSection
-      title="Script"
-      hint='Write or paste dialogue: "Lyra (happy): text", "Player: text", "> option [effects: lyra.trust + 1]" with its lines indented below, "if lyra.trust >= 5" / "else", "[wait 1]", "[battle vex]", "end outcome". Apply replaces the outline.'
-    >
-      <textarea aria-label="Scene script" rows={22} style={{ fontFamily: 'monospace' }} value={script} onChange={(e) => setScript(e.target.value)} />
-      <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-        <button className="primary" onClick={apply}>
-          Apply script
-        </button>
-        <button onClick={() => setScript(writer())}>Revert to the outline</button>
-      </div>
-      {problems.map((p, i) => (
-        <div key={i} className="warn">
-          ⚠ line {p.line}: {p.text}
-        </div>
-      ))}
-      <details style={{ marginTop: 8 }}>
-        <summary className="muted">All the script forms</summary>
-        <pre className="muted" style={{ whiteSpace: 'pre-wrap' }}>
-          {`Lyra (happy): The bridge is fixed, {player}!   a character line (emotion optional)
-Player: Finally.                                the player
-Guard: Halt!                                    any other speaker name
-The wind howls.                                 narration (or "Narrator: ...")
-Lyra: Want to cross first?                      the line just above options is the question
-> Yes [effects: verdale.bridge.crossed = true]  an option; lines indented below it follow it
-  Lyra: After you!
-  end crossed                                   end, with an outcome word for the event
-> Not yet [if: lyra.trust >= 5] [cancel]        shown only if...; picked when cancelling
-if lyra.trust >= 5                              branch; then "else if ..." / "else"
-  Lyra: Friends now. [effects: lyra.trust + 1]
-else
-  Lyra: Strangers.
-[effects: verdale.coins + 1, toggle verdale.bell]
-#again                                          label of the next block;  -> again  jumps there
-[wait 1]   [sound knock]   [music sad, volume 80]   [stop music, 2 s]   [map music]   [cry pikachu]
-[screen dark, 0.5 s]   [screen normal]   [screen shake 5, go on]   [picture letter]   [picture away]
-[bubble lyra love]   [bubble player interrogation]   [go to 12 7 8 up]   [play another_scene]
-[battle vex, may lose]   [battle wild gastly 12, no escape]
-won                                             what follows it, indented below "won", "lost" or "away"
-  Vex: Not bad.
-Line options: [if: ...] [effects: ...] [side: left|right]. Conditions: name, not name, =, !=, >=, <=, >, <, "and".`}
-        </pre>
-      </details>
-    </WorldSection>
-  );
-};
 
 /** World › Scenes ("Conversations" until H4.4) */
 export const ScenesPage = () => (

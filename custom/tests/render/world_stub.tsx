@@ -17,3 +17,5 @@ export const useGlobalState = () => {
   );
   return [current, setState] as const;
 };
+/** Studio's state sits in a provider (see tracked_stub.tsx); this one needs none */
+export const TestProvider = ({ children }: { children: React.ReactNode }) => children;
