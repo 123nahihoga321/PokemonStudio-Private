@@ -323,6 +323,7 @@ Spec, how it was built, playtest: `docs/claude/milestones/H4_MEMORY_AND_CONSOLID
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
 - Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
+- H4.4 playtest passed 2026-12-27.
 - H4.3 playtest passed 2026-12-27.
 - H4.2 playtest passed 2026-12-27.
 - H4.1 playtest passed 2026-12-27.
@@ -332,4 +333,4 @@ Spec, how it was built, playtest: `docs/claude/milestones/H4_MEMORY_AND_CONSOLID
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-The owner's playtest of H4.4 (`docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`, section 19), then the spec of the toolkit (`claude/verdia-direction.md`).
+H4.5, one page to write scenes on (`docs/claude/milestones/H4_5_SCENE_PAGE.md`; Studio only), then the spec of the toolkit (`claude/verdia-direction.md`).

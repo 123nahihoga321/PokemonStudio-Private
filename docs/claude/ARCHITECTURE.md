@@ -73,9 +73,10 @@ three shapes, on the shared base of section 2 and with the same tools (Used by, 
 - **Nothing waits across a save inside a scene.** PSDK saves with Marshal, which cannot store a running fiber, and an edit
   between two saves would invalidate the position anyway. Anything that spans time ("come back in three days") is state
   plus a rule.
-- **Scenes: one model, one runner, three views.** The runner is the M2/M3 node runner inside PSDK's `Interpreter`. Views:
-  script (lines and choices: today's conversation editor and script box), timeline (actor, camera and audio tracks: H5),
-  graph (branching: today's event editor). Each scene has a home view; the others show what they can. A scene is written
+- **Scenes: one model, one runner, one editor** (changed with the owner 2026-12-27; it was three views). The runner is the
+  M2/M3 node runner inside PSDK's `Interpreter`. A scene is written on one page, with a picture of the game beside it
+  (`milestones/H4_5_SCENE_PAGE.md`); a timeline (actor, camera and audio tracks: H5) opens only inside a step where several
+  things happen at the same time. Old event graphs keep the graph editor. A scene is written
   inline where it is used (a line's result, a stage start, an event) and becomes a named scene in the Scenes library with
   one action ("Make reusable"). Each step is marked "presentation" or "changes the world", so skipping applies the changes
   and places the actors (5.4); skipping stops at choices and battles.
@@ -199,8 +200,8 @@ Extend PSDK's own quest system (`PFM::Quests`, Studio quest database) in the for
 
 ## 5. Cutscenes
 ### 5.1 Authoring
-A cutscene is a scene (section 1C) with actors, camera and audio, edited in the timeline view; the script view shows the same
-data as a list. There is no separate cutscene database:
+A cutscene is a scene (section 1C) with actors, camera and audio, written on the scene page; what overlaps is
+arranged on a timeline inside one step ("At the same time"). There is no separate cutscene database:
 - **Actors**: roles bound to characters, the player, the follower Pokémon, or temporary actors spawned for the scene.
   Move (path-found or exact), face, run/walk, jump, animate, emote, change sprite, appear/disappear.
 - **Camera**: pan to tile/actor, follow actor, hold, return to player; easing; shake. Zoom only if it holds 60 FPS on the target PC.
@@ -221,7 +222,7 @@ Every cutscene can be skipped. Skipping applies all of its effects and moves act
 in exactly the state it would have reached by watching. This is why effects (2.4) are kept apart from presentation.
 
 ### 5.5 Preview
-Later milestone: scrub the timeline in Studio over the map picture to see actor positions and camera framing without
+The picture of the scene page (H4.5b) is the stage. H5: scrub the timeline in Studio over the map picture to see actor positions and camera framing without
 launching the game.
 
 ## 6. Characters and a living world
@@ -298,11 +299,12 @@ Milestones 1 to 4 are finished and playtested. **Habitat**, the living-world sys
   (rules) whose result can play any scene; quest stages own lines, written on the quest page.
 - **H2 Map view**: Studio's home screen; place and edit characters, doors, items, spots and areas on the map.
 - **H3 Schedules and walking**: starts with a speed check on the target PC; then schedules, map network, crowds.
-- **H4 Memory 2.0 and consolidation** (H4.1 to H4.4 built 2026-12-27, `milestones/H4_MEMORY_AND_CONSOLIDATION.md`): Play from here and
+- **H4 Memory 2.0 and consolidation** (done 2026-12-27; H4.5, the scene page, follows, `milestones/H4_MEMORY_AND_CONSOLIDATION.md`): Play from here and
   checkpoints; meters, situations (a named When with an optional Then: the general rule without an owner), facts; Conversations
   become the Scenes library; fewer pages. Story events is removed, not converted. Dropped: turning old graphs' message blocks into
   scenes, and merging event states into the rule engine.
-- **H5 Timeline view of scenes** (cutscenes). **H6 Live link, "Why?" in the game, writer's room, health checks.**
+- **H4.5 One page to write scenes on** (`milestones/H4_5_SCENE_PAGE.md`): before the toolkit.
+- **H5 Cutscenes**: walking, camera, things at the same time (a timeline inside one step). **H6 Live link, "Why?" in the game, writer's room, health checks.**
 - **H7 Storylets, factions, Pokémon reactivity**, then the remaining event commands and templates.
 Old events keep working throughout: nothing is removed before its replacement and a conversion work.
 Then: UI editor, trainer and NPC AI.

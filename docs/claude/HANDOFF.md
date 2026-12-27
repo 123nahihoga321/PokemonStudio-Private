@@ -55,9 +55,11 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **Speed check: done 2026-12-27** (`docs/claude/milestones/SPEED_CHECK.md`, section "Results"). F8 in debug mode, fork
   `4_Systems_890_Speed_Check.rb`. 200 walkers are fine; PSDK's pathfinding is not usable for several people at once, so the first
   milestone that needs walking to a place (H5 or H3) brings its own pathfinder.
-- **H4 Memory 2.0 and consolidation: H4.1, H4.2 and H4.3 playtested OK 2026-12-27; H4.4 built, waiting for the playtest.** `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`.
-  H4.4 = scenes that do more than talk, line cards with several wordings and three priorities, clearing out. **Next: the owner's playtest of H4.4
-  (section 19 of that file, with how it was built), then the spec of the toolkit** (order: `claude/verdia-direction.md`).
+- **H4 Memory 2.0 and consolidation: all four parts playtested OK 2026-12-27; H4 is done.** `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`.
+  H4.4 = scenes that do more than talk, line cards with several wordings and three priorities, clearing out. How it was
+  built: section 19 of that file.
+- **Next: build H4.5a, one page to write scenes on** (`docs/claude/milestones/H4_5_SCENE_PAGE.md`, agreed 2026-12-27; Studio only). Then H4.5b (the picture beside it), then the
+  spec of the toolkit. The owner found Script + Outline redundant and the outline long and not intuitive: a scene has **one** editor, and how easily it is written comes first.
 - **Scenes (H4.4):** World › Scenes; in the data and the code they are still `conversation(s)` (files stay where they are). A new kind of block needs: its validator and
   `BLOCK_ROLES` (`src/models/entities/conversation.ts`), a row in `SceneBlocks.tsx`, `sceneScript.ts` (script view), `innerLists` if it holds other blocks, and
   `World::SceneCompiler` + a `world_scene_…` method in fork `4_Systems_815_World_Scenes.rb`. What a scene leaves on the screen is put away at the end of the
@@ -79,7 +81,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - Edits on the map go through a `MapDraft` (`src/utils/map/mapDraft.ts`): one draft = one saved and undone step. Someone placed with
   own words is a speaker named `map012#7` (`StudioPlacedPerson`), so `useLineApi` and `LineCard` edit them like a character.
 - **Story model (decided 2026-12-26): three kinds of logic, state, rules and scenes**, on one base; conversations and
-  cutscenes are one Scenes library with script, timeline and graph views; quest stages own their lines and scenes, written on
+  cutscenes are one Scenes library with one editor (H4.5; a timeline only inside one step); quest stages own their lines and scenes, written on
   the quest page. ARCHITECTURE.md section 1C. The H1 spec must follow it (a line's result plays any scene).
 - Every graph uses `src/views/components/graph/*` and `useGraphHistory`; a new graph page uses them too, never its own keys,
   menu or arrows.

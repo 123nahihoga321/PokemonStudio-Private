@@ -1,6 +1,6 @@
 # Habitat H4 — Memory 2.0 and consolidation
 
-Status: **H4.1 (Play from here, checkpoints) playtested OK 2026-12-27 (section 16). H4.2 (Memory page, meters, situations) playtested OK 2026-12-27 (section 17). H4.3 (facts, the journal's two pages) playtested OK 2026-12-27 (section 18). H4.4 (scenes, line cards, clearing out) built and tested 2026-12-27, waiting for the owner's playtest: section 19 says how it was built, what differs, and the playtest steps.** Spec answered by the owner 2026-12-27 (section 15, already worked into the text). Follows `claude/verdia-direction.md` (building blocks 1 and 2, section 5) and `claude/habitat-plan.md` (H4).
+Status: **H4.1 (Play from here, checkpoints) playtested OK 2026-12-27 (section 16). H4.2 (Memory page, meters, situations) playtested OK 2026-12-27 (section 17). H4.3 (facts, the journal's two pages) playtested OK 2026-12-27 (section 18). H4.4 (scenes, line cards, clearing out) playtested OK 2026-12-27 (section 19). H4 is done. The way scenes are written is replaced in H4.5: `H4_5_SCENE_PAGE.md`.** Spec answered by the owner 2026-12-27 (section 15, already worked into the text). Follows `claude/verdia-direction.md` (building blocks 1 and 2, section 5) and `claude/habitat-plan.md` (H4).
 Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`). Four parts, each with its own
 patch and playtest (section 12).
 
