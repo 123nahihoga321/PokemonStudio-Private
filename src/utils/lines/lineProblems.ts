@@ -3,7 +3,7 @@ import { speakerKey, type StudioSpeaker } from '@modelEntities/characterType';
 import type { StudioConversation } from '@modelEntities/conversation';
 import type { StudioLine, StudioLineKind } from '@modelEntities/line';
 import type { StudioQuest } from '@modelEntities/quest';
-import { isBandOp, type StudioCondition, type StudioConditionLeaf, type StudioMemoryKey } from '@modelEntities/worldLogic';
+import { isBandOp, NO_ENTRY, type StudioCondition, type StudioConditionLeaf, type StudioMemoryKey } from '@modelEntities/worldLogic';
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
@@ -60,10 +60,15 @@ export const memoryReferenceProblems = (entity: unknown, data: WorldLogicData): 
     } else if (kind === 'scene') {
       if (!data.options(subject).length) missing(`a choice in ${subject}`);
       else if (detail && !data.options(subject).some((option) => option.id === detail)) missing(`option ${detail} of ${subject}`);
-    } else if (lists[kind] && !lists[kind]?.includes(subject)) missing(`${kind === 'creature' ? 'Pokémon' : kind} ${subject}`);
+    } else if (kind === 'fact' && !data.row(Number(subject))) missing('a fact');
+    else if (lists[kind] && !lists[kind]?.includes(subject)) missing(`${kind === 'creature' ? 'Pokémon' : kind} ${subject}`);
   };
   walkJson(entity, (node) => {
     if (node.kind === 'situation' && !data.row(Number(node.uid))) problems.add('Asks about a situation that does not exist: it is false.');
+    if (node.kind === 'fact') {
+      if (Number(node.uid) !== NO_ENTRY && !data.row(Number(node.uid))) problems.add(`${'do' in node ? 'Changes' : 'Asks about'} a fact that does not exist: ${'do' in node ? 'nothing happens' : 'it is false'}.`);
+      if (typeof node.who === 'string' && node.who !== 'this' && !speakers.has(node.who)) problems.add(`A fact is about ${node.who}, who does not exist.`);
+    }
     if (node.kind === 'state' && typeof node.op === 'string' && isBandOp(node.op)) {
       const row = data.row(Number(node.uid));
       if (!row || !data.bands(row.entry).some(({ key }) => key === node.value)) problems.add(`Asks about a band of ${row?.name ?? 'a meter'} that does not exist: it is false.`);
@@ -121,7 +126,7 @@ export const lineProblems = (speaker: StudioSpeaker, context: LineProblemContext
     if (line.role === 'news' && line.repeat === 'visit') add('News is said once anyway: "once per visit" only matters after, when it takes turns with the small talk.', 'info');
     if (line.when) conditionProblems(line.when, 'when').forEach((problem) => add(problem));
     effectProblems(line.then).forEach((problem) => add(problem));
-    [...questReferenceProblems([line.when, line.then, line.scene], quests), ...memoryReferenceProblems([line.when, line.scene], data)].forEach((problem) => add(problem));
+    [...questReferenceProblems([line.when, line.then, line.scene], quests), ...memoryReferenceProblems([line.when, line.then, line.scene], data)].forEach((problem) => add(problem));
     if (speaker.klass === 'Character' && line.emotion && line.kind !== 'bark' && speaker.portraits.length && characterPortrait(speaker, line.emotion)?.emotion !== line.emotion)
       add(`No "${line.emotion}" portrait: ${characterPortrait(speaker, line.emotion) ? 'the neutral one is shown' : 'none is shown'}.`, 'info');
     if (line.scene && 'conversation' in line.scene) {

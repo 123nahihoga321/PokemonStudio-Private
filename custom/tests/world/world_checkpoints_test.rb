@@ -1,6 +1,6 @@
 # Headless tests of checkpoints and "Play from here" (Habitat H4.1): a start written by Studio is applied to a new game or to a
 # kept moment, nothing is lived through, the game agrees with Studio's facts, test plays never touch real saves, F9 keeps a moment.
-# PSDK's own Save, Trainer, Environment (weather), Quests, Bag, Game_Map (save hooks), Game_Player and GameState code.
+# facts of H4.3 too. PSDK's own Save, Trainer, Environment (weather), Quests, Bag, Game_Map (save hooks), Game_Player and GameState code.
 # Usage: ruby world_checkpoints_test.rb <PSDK scripts folder> <empty work folder> [bench] [Studio export folder]
 require 'benchmark'
 require 'fileutils'
@@ -416,6 +416,27 @@ facts = World::Checkpoints.describe('x')[:taken][:facts]
 check('F9: the number and its crossings, not the situation', facts['state:2:this'] == 1200 && facts['memory:meter.band:2:b2'] == 1 && facts.keys.none? { |id| id.start_with?('state:90') })
 own['entries'] = own['entries'].first(before)
 own['entries'].each { |entry| entry.delete('meter') }
+put.('worldStates/verdale', own)
+compile.call
+World::Registry.reset!
+
+# ---- facts (H4.3) -----------------------------------------------------------------------------------------------------------------------------------
+own['entries'] += [{ uid: 91, key: 'camp', type: 'fact', scope: 'global', switchId: 291, default: false, then: [{ kind: 'give_item', item: 'potion', count: 9 }], fact: { knownBy: ['doran'] } },
+                   { uid: 92, key: 'lamp', type: 'fact', scope: 'global', switchId: 292, default: false, fact: {} }]
+put.('worldStates/verdale', own)
+compile.call
+World::Registry.reset!
+asked = { 'fact:91:told:lyra' => true, 'fact:91:from:@sailor' => true, 'fact:91' => 'confirmed', 'fact:91:knows:doran' => false, 'fact:91:knows:lyra' => true, 'fact:92' => 'unknown', 'fact:92:knows:lyra' => true }
+begin_with.(place: { map: 12, x: 15, y: 9 }, facts: asked)
+puts $log unless World::Checkpoints.problems.empty?
+check('facts: what the player makes of it, who told, who knows, whom they told; no Then', World::Checkpoints.problems.empty? && state('verdale.camp') == true && $bag.item_quantity(:potion).zero?)
+kept = World::Checkpoints.describe('x')[:taken][:facts].select { |id, _| id.start_with?('fact:') }
+check('F9 writes them in the same words, and not a second time as a yes / no', asked.reject { |id, _| id == 'fact:92' }.all? { |id, value| kept[id] == value } && !kept.key?('fact:92') && World::Checkpoints.describe('x')[:taken][:facts].keys.none? { |id| id.start_with?('state:9') })
+begin_with.(place: { map: 12, x: 15, y: 9 }, facts: JSON.parse(JSON.generate(kept)))
+check('... and starts from them again', World::Checkpoints.problems.empty? && World::Checkpoints.describe('x')[:taken][:facts].select { |id, _| id.start_with?('fact:') } == kept)
+begin_with.(place: { map: 12, x: 15, y: 9 }, facts: { 'fact:92:from:lyra' => true, 'fact:77' => 'heard', 'fact:91:told:this' => true })
+check('told by someone is known; a fact that is gone and "this" are reported', World::Checkpoints.read('fact:92') == 'heard' && World::Checkpoints.problems.size == 2)
+own['entries'] = own['entries'].first(before)
 put.('worldStates/verdale', own)
 compile.call
 World::Registry.reset!

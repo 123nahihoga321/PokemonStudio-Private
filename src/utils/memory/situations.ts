@@ -1,4 +1,4 @@
-import type { StudioCondition } from '@modelEntities/worldLogic';
+import { asksWho, type StudioCondition } from '@modelEntities/worldLogic';
 import { isSituation, situationWhen, type StudioWorldStateEntry } from '@modelEntities/worldState';
 
 // Situations (H4.2): a named When. It has no value of its own, so everything that answers conditions looks at what is in it.
@@ -44,6 +44,7 @@ export const situationProblem = (condition: StudioCondition, data: EntryLookup):
   }
   if ('not' in condition) return situationProblem(condition.not, data);
   if (condition.kind === 'chance') return 'Luck cannot be part of a situation: it would be true for one person and false for the next.';
+  if (condition.kind === 'fact' && asksWho(condition.ask) && (!condition.who || condition.who === 'this')) return 'A situation is the same for everyone: say which person is meant, not “this person”.';
   if (condition.kind !== 'state' || (condition.owner !== undefined && condition.owner !== 'this')) return undefined;
   const scope = data.row(condition.uid)?.entry.scope ?? 'global';
   return scope === 'global' ? undefined : `A situation is the same for everyone: say which ${scope} is meant, not “this ${scope}”.`;
@@ -58,7 +59,7 @@ const canonical = (condition: StudioCondition): string => {
   }
   if ('not' in condition) return `not(${canonical(condition.not)})`;
   const leaf = condition as unknown as Record<string, unknown>;
-  return JSON.stringify(Object.fromEntries(Object.keys(leaf).filter((key) => leaf[key] !== undefined && !(key === 'owner' && leaf[key] === 'this')).sort().map((key) => [key, leaf[key]])));
+  return JSON.stringify(Object.fromEntries(Object.keys(leaf).filter((key) => leaf[key] !== undefined && !((key === 'owner' || key === 'who') && leaf[key] === 'this')).sort().map((key) => [key, leaf[key]])));
 };
 export const sameCondition = (a: StudioCondition, b: StudioCondition) => canonical(a) === canonical(b);
 

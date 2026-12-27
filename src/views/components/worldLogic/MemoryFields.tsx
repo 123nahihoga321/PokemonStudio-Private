@@ -167,6 +167,8 @@ const subjectOptions = (kind: string, data: WorldLogicData): PickOption[] => {
                   ? [{ id: String(row.entry.uid), label: row.name }]
                   : [],
         );
+    case 'fact':
+      return data.facts.map(({ entry, name }) => ({ id: String(entry.uid), label: name }));
     case 'quest':
       return data.quests.map((id) => ({ id, label: data.questName(id) === id ? id : `${data.questName(id)} (${id})` }));
     default:
@@ -183,6 +185,7 @@ const DETAIL_NONE: Record<MemoryDetail, string> = {
   ending: 'any ending',
   objective: 'any objective',
   band: 'any band',
+  listener: 'anyone',
 };
 const detailOptions = (kind: MemoryDetail, subject: string, data: WorldLogicData): PickOption[] => {
   const quest = data.questInfo[subject];
@@ -196,6 +199,7 @@ const detailOptions = (kind: MemoryDetail, subject: string, data: WorldLogicData
     case 'item':
       return words(data.items);
     case 'giver':
+    case 'listener':
       return speakerOptions(data);
     case 'option':
       return data.options(subject).map(({ id, text }) => ({ id, label: text || `option ${id}` }));

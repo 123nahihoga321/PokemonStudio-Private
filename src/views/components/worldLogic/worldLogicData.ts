@@ -49,10 +49,12 @@ export type MemoryNames = {
 
 /** What the condition and effect editors offer in their lists */
 export type WorldLogicData = MemoryNames & {
-  /** what can be asked about and set, by name; without situations */
+  /** what can be asked about and set, by name; without situations and facts */
   rows: WorldStateRow[];
   /** situations by name */
   situations: WorldStateRow[];
+  /** what the player can know, by name (H4.3) */
+  facts: WorldStateRow[];
   row: (uid: number) => WorldStateRow | undefined;
   quests: string[];
   questInfo: Record<string, QuestPickInfo>;
@@ -68,7 +70,8 @@ const symbols = (entities: object | undefined) => Object.keys(entities ?? {}).fi
 const buildMemoryLists = (worldStates: LogicSource['worldStates'] | undefined) => {
   const all = buildWorldStateRows(worldStates ?? {});
   const byUid = new Map(all.map((row) => [row.entry.uid, row]));
-  return { rows: all.filter((row) => row.entry.type !== 'situation'), situations: all.filter((row) => row.entry.type === 'situation'), row: (uid: number) => byUid.get(uid) };
+  const of = (type: string) => all.filter((row) => row.entry.type === type);
+  return { rows: all.filter((row) => row.entry.type !== 'situation' && row.entry.type !== 'fact'), situations: of('situation'), facts: of('fact'), row: (uid: number) => byUid.get(uid) };
 };
 
 const buildLists = (projectData: LogicSource) => ({

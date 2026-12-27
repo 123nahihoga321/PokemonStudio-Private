@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGlobalState, type State } from '@src/GlobalStateProvider';
 import type { StudioCondition } from '@modelEntities/worldLogic';
-import { MEMORY_CSV_FILE_ID, NEW_METER, toWorldStateKey, type StudioStateGroup, type StudioWorldStateEntry, type StudioWorldStateScope } from '@modelEntities/worldState';
+import { MEMORY_CSV_FILE_ID, NEW_FACT, NEW_METER, toWorldStateKey, type StudioStateGroup, type StudioWorldStateEntry, type StudioWorldStateScope } from '@modelEntities/worldState';
 import { SavingMap } from '@utils/SavingUtils';
 import { withSituationIn } from '@utils/memory/situations';
 import { storyEventIds, type WorldStateImportSources } from '@utils/worldState/importWorldStates';
@@ -9,7 +9,7 @@ import { createStateGroup, createWorldStateEntry, groupSymbolForPath, uniqueKey,
 import { applyTexts } from './useDialogueData';
 
 /** What can be made on the Memory page and in every picker */
-export const MEMORY_KINDS = ['flag', 'number', 'meter', 'choice', 'text', 'situation'] as const;
+export const MEMORY_KINDS = ['flag', 'number', 'meter', 'choice', 'text', 'situation', 'fact'] as const;
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
 export type NewMemory = { kind: MemoryKind; /** "Paid the collector", or with its folder: "oars_rest/Paid the collector" */ name: string; scope?: StudioWorldStateScope; when?: StudioCondition };
 /** Everything with a When or a Then in it */
@@ -118,10 +118,11 @@ export const useMemoryEdits = () => {
       const groups = current.projectData.worldStates ?? {};
       const group = groupFor(groups, folder);
       const allocator = new WorldStateIdAllocator(current.worldStateIds, reservedFrom(sources));
-      const entry = createWorldStateEntry(allocator, uniqueKey(group, label), kind === 'meter' ? 'number' : kind, kind === 'situation' ? 'global' : scope);
+      const entry = createWorldStateEntry(allocator, uniqueKey(group, label), kind === 'meter' ? 'number' : kind, kind === 'situation' || kind === 'fact' ? 'global' : scope);
       entry.label = label;
       if (kind === 'meter') Object.assign(entry, { min: 0, max: 100, meter: NEW_METER });
       if (kind === 'situation') Object.assign(entry, { when: when ?? { all: [] }, then: [], repeat: 'once' });
+      if (kind === 'fact') Object.assign(entry, { fact: NEW_FACT, then: [] });
       return { entry, group: { ...group, entries: [...group.entries, entry] }, ids: allocator.ids };
     };
     const { entry } = build(latest.current);
@@ -177,6 +178,19 @@ export const useMemoryEdits = () => {
       return { ...next, projectData: { ...next.projectData, worldStates } };
     });
 
+  /** Title of a page of the journal */
+  const setPageTitle = (page: 'facts' | 'standing', text: string) =>
+    setState((current) => {
+      const { journal = { facts: null, standing: null }, nextText = 0 } = current.worldStateIds;
+      const id = journal[page] ?? nextText;
+      const known = journal[page] !== null;
+      return {
+        ...current,
+        ...applyTexts(current, [{ fileId: MEMORY_CSV_FILE_ID, texts: [[id, text]] }]),
+        ...(!known && { worldStateIds: { ...current.worldStateIds, journal: { ...journal, [page]: id }, nextText: nextText + 1 }, savingWorldStateIds: true }),
+      };
+    });
+
   const setDaysAway = (daysAway: number) => setState((current) => ({ ...current, worldStateIds: { ...current.worldStateIds, daysAway }, savingWorldStateIds: true }));
 
   return {
@@ -186,6 +200,8 @@ export const useMemoryEdits = () => {
     remove,
     move,
     setDaysAway,
+    setPageTitle,
+    journal: state.worldStateIds?.journal,
     sources,
     daysAway: state.worldStateIds?.daysAway,
     /** how many Whens of the project are the same as this one */

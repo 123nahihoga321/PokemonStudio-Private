@@ -1,19 +1,40 @@
 import type { StudioEventCommand } from '@modelEntities/event/command';
-import { isBandOp, type StudioCondition, type StudioEffect } from '@modelEntities/worldLogic';
+import { isBandOp, NO_ENTRY, type StudioCondition, type StudioEffect, type StudioFactAsk } from '@modelEntities/worldLogic';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { describeMemory, periodWords } from '@utils/memory/memoryThings';
 import { conversationOutputLabels } from '@utils/dialogue/conversationOutputs';
 
 const DIRECTION_NAMES: Record<number, string> = { 0: 'same direction', 2: 'down', 4: 'left', 6: 'right', 8: 'up' };
 
+/** "not the player told him" is no sentence: facts have their own */
+const describeNot = (condition: StudioCondition, data: WorldLogicData): string => {
+  const words = describeCondition(condition, data);
+  if (!('kind' in condition) || condition.kind !== 'fact') return `not ${words}`;
+  const verb = ({ known: ['knows', 'does not know'], knows: ['knows', 'does not know'], told: ['told', 'has not told'], from: ['told', 'did not tell'] } as Partial<Record<StudioFactAsk, [string, string]>>)[condition.ask];
+  return verb ? words.replace(` ${verb[0]} `, ` ${verb[1]} `) : `not ${words}`;
+};
+
 /** One readable line for a condition, as shown on a node */
 export const describeCondition = (condition: StudioCondition, data: WorldLogicData): string => {
   if ('all' in condition) return condition.all.length ? condition.all.map((c) => describeCondition(c, data)).join(' and ') : 'always';
   if ('any' in condition) return condition.any.length ? `(${condition.any.map((c) => describeCondition(c, data)).join(' or ')})` : 'never';
-  if ('not' in condition) return `not ${describeCondition(condition.not, data)}`;
+  if ('not' in condition) return describeNot(condition.not, data);
   switch (condition.kind) {
     case 'situation':
       return data.row(condition.uid)?.name ?? 'a situation that is gone';
+    case 'fact': {
+      const name = `“${data.row(condition.uid)?.name ?? (condition.uid === NO_ENTRY ? '?' : 'a fact that is gone')}”`;
+      const who = !condition.who || condition.who === 'this' ? 'this person' : data.speakerName(condition.who);
+      return {
+        known: `the player knows ${name}`,
+        heard: `the player has only heard ${name}`,
+        confirmed: `the player knows that ${name} is true`,
+        false: `the player knows that ${name} is false`,
+        from: `${who} told the player ${name}`,
+        told: `the player told ${who} ${name}`,
+        knows: `${who} knows ${name}`,
+      }[condition.ask];
+    }
     case 'state': {
       const row = data.row(condition.uid);
       const owner = condition.owner === undefined || condition.owner === 'this' ? '' : ` of ${row?.entry.scope === 'character' ? data.speakerName(String(condition.owner)) : String(condition.owner)}`;
@@ -68,6 +89,17 @@ export const describeEffect = (effect: StudioEffect, data: WorldLogicData): stri
       return `${name(effect.uid)} ${effect.amount >= 0 ? '+' : '-'} ${Math.abs(effect.amount)}`;
     case 'toggle_state':
       return `toggle ${name(effect.uid)}`;
+    case 'fact': {
+      const fact = `“${effect.uid === NO_ENTRY ? '?' : name(effect.uid)}”`;
+      const who = !effect.who || effect.who === 'this' ? 'this person' : data.speakerName(effect.who);
+      return {
+        hear: `the player hears ${fact}${effect.who ? ` from ${who}` : ''}`,
+        confirm: `the player learns that ${fact} is true`,
+        refute: `the player learns that ${fact} is false`,
+        tell: `the player tells ${who} ${fact}`,
+        learn: `${who} learns ${fact}`,
+      }[effect.do];
+    }
     case 'give_item':
       return `give ${effect.count} ${effect.item || '?'}`;
     case 'take_item':

@@ -341,7 +341,7 @@ old.instance_variable_set(:@version, 2)
 old.instance_variable_set(:@happened, { 'battle.won' => 2, 'battle.won:coral' => 2, 'custom.storm' => 1 })
 old.instance_variable_set(:@day, 4)
 old.migrate!
-check('an older save gets empty times and heard marks; its counts stay', old.version == 4 && old.times == {} && old.heard == {} &&
+check('an older save gets empty times and heard marks; its counts stay', old.version == 5 && old.times == {} && old.heard == {} &&
       old.happened?('battle.won', :coral, 2))
 $world = old
 check('older records count as long ago: never "today", "since" an older record counts what came after it',

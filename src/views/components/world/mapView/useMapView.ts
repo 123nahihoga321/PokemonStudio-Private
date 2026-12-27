@@ -3,9 +3,9 @@ import type { StudioMap } from '@modelEntities/map';
 import { EVENT_NAME_TEXT_ID } from '@modelEntities/event/event';
 import { TRAINER_CLASS_NAME_TEXT_ID } from '@modelEntities/trainerClass';
 import { useMapHistory } from '@hooks/useMapHistory';
-import { useGlobalState } from '@src/GlobalStateProvider';
+import { useGlobalState, type ProjectData } from '@src/GlobalStateProvider';
 import { readText, useWorldLogicData } from '@components/worldLogic/worldLogicData';
-import { answerIn, collectFacts, conditionLeaves, type Fact, type FactValue, type Situation } from '@utils/lines/situation';
+import { answerIn, collectFacts, conditionLeaves, factId, type Fact, type FactValue, type Situation } from '@utils/lines/situation';
 import type { StudioCheckpointPlace } from '@modelEntities/checkpoint';
 import { settledFacts, situationFor, startOf, withFact } from '@utils/checkpoints/checkpointFacts';
 import { useCheckpoints } from '@hooks/useCheckpoints';
@@ -26,6 +26,16 @@ export const speakersOf = (thing: MapThing, map: StudioMap): string[] => {
   if (thing.kind === 'sign') return [placedKey(map.dbSymbol, thing.placement.uid)];
   if (thing.kind !== 'person') return [];
   return [placedKey(map.dbSymbol, thing.placement.uid), ...(thing.placement.shared ? [thing.placement.who] : [])];
+};
+
+/** Who "this person" is for a fact (World::Memory.speaker_key): a character, or the background type of someone on the map */
+const personOf = (thing: MapThing, { events }: ProjectData): string | undefined => {
+  if (thing.kind === 'character') return thing.character.dbSymbol;
+  if (!('placement' in thing)) return undefined;
+  const event = events?.[thing.placement.event];
+  if (event && 'character' in event && event.character) return event.character;
+  if (event && 'characterType' in event && event.characterType) return `@${event.characterType}`;
+  return thing.placement.who || undefined;
 };
 
 // ids of people in the game: World::Events::BASE_ID and World::Places::CHARACTER_ID
@@ -67,7 +77,7 @@ export const useMapView = (map: StudioMap) => {
     // the player is on this map, so this visit already counts
     const here = (fact: Fact): Fact => (fact.id === `memory:map.entered:${map.id}` ? { ...fact, start: 1 } : fact);
     const presence = presenceConditions(projectData, things);
-    return { presence: collectFacts(presence, data, projectData.quests ?? {}).map(here), all: collectFacts([...presence, ...lines, ...jobConditions(current)], data, projectData.quests ?? {}).map(here) };
+    return { presence: collectFacts(presence, data, projectData.quests ?? {}).map(here), all: collectFacts([...presence, ...lines, ...jobConditions(current)], data, projectData.quests ?? {}, current && personOf(current, projectData)).map(here) };
   }, [projectData, things, data, current, map]);
 
   // the checkpoint "As if" starts from, and what was changed on top of it
@@ -77,16 +87,18 @@ export const useMapView = (map: StudioMap) => {
   const owners = useCallback(
     (id: string): string[] => {
       const uid = Number(id.split(':')[1]);
-      const scope = data.row(uid)?.entry.scope;
+      const fact = id.startsWith('fact:');
+      const scope = fact ? 'person' : data.row(uid)?.entry.scope;
       if (scope === 'map') return [String(map.id)];
-      if (scope !== 'character' && scope !== 'event') return [];
+      if (scope !== 'character' && scope !== 'event' && scope !== 'person') return [];
       const asks = (thing: MapThing) => {
         const lines = speakersOf(thing, map).flatMap((key) => readSpeaker(projectData, key)?.lines ?? []);
         return [...presenceConditions(projectData, [thing]), ...jobConditions(thing), ...lines.map(lineCondition)]
           .flatMap(conditionLeaves)
-          .some((leaf) => leaf.kind === 'state' && leaf.uid === uid && (leaf.owner === undefined || leaf.owner === 'this'));
+          .some((leaf) => (fact ? leaf.kind === 'fact' && leaf.uid === uid && factId(leaf).endsWith(':this') : leaf.kind === 'state' && leaf.uid === uid && (leaf.owner === undefined || leaf.owner === 'this')));
       };
       const owner = (thing: MapThing): string | undefined => {
+        if (scope === 'person') return personOf(thing, projectData);
         if (scope === 'event') return thing.kind === 'character' ? `${map.id},${CHARACTER_ID + thing.character.id}` : 'placement' in thing ? `${map.id},${PLACED_ID + thing.placement.uid}` : undefined;
         if (thing.kind === 'character') return thing.character.dbSymbol;
         const event = 'placement' in thing ? projectData.events?.[thing.placement.event] : undefined;
@@ -136,7 +148,7 @@ export const useMapView = (map: StudioMap) => {
     select: setSelected,
     showOld,
     setShowOld,
-    setFact: (id: string, value: FactValue) => setSituations((all) => ({ ...all, [map.dbSymbol]: withFact(all[map.dbSymbol] ?? {}, id, value) })),
+    setFact: (id: string, value: FactValue) => setSituations((all) => ({ ...all, [map.dbSymbol]: withFact(all[map.dbSymbol] ?? {}, id, value, base) })),
     setSituation: (next: Situation) => setSituations((all) => ({ ...all, [map.dbSymbol]: Object.fromEntries(Object.entries(next).filter(([id, value]) => id !== 'map' && value !== base[id])) })),
     changedFacts: Object.keys(situations[map.dbSymbol] ?? {}).length > 0,
     resetSituation: () => setSituations((all) => ({ ...all, [map.dbSymbol]: {} })),

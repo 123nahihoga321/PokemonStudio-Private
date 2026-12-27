@@ -1,6 +1,6 @@
 # Habitat H4 — Memory 2.0 and consolidation
 
-Status: **H4.1 (Play from here, checkpoints) playtested OK 2026-12-27 (section 16). H4.2 (Memory page, meters, situations) built and tested 2026-12-27, waiting for the owner's playtest: section 17 says how it was built, what differs, and the playtest steps. Next: H4.3 (facts, journal pages).** Spec answered by the owner 2026-12-27 (section 15, already worked into the text). Follows `claude/verdia-direction.md` (building blocks 1 and 2, section 5) and `claude/habitat-plan.md` (H4).
+Status: **H4.1 (Play from here, checkpoints) playtested OK 2026-12-27 (section 16). H4.2 (Memory page, meters, situations) playtested OK 2026-12-27 (section 17). H4.3 (facts, the journal's two pages) built and tested 2026-12-27, waiting for the owner's playtest: section 18 says how it was built, what differs, and the playtest steps. Next: H4.4 (scenes, line cards, clearing out).** Spec answered by the owner 2026-12-27 (section 15, already worked into the text). Follows `claude/verdia-direction.md` (building blocks 1 and 2, section 5) and `claude/habitat-plan.md` (H4).
 Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`). Four parts, each with its own
 patch and playtest (section 12).
 
@@ -367,6 +367,60 @@ real app, the project settings file after a save on Windows.
 7. Look through the new World menu: is anything you use hard to find now?
 8. Your older projects' values: are they all under Things, with the same names?
 9. Send console lines starting with `[World] warning`.
+
+## 18. H4.3 as built (2026-12-27)
+**Data.** An entry of `worldStates/*.json` of type `fact` (always once for the game) has `fact`: `title`, `heard`, `confirmed`, `refuted` (texts of dialog file
+760000; none = the name, or the words it was first told with), `show` (`see` always / when / never, `when`, `message`), `knownBy`; its Then is `then`.
+It owns a switch. `worldStateIds.json` has `journal` (texts with the names of the two pages).
+Condition `fact`: `uid`, `ask` (known, heard, confirmed, false; about someone: from, told, knows) and `who` (nothing = "this person").
+Effect `fact`: `uid`, `do` (hear, confirm, refute, tell, learn) and `who`. As if and checkpoints: `fact:12` = unknown / heard / confirmed / false,
+`fact:12:from:lyra`, `fact:12:told:lyra`, `fact:12:knows:@guard`. Save version 5: `PFM::World#facts`.
+
+**Rules decided while building:**
+- Known is known, whatever became of it: a fact that turned out false is still something the player can tell.
+- Seeing something with one's own eyes ("learns it is true") is also learning it: one Then is enough, and the fact's own Then runs.
+- Who told the player is the first one who did. Whoever tells it, and whoever is told, knows it from then on.
+- A fact is shown *by default* once it is known (a meter stays hidden by default): most facts are made to be read. "Never" and "while…" are one click.
+- "Once a When holds" became "while a When holds", as for meters in H4.2.
+- The words for "true" and "false" replace the first ones; they are not added below them.
+- An old event (or a script) that turns the switch on teaches the fact, from nobody; turning it off makes the player forget it. What others know stays.
+- Two facts that teach each other stop by themselves: each is learned once.
+- "Option: tell a fact" is offered once the player knows it *and until this person was told* (the spec had only the first half).
+- Learning and telling are also ordinary memories (`fact.learned`, `fact.told`), for questions such as "in the last 3 days".
+- A meter kept for each character is on the page for everyone it names under "Of"; without names, for everyone whose value was ever changed. To know
+  that, a meter the player sees now stays in the save even when it is back at its start.
+- A bar without a lowest or highest number is shown as a number (Problems says so).
+- A page with nothing on it does not exist; with neither, the journal is PSDK's own.
+
+**The pages** are a scene of their own (`GamePlay::JournalPages` in the fork's `4_Systems_814_World_Facts.rb`), opened with Y from PSDK's journal while no quest is
+open. Y goes to the next page and then back, B goes back, up / down / wheel pick, left / right turn a long text. Drawn with the message window; the only
+picture is the journal's own title plate.
+
+**Found while building:** PSDK's main menu has no button for the journal; it opens only through the event command or script `quest_ui`. Nothing was changed about
+that: the owner decides whether the menu gets one.
+
+**Not built, or later:** a "new" mark on unread facts; undo on the Memory page (as in H4.2); turning an existing yes / no into a fact.
+
+Tests: `custom/tests/world/world_facts_test.rb` (70 checks: rules, saves, both pages in PSDK's real journal scene with small stand-ins for windows and texts, which are
+checked to fit 320 x 240), facts in `world_checkpoints_test.rb`, `world_entry.tsx`, the facts part of `custom/tests/map/run.mjs` (what the mouse made is played by the game's
+code), and the 400 random situations.
+**Untested until the playtest:** how both pages look in a real PSDK window (size of the letters, the cursor, the bars, the title plate), the fade to them and back, the mouse on them.
+
+### Playtest H4.3
+0. If your game has no way to open the journal yet: give any character a line with the Then "Ruby script": `quest_ui`.
+1. World > Memory > Facts: type `test/The rebel camp`, Enter. Write "When the player hears it" and "Once they know it is true, instead".
+2. Doran: a line with the Then "A fact: hear, confirm, tell" > The rebel camp > the player hears it. Repeat: only once, ever.
+3. Lyra: a line "What is it?", Then play: a scene written here, a Choice, and in it "＋ Option: tell a fact" > The rebel camp. Delete the option "Yes", keep "No".
+   Another line of hers with the When "A fact: who knows it" > The rebel camp > the player told it to > this person.
+4. Talk to Lyra first: only "No". Talk to Doran: is there a small box "New in your journal"? Talk to Lyra again: is the option there? Pick it. Is it gone the next
+   time, and does she say her other line?
+5. Open the journal, press Y: is the fact there, with its words, "Doran" and the day? Is everything readable and inside its box? Y again: is your Debt meter
+   there (Player sees it: always)? Try it as a word, a number and a bar. Y again and B: back at the quests?
+6. A sign or person with the Then "the player learns it is true": do the words change, and does it say "confirmed"?
+7. Set the fact to "Player sees it: never": is it gone from the journal while Lyra still reacts to it?
+8. As if on the map: "the player told this person". Play from here: does the game agree? A checkpoint: "Add anything" > a fact.
+9. Memory > Problems > Details: give a page another name. Is it in the game?
+10. Save, load: is all of it still there? Send console lines starting with `[World] warning`.
 
 ## Not in H4
 Later, Notices, Stashes, Pokémon in events, level caps, job boards (toolkit); walking, camera and scenes that start in an area (H5);

@@ -1,7 +1,8 @@
 import React from 'react';
-import { EFFECT_VALIDATOR, newEffect, QUEST_EFFECT_ACTIONS, type StudioEffect, type StudioEffectKind } from '@modelEntities/worldLogic';
+import { EFFECT_VALIDATOR, newEffect, NO_ENTRY, QUEST_EFFECT_ACTIONS, type StudioEffect, type StudioEffectKind } from '@modelEntities/worldLogic';
 import { bandIndex, type StudioWorldStateEntry } from '@modelEntities/worldState';
 import type { WorldLogicData } from './worldLogicData';
+import { FactChange } from './FactFields';
 import { PickSelect } from './PickSelect';
 import { StatePicker } from './StatePicker';
 import { NumberField, ObjectiveSelect, OwnerInput, QuestWordSelect, StateValueInput, SymbolInput, zodProblems } from './fields';
@@ -11,6 +12,7 @@ export const EFFECT_KIND_LABELS: Record<StudioEffectKind, string> = {
   set_state: 'Set a yes / no, number, meter…',
   add_state: 'Add to a number or meter',
   toggle_state: 'Switch a yes / no',
+  fact: 'A fact: hear, confirm, tell',
   give_item: 'Give item',
   take_item: 'Take item',
   money: 'Give / take money',
@@ -35,6 +37,7 @@ const QUEST_ACTION_LABELS: Record<string, string> = {
 const freshValue = (entry: StudioWorldStateEntry | undefined) => (entry?.type === 'text' ? '' : entry?.type === 'choice' ? entry.choices?.[0] ?? '' : entry?.type === 'number' || entry?.type === 'reference' ? 0 : true);
 /** A new effect on the first thing in Memory it fits */
 const freshEffect = (kind: StudioEffectKind, data: WorldLogicData): StudioEffect => {
+  if (kind === 'fact') return newEffect(kind, NO_ENTRY);
   const wanted = kind === 'add_state' ? 'number' : kind === 'toggle_state' ? 'flag' : undefined;
   const entry = data.rows.find((row) => !wanted || row.entry.type === wanted)?.entry;
   return kind === 'set_state' ? { kind, uid: entry?.uid ?? 1, value: freshValue(entry) } : newEffect(kind, entry?.uid ?? 1);
@@ -49,6 +52,7 @@ export const effectProblems = (effects: StudioEffect[]): string[] =>
     const problems = zodProblems(EFFECT_VALIDATOR.safeParse(effect)).map((problem) => `${label}: ${problem}`);
     if ((effect.kind === 'give_item' || effect.kind === 'take_item') && !effect.item) problems.push(`${label}: pick an item`);
     if (effect.kind === 'give_pokemon' && !effect.pokemon) problems.push(`${label}: pick a Pokémon`);
+    if (effect.kind === 'fact' && effect.uid === NO_ENTRY) problems.push(`${label}: pick a fact`);
     if (effect.kind === 'quest' && !effect.quest) problems.push(`${label}: pick a quest`);
     if (effect.kind === 'quest' && effect.quest && effect.action === 'stage' && !effect.stage) problems.push(`${label}: pick a stage`);
     return problems;
@@ -184,6 +188,8 @@ const EffectFields = ({ value, onChange, data, silent }: { value: StudioEffect; 
         </>
       );
     }
+    case 'fact':
+      return <FactChange value={value} onChange={onChange} data={data} />;
     case 'give_item':
     case 'take_item':
       return (

@@ -261,7 +261,7 @@ const ScriptTab = ({ ctx, dialogue, onApplied }: { ctx: OutlineContext; dialogue
     }
     const parser = new ConversationScriptParser({
       characters: Object.values(ctx.characters).map((c) => ({ dbSymbol: c.dbSymbol, name: dialogue.text(c.csvFileId, 0) })),
-      states: [...ctx.data.rows, ...ctx.data.situations].map((row) => ({ uid: row.entry.uid, fullName: row.fullName, type: row.entry.type })),
+      states: [...ctx.data.rows, ...ctx.data.situations, ...ctx.data.facts].map((row) => ({ uid: row.entry.uid, fullName: row.fullName, type: row.entry.type })),
       textId: (value) => {
         const found = existing.get(value);
         if (found !== undefined) return found;

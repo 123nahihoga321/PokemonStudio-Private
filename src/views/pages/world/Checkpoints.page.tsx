@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { StudioCheckpoint, StudioCheckpointPlace } from '@modelEntities/checkpoint';
-import type { StudioCondition } from '@modelEntities/worldLogic';
+import { asksWho, type StudioCondition } from '@modelEntities/worldLogic';
 import { FactControl } from '@components/lines/WhyPanel';
 import { PartyEditor } from '@components/checkpoints/PartyEditor';
 import { askConfirm } from '@components/worldLogic/askConfirm';
@@ -269,7 +269,7 @@ const OneCheckpoint = ({ checkpoint, checkpoints, data, onOpen, onChoose }: OneP
 const likely = (fact: Fact): FactValue => {
   const { control } = fact;
   if (control.type === 'yes_no') return typeof fact.start === 'number' ? 1 : !fact.start;
-  if (control.type === 'pick') return control.options.find(([id]) => /^stage:/.test(id))?.[0] ?? fact.start;
+  if (control.type === 'pick') return control.options.find(([id]) => /^(stage:|heard$)/.test(id))?.[0] ?? fact.start;
   return fact.id.startsWith('memory:') ? 1 : fact.start;
 };
 
@@ -296,14 +296,14 @@ const AddFacts = ({ data, onAdd }: { data: WorldLogicData; onAdd: (ids: string[]
   // a situation is set by setting what it depends on
   const leaves = conditionLeaves(expandCondition(draft, data));
   const ids = leaves.map(factId);
-  const missing = leaves.some((leaf) => leaf.kind === 'state' && leaf.owner === undefined && (data.row(leaf.uid)?.entry.scope ?? 'global') !== 'global');
+  const missing = leaves.some((leaf) => (leaf.kind === 'fact' && asksWho(leaf.ask) && !leaf.who) || (leaf.kind === 'state' && leaf.owner === undefined && (data.row(leaf.uid)?.entry.scope ?? 'global') !== 'global'));
   const fits = ids.filter(canBeSet);
   return (
     <div style={{ background: 'var(--field)', borderRadius: 8, padding: 8 }} aria-label="Add facts">
       <div className="muted">Pick what to set, as in a When. Its value is chosen afterwards.</div>
       <ConditionEditor value={draft} onChange={setDraft} data={data} unnamed />
       {fits.length < ids.length && <div className="warn">Luck, scripts and the map can't be set.</div>}
-      {missing && <div className="warn">Say whose value it is: there is no “this” in a checkpoint.</div>}
+      {missing && <div className="warn">Say whose value, or who: there is no “this” in a checkpoint.</div>}
       <div style={{ ...row, justifyContent: 'flex-end' }}>
         <button type="button" onClick={() => setDraft(undefined)}>
           Cancel

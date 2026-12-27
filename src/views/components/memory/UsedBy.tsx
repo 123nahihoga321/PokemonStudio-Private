@@ -9,7 +9,7 @@ import type { StudioConditionLeaf, StudioEffect } from '@modelEntities/worldLogi
 import type { MemoryUse } from '@utils/quests/questUsage';
 
 const CHANGE_KINDS = ['set_state', 'add_state', 'toggle_state'];
-const isEffect = (what: StudioConditionLeaf | StudioEffect): what is StudioEffect => CHANGE_KINDS.includes(what.kind);
+const isEffect = (what: StudioConditionLeaf | StudioEffect): what is StudioEffect => CHANGE_KINDS.includes(what.kind) || (what.kind === 'fact' && 'do' in what);
 /** More would not be read; the number is in the title */
 const SHOWN = 60;
 

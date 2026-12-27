@@ -55,15 +55,18 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **Speed check: done 2026-12-27** (`docs/claude/milestones/SPEED_CHECK.md`, section "Results"). F8 in debug mode, fork
   `4_Systems_890_Speed_Check.rb`. 200 walkers are fine; PSDK's pathfinding is not usable for several people at once, so the first
   milestone that needs walking to a place (H5 or H3) brings its own pathfinder.
-- **H4 Memory 2.0 and consolidation: H4.1 playtested OK 2026-12-27; H4.2 built, waiting for the playtest.** `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`.
+- **H4 Memory 2.0 and consolidation: H4.1 and H4.2 playtested OK 2026-12-27; H4.3 built, waiting for the playtest.** `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`.
   Four parts, each a patch and a playtest: H4.1 Play from here and checkpoints; H4.2 Memory page, meters, situations; H4.3 facts and
   journal pages; H4.4 scenes, line cards, clearing out (Story events is removed without a converter). **Next: the owner's playtest
-  of H4.2 (section 17 of that file, with how it was built), then build H4.3.**
+  of H4.3 (section 18 of that file, with how it was built), then build H4.4.** In H4.4 the owner's project has no event graphs, so Events is retired without a converter.
 - **Memory (H4.2):** World › Memory replaces World state. `data.rows` has no situations (`data.situations` has them); look entries up with
   `data.row(uid)`, show `row.name`. Everything that answers or counts conditions looks inside situations with `expandCondition`
   (`src/utils/memory/situations.ts`). Make entries with `useMemoryEdits().create`, never by hand. Who uses what: `useProjectUsage`;
   open it with `useOpenUsage`, receive it with `useOpenRequest`. Game: fork `4_Systems_813_World_Meters.rb` (`World::Meters`, `Situations`, `Notes`);
   signals a condition depends on: `World::Conditions.inputs_of`. A new kind of condition also needs a case there.
+- **Facts (H4.3):** `data.facts` (not in `data.rows`); pickers `FactQuestion`, `FactChange`, `PersonSelect` (`FactFields.tsx`); what follows from a changed fact in As if: `withKnowledge`
+  (`src/utils/lines/situation.ts`), the same rules as `World::Facts` in fork `4_Systems_814_World_Facts.rb` (also `World::Journal`, `GamePlay::JournalPages`). "Not picked yet" is `NO_ENTRY`.
+  PSDK's menu has no journal button (only `quest_ui`): the owner decides whether it gets one.
 - World pages live under `/world/…` (Characters, Quests, Quest graph, Memory too); `/database/…` addresses of them only redirect.
 - **Play from here / checkpoints (H4.1):** one list of facts for As if, checkpoints and the game, by the ids of `factId`
   (`src/utils/lines/situation.ts`). A new kind of condition needs: `factId` + `describeFact`, `leafOf` (`src/utils/checkpoints/checkpointFacts.ts`) and

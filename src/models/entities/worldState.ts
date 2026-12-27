@@ -3,10 +3,10 @@ import { POSITIVE_OR_ZERO_INT } from './common';
 import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
 import { ALWAYS, CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR } from './worldLogic';
 
-// Memory: what the author's game knows (milestone 1: world state; meters and situations since H4.2). One file per group in Data/Studio/worldStates/<dbSymbol>.json.
-// Runtime: PSDK fork, scripts/4_Systems_805_World.rb (Studio::StateGroup, World::State) and 4_Systems_813_World_Meters.rb.
+// Memory: what the author's game knows (milestone 1: world state; meters and situations since H4.2, facts since H4.3). One file per group in Data/Studio/worldStates/<dbSymbol>.json.
+// Runtime: PSDK fork, scripts/4_Systems_805_World.rb (Studio::StateGroup, World::State) 4_Systems_813_World_Meters.rb and 4_Systems_814_World_Facts.rb.
 
-export const WORLD_STATE_TYPES = ['flag', 'number', 'choice', 'reference', 'text', 'situation'] as const;
+export const WORLD_STATE_TYPES = ['flag', 'number', 'choice', 'reference', 'text', 'situation', 'fact'] as const;
 export type StudioWorldStateType = (typeof WORLD_STATE_TYPES)[number];
 export const WORLD_STATE_SCOPES = ['global', 'event', 'character', 'map', 'quest'] as const;
 export type StudioWorldStateScope = (typeof WORLD_STATE_SCOPES)[number];
@@ -63,6 +63,24 @@ export const METER_VALIDATOR = z.object({
 });
 export type StudioMeter = z.infer<typeof METER_VALIDATOR>;
 
+/** Something the player can know. Its words are texts of MEMORY_CSV_FILE_ID; the name is the title when there is none */
+const FACT_TEXT = z.number().int().nonnegative().nullable().default(null);
+export const FACT_VALIDATOR = z.object({
+  title: FACT_TEXT,
+  /** what the journal says: when first told; once confirmed and once it turned out false, when that says something else */
+  heard: FACT_TEXT,
+  confirmed: FACT_TEXT,
+  refuted: FACT_TEXT,
+  /** in the journal; message: "New in your journal" */
+  show: z.object({ see: z.enum(['never', 'always', 'when']).default('always'), when: CONDITION_VALIDATOR.nullable().default(null), message: z.boolean().default(true) }).default({}),
+  /** characters, and background types ("@guard"), who know it from the start */
+  knownBy: z.array(z.string()).default([]),
+});
+export type StudioFact = z.infer<typeof FACT_VALIDATOR>;
+export const NEW_FACT: StudioFact = FACT_VALIDATOR.parse({});
+export const FACT_TEXTS = ['title', 'heard', 'confirmed', 'refuted'] as const;
+export type StudioFactText = (typeof FACT_TEXTS)[number];
+
 export const WORLD_STATE_ENTRY_VALIDATOR = z
   .object({
     uid: z.number().int().positive(),
@@ -83,7 +101,9 @@ export const WORLD_STATE_ENTRY_VALIDATOR = z
     label: z.string().optional(),
     /** a number with bands, a change per day or something to show */
     meter: METER_VALIDATOR.optional(),
-    /** a situation: its When, and what happens when it becomes true */
+    /** something the player can know; its switch is "the player knows it" */
+    fact: FACT_VALIDATOR.optional(),
+    /** a situation: its When, and what happens when it becomes true. A fact: what happens when the player learns it */
     when: CONDITION_VALIDATOR.optional(),
     then: EFFECT_LIST_VALIDATOR.optional(),
     repeat: z.enum(['once', 'every']).optional(),
@@ -113,27 +133,32 @@ export const WORLD_STATE_IDS_VALIDATOR = z.object({
   nextText: z.number().int().nonnegative().optional(),
   /** days that count at once for changes per day when the game follows the computer's clock (7 when not said) */
   daysAway: z.number().int().positive().optional(),
+  /** titles of the journal's pages, texts of MEMORY_CSV_FILE_ID; the engine's own words when not said */
+  journal: z.object({ facts: FACT_TEXT, standing: FACT_TEXT }).optional(),
 });
 export const DAYS_AWAY = 7;
 export type StudioWorldStateIds = z.infer<typeof WORLD_STATE_IDS_VALIDATOR>;
 
-/** Does this entry own a switch? (global flags) */
-export const ownsSwitch = (entry: Pick<StudioWorldStateEntry, 'type' | 'scope'>) => entry.scope === 'global' && entry.type === 'flag';
+/** Does this entry own a switch? (global flags, facts) */
+export const ownsSwitch = (entry: Pick<StudioWorldStateEntry, 'type' | 'scope'>) => entry.scope === 'global' && (entry.type === 'flag' || entry.type === 'fact');
 /** Does this entry own a variable? (global number, choice, reference) */
 export const ownsVariable = (entry: Pick<StudioWorldStateEntry, 'type' | 'scope'>) =>
   entry.scope === 'global' && (entry.type === 'number' || entry.type === 'choice' || entry.type === 'reference');
 
 /** First problem of an entry, or undefined */
 export const worldStateEntryProblem = (entry: StudioWorldStateEntry): string | undefined => {
-  if (ownsSwitch(entry) && entry.switchId === undefined) return `${entry.key}: a global flag needs a switch id`;
+  if (ownsSwitch(entry) && entry.switchId === undefined) return `${entry.key}: ${entry.type === 'fact' ? 'a fact' : 'a global flag'} needs a switch id`;
   if (ownsVariable(entry) && entry.variableId === undefined) return `${entry.key}: a global ${entry.type} needs a variable id`;
-  if (!ownsSwitch(entry) && entry.switchId !== undefined) return `${entry.key}: only global flags own a switch`;
+  if (!ownsSwitch(entry) && entry.switchId !== undefined) return `${entry.key}: only global flags and facts own a switch`;
   if (!ownsVariable(entry) && entry.variableId !== undefined) return `${entry.key}: only global numbers, choices and references own a variable`;
   if (entry.meter && entry.type !== 'number') return `${entry.key}: only a number can be a meter`;
   switch (entry.type) {
     case 'situation':
       if (entry.scope !== 'global') return `${entry.key}: a situation is the same for everyone`;
       if (!entry.when) return `${entry.key}: a situation needs a When`;
+      break;
+    case 'fact':
+      if (entry.scope !== 'global') return `${entry.key}: a fact is known or not: who else knows it is part of it`;
       break;
     case 'flag':
       if (typeof entry.default !== 'boolean') return `${entry.key}: a flag's default is on or off`;
@@ -179,8 +204,9 @@ export const toWorldStateKey = (text: string) => {
 };
 
 /** Default value for a type */
-export const defaultForType = (type: StudioWorldStateType): boolean | number | string => (type === 'flag' || type === 'situation' ? false : type === 'text' ? '' : 0);
+export const defaultForType = (type: StudioWorldStateType): boolean | number | string => (type === 'flag' || type === 'situation' || type === 'fact' ? false : type === 'text' ? '' : 0);
 
+export const isFact = (entry: Pick<StudioWorldStateEntry, 'type'>) => entry.type === 'fact';
 export type StudioSituationEntry = StudioWorldStateEntry & { type: 'situation' };
 export const isSituation = (entry: StudioWorldStateEntry): entry is StudioSituationEntry => entry.type === 'situation';
 export const situationWhen = (entry: StudioWorldStateEntry) => entry.when ?? ALWAYS;
@@ -197,14 +223,16 @@ export const NEW_METER: StudioMeter = METER_VALIDATOR.parse({});
 /** Counters computed from the data (used when worldStateIds.json is missing or behind the data) */
 export const computeWorldStateIds = (groups: StudioStateGroup[], known?: StudioWorldStateIds): StudioWorldStateIds => {
   const ids: StudioWorldStateIds = { nextUid: 1, nextSwitch: FIRST_FREE_SWITCH, nextVariable: FIRST_FREE_VARIABLE, ...known };
+  const passText = (text: number | null | undefined) => {
+    if (typeof text === 'number') ids.nextText = Math.max(ids.nextText ?? 0, text + 1);
+  };
+  [known?.journal?.facts, known?.journal?.standing].forEach(passText);
   groups.forEach((group) =>
     group.entries.forEach((entry) => {
       ids.nextUid = Math.max(ids.nextUid, entry.uid + 1);
       if (entry.switchId !== undefined) ids.nextSwitch = Math.max(ids.nextSwitch, entry.switchId + 1);
       if (entry.variableId !== undefined) ids.nextVariable = Math.max(ids.nextVariable, entry.variableId + 1);
-      [entry.meter?.show.title, ...(entry.meter?.bands ?? []).map((band) => band.name)].forEach((text) => {
-        if (typeof text === 'number') ids.nextText = Math.max(ids.nextText ?? 0, text + 1);
-      });
+      [entry.meter?.show.title, ...(entry.meter?.bands ?? []).map((band) => band.name), ...FACT_TEXTS.map((word) => entry.fact?.[word])].forEach(passText);
     }),
   );
   return ids;

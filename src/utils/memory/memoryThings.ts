@@ -4,8 +4,8 @@ import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 // The things the game remembers by itself (Habitat H1), in the author's words. Every question about the past is one of
 // these, with who or what it was about and sometimes a detail. Keys: World::Memory in the PSDK fork.
 
-export type MemorySubject = 'character' | 'type' | 'speaker' | 'line' | 'scene' | 'map' | 'place' | 'trainer' | 'item' | 'creature' | 'quest' | 'meter' | 'none';
-export type MemoryDetail = 'period' | 'item' | 'giver' | 'option' | 'stage' | 'ending' | 'objective' | 'band';
+export type MemorySubject = 'character' | 'type' | 'speaker' | 'line' | 'scene' | 'map' | 'place' | 'trainer' | 'item' | 'creature' | 'quest' | 'meter' | 'fact' | 'none';
+export type MemoryDetail = 'period' | 'item' | 'giver' | 'option' | 'stage' | 'ending' | 'objective' | 'band' | 'listener';
 export type MemoryThing = {
   signal: string;
   /** in the list */
@@ -43,6 +43,8 @@ export const MEMORY_THINGS: MemoryThing[] = [
   thing('quest.finished', 'Finished the quest', 'finished quest', 'finished any quest', 'quest', 'ending'),
   thing('quest.failed', 'Failed the quest', 'failed quest', 'failed any quest', 'quest'),
   thing('meter.band', 'Saw a meter reach a new band', 'saw a new band of', 'saw any meter reach a new band', 'meter', 'band'),
+  thing('fact.learned', 'Learned the fact', 'learned of', 'learned any fact', 'fact', 'giver'),
+  thing('fact.told', 'Told someone the fact', 'told someone of', 'told anyone a fact', 'fact', 'listener'),
   thing('quest.rewarded', 'Got the rewards of', 'got the rewards of quest', 'got the rewards of any quest', 'quest'),
 ];
 export const memoryThing = (signal: string) => MEMORY_THINGS.find((entry) => entry.signal === signal);
@@ -89,6 +91,8 @@ const subjectName = (kind: MemorySubject, subject: string, data: WorldLogicData)
       return data.places.find((place) => place.id === subject)?.label ?? subject;
     case 'quest':
       return data.questName(subject);
+    case 'fact':
+      return `“${data.row(Number(subject))?.name ?? `fact ${subject}`}”`;
     case 'meter': {
       const [uid, owner] = splitMeterSubject(subject);
       const row = data.row(uid);
@@ -126,6 +130,8 @@ export const describeMemoryKey = (key: StudioMemoryKey, data: WorldLogicData): s
       return `gave ${detail} to ${name}`;
     case 'giver':
       return `${known.verb} ${name} from ${data.speakerName(detail)}`;
+    case 'listener':
+      return `told ${data.speakerName(detail)} of ${name}`;
     case 'option':
       return `chose ${quoted(data.options(subject).find((option) => option.id === detail)?.text ?? `option ${detail}`)} in ${name}`;
     case 'stage':

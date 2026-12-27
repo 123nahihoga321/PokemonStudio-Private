@@ -2,7 +2,7 @@ import type { CheckpointStart, StudioCheckpoint, StudioCheckpointPlace } from '@
 import type { StudioMemoryKey, StudioMemoryQuestion, StudioConditionLeaf } from '@modelEntities/worldLogic';
 import type { StudioQuest } from '@modelEntities/quest';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
-import { collectFacts, factId, type Fact, type FactValue, type Situation } from '@utils/lines/situation';
+import { collectFacts, factId, withKnowledge, type Fact, type FactValue, type Situation } from '@utils/lines/situation';
 
 // The facts of a checkpoint are those of "As if", by the same ids: what the map view shows is what the game is started with.
 
@@ -21,6 +21,8 @@ export const leafOf = (id: string): StudioConditionLeaf | undefined => {
   switch (kind) {
     case 'state':
       return { kind, uid: Number(first), op: 'is', value: true, ...(second && second !== 'this' && { owner: second }) };
+    case 'fact':
+      return { kind, uid: Number(first), ask: (['from', 'told', 'knows'] as const).find((ask) => ask === others[0]) ?? 'known', ...(others[1] && others[1] !== 'this' && { who: others.slice(1).join(':') }) };
     case 'quest':
       return { kind, quest: rest, is: 'active' };
     case 'objective':
@@ -53,6 +55,9 @@ export const leafOf = (id: string): StudioConditionLeaf | undefined => {
   }
 };
 
+/** A value or a question about "this character", "this map", "this person" */
+const THIS = /^(state:\d+|fact:\d+:\w+):this$/;
+
 /** Facts by id, described for people, in a steady order. Ids nobody can read are left out */
 export const describeFacts = (ids: string[], data: WorldLogicData, quests: Record<string, StudioQuest>): Fact[] => collectFacts(ids.flatMap((id) => leafOf(id) ?? []), data, quests);
 
@@ -68,9 +73,9 @@ export const periodAt = (clock: string) => {
 };
 const MIDDLE: Record<string, string> = { morning: '09:00', day: '12:00', evening: '20:00', night: '22:00' };
 
-/** A changed fact, and the one that follows from it */
-export const withFact = (situation: Situation, id: string, value: FactValue): Situation => {
-  const next = { ...situation, [id]: value };
+/** A changed fact, and what follows from it. under: what is true where the situation says nothing (the checkpoint) */
+export const withFact = (situation: Situation, id: string, value: FactValue, under: Situation = {}): Situation => {
+  const next = withKnowledge(situation, id, value, under);
   if (id === 'time') next.period = periodAt(String(value));
   if (id === 'period' && (situation.time === undefined || periodAt(String(situation.time)) !== value)) next.time = MIDDLE[String(value)] ?? '12:00';
   return next;
@@ -104,7 +109,7 @@ export const situationFor = (checkpoint: StudioCheckpoint | undefined, facts: Fa
     const days = id.match(/^memory:(.+)\|(\d+) days$/);
     const ago = days && checkpoint.taken?.ago[days[1]];
     if (days && Number(days[2]) > 0 && ago !== undefined && ago !== null) situation[id] = ago < Number(days[2]) ? 1 : 0;
-    if (/^state:\d+:this$/.test(id)) {
+    if (THIS.test(id)) {
       const known = owners(id).map((owner) => situation[id.replace(/this$/, owner)]).find((value) => value !== undefined);
       if (known !== undefined) situation[id] = known;
     }
@@ -117,7 +122,7 @@ export const settledFacts = (situation: Situation, owners: (id: string) => strin
   Object.fromEntries(
     Object.entries(situation).flatMap(([id, value]): [string, FactValue][] => {
       if (!canBeSet(id)) return [];
-      const asking = /^state:\d+:this$/.test(id) ? owners(id) : [];
+      const asking = THIS.test(id) ? owners(id) : [];
       return asking.length ? asking.map((owner) => [id.replace(/this$/, owner), value]) : [[id, value]];
     }),
   );

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import type { StudioCondition } from '@modelEntities/worldLogic';
+import { NO_ENTRY, type StudioCondition } from '@modelEntities/worldLogic';
 import { situationWhen } from '@modelEntities/worldState';
 import { useMemoryEdits } from '@hooks/useMemoryEdits';
 import { situationProblem } from '@utils/memory/situations';
@@ -14,7 +14,7 @@ export const SituationSelect = ({ value, onChange, data, without = [] }: { value
   const row = data.row(value);
   return (
     <>
-      <PickSelect label="Situation" required none="pick a situation…" options={options} value={row ? String(value) : ''} onChange={(id) => onChange(Number(id) || NO_SITUATION)} />
+      <PickSelect label="Situation" required none="pick a situation…" options={options} value={row ? String(value) : ''} onChange={(id) => onChange(Number(id) || NO_ENTRY)} />
       {row ? (
         <span className="muted" title="Changed on World › Memory; everything that uses it follows">
           = {describeCondition(situationWhen(row.entry), data)}
@@ -25,8 +25,6 @@ export const SituationSelect = ({ value, onChange, data, without = [] }: { value
     </>
   );
 };
-/** Stands for "not picked yet": ids of situations are small numbers that are never used again */
-export const NO_SITUATION = 999_999_999;
 
 /** "Give this When a name": it becomes a situation, here and, if wanted, everywhere the same When was written */
 export const SaveAsSituation = ({ condition, onSaved, data }: { condition: StudioCondition; onSaved: (uid: number) => void; data: WorldLogicData }) => {

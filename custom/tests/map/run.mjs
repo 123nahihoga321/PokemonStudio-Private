@@ -540,6 +540,77 @@ try {
   for (const name of ['eventPlacements', 'characters', 'characterTypes', 'events', 'worldStates', 'quests']) { await fs.mkdir(`${memoryFolder}/Data/Studio/${name}`, { recursive: true }); for (const [id, one] of Object.entries(d[name])) await fs.writeFile(`${memoryFolder}/Data/Studio/${name}/${id}.json`, JSON.stringify(one, null, 2)); }
   await fs.writeFile(`${memoryFolder}/texts.json`, JSON.stringify(d.text[760000]));
 
+  // ---- facts (H4.3): written on the Memory page, taught by a line, told in a choice ----------------------------------------------------------------------------
+  await page.setViewportSize({ width: 1366, height: 768 }); await settle();
+  await page.getByRole('button', { name: /^Facts/ }).click(); await settle(80);
+  expect('Memory has facts, and says what one is', /Something the player can find out/.test(await page.textContent('body')));
+  await page.getByLabel('New name').fill('oars_rest/The rebel camp'); await page.getByRole('button', { name: '＋ fact' }).click(); await settle(80);
+  await fill('When the player hears it', 'They meet at the old mill.'); await fill('Once they know it is true, instead', 'I saw their fires at the mill.');
+  await detail().getByLabel('Who knows it').selectOption('lyra'); await settle(40);
+  await detail().getByRole('button', { name: '▸ Then' }).click(); await detail().getByLabel('Add effect').selectOption('add_state'); await settle(60);
+  let camp = await entry('The rebel camp');
+  expect('a fact: a switch of its own, its words as texts to translate, who knows it, a Then', camp.type === 'fact' && camp.switchId > 200 && camp.fact.knownBy.join() === 'lyra' && camp.fact.show.see === 'always' && camp.then.length === 1 && (await data()).text[760000][camp.fact.heard + 1][0] === 'They meet at the old mill.' && camp.fact.refuted === null);
+  expect('nobody teaches it yet: said in words', /Nobody tells it, and nothing asks about it/.test(await detail().textContent()));
+  await shot('22-fact');
+  expect('its page fits a small screen', await page.evaluate(() => document.querySelector('[data-memory]').getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth));
+
+  await page.evaluate(() => { const s = window.getTestState(); s.selectedDataIdentifier.character = 'tomas'; }); await go('/world/characters'); await settle(300); await page.locator('button.tab', { hasText: 'Lines' }).click(); await settle(120);
+  const lineCard = (key) => page.locator(`[data-line="${key}"]`);
+  const tomas = async () => (await data()).characters.tomas;
+  const addLine = async (words) => { await page.getByRole('button', { name: '＋ Talk', exact: true }).click(); await settle(120); const key = (await tomas()).lines.at(-1).key; const area = lineCard(key).getByLabel('Line text').first(); await area.fill(words); await area.blur(); await settle(60); return key; };
+  const pickFact = async (scope, words) => { await scope.getByTitle('Pick from Memory').last().click(); await scope.getByLabel('Search Memory').last().fill(words); await scope.locator('[role="option"]', { hasText: words }).first().click(); await settle(60); };
+  const tells = await addLine('You did not hear it from me: the old mill.');
+  await lineCard(tells).getByRole('button', { name: '▸ Then' }).click(); await lineCard(tells).getByLabel('Add effect').selectOption('fact'); await settle(40);
+  expect('a Then without a fact says so', /pick a fact/.test(await lineCard(tells).textContent()));
+  await pickFact(lineCard(tells), 'The rebel camp');
+  expect('Then: the player hears it, from whoever is talking', JSON.stringify((await tomas()).lines.at(-1).then) === JSON.stringify([{ kind: 'fact', uid: camp.uid, do: 'hear' }]));
+  await shot('23-line-teaches');
+  const asks = await addLine('What is it?');
+  await lineCard(asks).getByLabel('Then play').selectOption('inline'); await settle(80);
+  await lineCard(asks).getByTitle('Add a block here').last().click(); await lineCard(asks).getByRole('button', { name: 'Choice', exact: true }).click(); await settle(80);
+  await lineCard(asks).getByRole('button', { name: '＋ Option: tell a fact' }).click(); await settle(40); await pickFact(lineCard(asks), 'The rebel camp'); await settle(80);
+  const choice = (await tomas()).lines.at(-1).scene.blocks.find((b) => b.kind === 'choice'); const telling = choice.options.at(-1);
+  expect('"Option: tell a fact": offered once it is known and until it was told, and it tells it', JSON.stringify(telling.condition) === JSON.stringify({ all: [{ kind: 'fact', uid: camp.uid, ask: 'known' }, { not: { kind: 'fact', uid: camp.uid, ask: 'told' } }] }) && telling.effects[0].do === 'tell' && (await data()).text[700000][telling.text + 1][0] === 'The rebel camp');
+  await shot('24-tell-option');
+  // a line that only comes after telling him; a fact made on the spot
+  const after = await addLine('So you know. Keep it quiet.');
+  await lineCard(after).getByLabel('When', { exact: true }).first().click(); await settle(60); await lineCard(after).getByLabel('Add condition').first().selectOption('fact'); await settle(40);
+  await lineCard(after).getByTitle('Pick from Memory').last().click(); await lineCard(after).getByLabel('Search Memory').last().fill('oars_rest/The missing boat'); await shot('25-new-fact'); await lineCard(after).getByRole('button', { name: '＋ fact' }).click(); await settle(80);
+  const boat = await entry('The missing boat');
+  expect('a new fact made in a When', boat?.type === 'fact' && boat.uid !== camp.uid && (await tomas()).lines.at(-1).when.all[0].uid === boat.uid);
+  await pickFact(lineCard(after), 'The rebel camp'); await lineCard(after).getByLabel('Fact is').selectOption('told'); await settle(60);
+  expect('When: the player told it to this person', JSON.stringify((await tomas()).lines.at(-1).when.all[0]) === JSON.stringify({ kind: 'fact', uid: camp.uid, ask: 'told' }) && /the player told this person “The rebel camp”/.test(await lineCard(after).textContent()));
+
+  // As if, and Play from here
+  await go('/world/view'); await page.setViewportSize({ width: 1600, height: 900 }); await settle(500);
+  await page.locator('[data-row^="c:tomas"]').first().click(); await settle(300);
+  await page.getByRole('button', { name: /^As if/ }).click(); await settle(80);
+  const toldRow = page.locator('label', { hasText: 'the player told this person: The rebel camp' });
+  expect('As if asks whether he was told', (await toldRow.count()) === 1); await toldRow.locator('input').check(); await settle(80); await shot('26-as-if-fact');
+  await page.locator('h3').first().click(); await settle(80);
+  await rightTile(12, 14); await menuItem('Play from here').click(); const factStart = await started();
+  expect('Play from here says it for him, with what follows: he knows it', factStart.facts[`fact:${camp.uid}:told:tomas`] === true && factStart.facts[`fact:${camp.uid}:knows:tomas`] === true && !Object.keys(factStart.facts).some((id) => id.endsWith(':this') && id.startsWith('fact')));
+
+  // used by, problems, the pages' names, a checkpoint
+  await go('/world/memory'); await settle(80); await page.locator('[role="button"]', { hasText: 'The rebel camp' }).click(); await settle(80);
+  expect('it knows who tells it and who asks', /Tomas.*You did not hear it.*the player hears/.test(await detail().getByLabel('Changed by').textContent()) && /Tomas/.test(await detail().getByLabel('Read by').textContent())); await shot('27-fact-used');
+  await page.getByRole('button', { name: /Problems/ }).click(); await settle(80); await page.getByRole('button', { name: '▸ Details' }).click(); await settle(60);
+  const title = page.getByLabel('Name of the page of facts'); await title.fill('Notes'); await title.blur(); await settle(60); await shot('28-page-names');
+  const ids = await page.evaluate(() => window.getTestState().worldStateIds);
+  expect('the page of the journal has a name of its own', typeof ids.journal.facts === 'number' && ids.journal.standing === null && (await data()).text[760000][ids.journal.facts + 1][0] === 'Notes' && ids.nextText > ids.journal.facts);
+  await go('/world/checkpoints'); await settle(200); await page.getByRole('button', { name: '＋ New checkpoint' }).click(); await settle(200);
+  await page.getByRole('button', { name: '＋ Add anything…' }).click(); const adding = page.getByLabel('Add facts'); await adding.getByLabel('Add condition').first().selectOption('fact'); await pickFact(adding, 'The rebel camp'); await adding.getByRole('button', { name: 'Add', exact: true }).click(); await settle(120);
+  const factRow = page.locator(`[data-fact="fact:${camp.uid}"]`);
+  expect('a checkpoint can say what the player knows', (await factRow.locator('select').inputValue()) === 'heard'); await shot('29-checkpoint-fact');
+
+  d = await data();
+  const factFolder = `${process.env.VERDIA_EXPORT ?? '/tmp/verdia-studio-export'}-facts`;
+  await fs.rm(factFolder, { recursive: true, force: true });
+  for (const name of ['eventPlacements', 'characters', 'characterTypes', 'events', 'worldStates', 'quests']) { await fs.mkdir(`${factFolder}/Data/Studio/${name}`, { recursive: true }); for (const [id, one] of Object.entries(d[name])) await fs.writeFile(`${factFolder}/Data/Studio/${name}/${id}.json`, JSON.stringify(one, null, 2)); }
+  await fs.writeFile(`${factFolder}/Data/Studio/worldStateIds.json`, JSON.stringify(ids));
+  await fs.writeFile(`${factFolder}/texts.json`, JSON.stringify({ 760000: d.text[760000], 700000: d.text[700000], 700001: d.text[700001] }));
+  await fs.writeFile(`${factFolder}/plan.json`, JSON.stringify({ teller: 'tomas', tells, asks, after }));
+
   // ---- the owner's screen ---------------------------------------------------------------------------------------------------------------------------------
   await open(); await page.setViewportSize({ width: 1366, height: 768 }); await settle(); await page.locator('[data-row="p:map012:1"]').click(); await settle(500); await shot('9-small-screen');
   expect('1366 x 768: map and card side by side', await page.evaluate(() => document.querySelector('.react-flow').clientWidth > 500 && document.querySelector('[data-card]').getBoundingClientRect().right <= innerWidth));

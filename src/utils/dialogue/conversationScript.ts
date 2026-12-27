@@ -1,5 +1,5 @@
 import type { StudioChoiceOption, StudioConversationBlock, StudioConversationSpeaker } from '@modelEntities/conversation';
-import type { StudioCondition, StudioEffect, StudioStateOp } from '@modelEntities/worldLogic';
+import type { StudioCondition, StudioEffect, StudioFactChange, StudioStateOp } from '@modelEntities/worldLogic';
 import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR, isBandOp } from '@modelEntities/worldLogic';
 
 // "Script" text of a conversation, in the way the owner already writes dialogue, and back.
@@ -20,6 +20,7 @@ import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR, isBandOp } from '@modelEnti
 //   [effects: verdale.coins + 1]                        effects on their own
 //   #again                                              label of the next block;  -> again  jumps to it
 //
+// Facts: a name alone in a condition is "the player knows it"; effects `hear name`, `confirm name`, `refute name`, `tell name`.
 // Conditions: `name`, `not name`, `name = 3`, `name != x`, `>=`, `<=`, `>`, `<`, joined with `and`.
 // Effects: `name = value`, `name + 2`, `name - 2`, `toggle name`, separated by commas.
 // Anything the short form cannot say is written as JSON inside the brackets, so script <-> blocks loses nothing.
@@ -252,7 +253,7 @@ export class ConversationScriptParser {
       const match = /^([a-z0-9_.]+)\s*(==|!=|>=|<=|=|>|<)\s*(.+)$/.exec(body);
       const row = this.state(match ? match[1] : body, no);
       if (!row) return;
-      const leaf: StudioCondition = row.type === 'situation' ? { kind: 'situation', uid: row.uid } : match
+      const leaf: StudioCondition = row.type === 'situation' ? { kind: 'situation', uid: row.uid } : row.type === 'fact' ? { kind: 'fact', uid: row.uid, ask: 'known' } : match
         ? { kind: 'state', uid: row.uid, op: OP_WORDS[match[2]], value: literal(match[3]) }
         : { kind: 'state', uid: row.uid, op: 'is', value: true };
       leaves.push(negated ? { not: leaf } : leaf);
@@ -282,6 +283,12 @@ export class ConversationScriptParser {
           const row = this.state(toggle[1], no);
           return row ? [{ kind: 'toggle_state', uid: row.uid }] : [];
         }
+        const fact = /^(hear|confirm|refute|tell)\s+([a-z0-9_.]+)$/.exec(part);
+        if (fact) {
+          const row = this.state(fact[2], no);
+          if (row && row.type !== 'fact') this.problem(no, `"${fact[2]}" is not a fact`);
+          return row?.type === 'fact' ? [{ kind: 'fact', uid: row.uid, do: fact[1] as StudioFactChange }] : [];
+        }
         const match = /^([a-z0-9_.]+)\s*(\+=|-=|\+|-|=)\s*(.+)$/.exec(part);
         if (!match) {
           this.problem(no, `cannot read the effect "${part}"`);
@@ -291,6 +298,10 @@ export class ConversationScriptParser {
         if (!row) return [];
         if (row.type === 'situation') {
           this.problem(no, `"${match[1]}" is a situation: it follows from its When and cannot be changed`);
+          return [];
+        }
+        if (row.type === 'fact') {
+          this.problem(no, `"${match[1]}" is a fact: write hear, confirm, refute or tell before its name`);
           return [];
         }
         if (match[2] === '=') return [{ kind: 'set_state', uid: row.uid, value: literal(match[3]) }];
@@ -327,7 +338,7 @@ export const conversationToScript = (blocks: StudioConversationBlock[], context:
         const inner = simple(c.not);
         return inner && !inner.includes(' ') ? `not ${inner}` : undefined;
       }
-      if ('kind' in c && c.kind === 'situation') return context.stateName(c.uid);
+      if ('kind' in c && (c.kind === 'situation' || (c.kind === 'fact' && c.ask === 'known'))) return context.stateName(c.uid);
       if ('all' in c || 'any' in c || c.kind !== 'state' || isBandOp(c.op) || c.owner !== undefined || Array.isArray(c.value)) return undefined;
       const name = context.stateName(c.uid);
       if (!name) return undefined;
@@ -341,6 +352,7 @@ export const conversationToScript = (blocks: StudioConversationBlock[], context:
   };
   const effectsText = (effects: StudioEffect[]): string => {
     const parts = effects.map((e) => {
+      if (e.kind === 'fact') return e.do === 'learn' || e.who ? undefined : context.stateName(e.uid) && `${e.do} ${context.stateName(e.uid)}`;
       if ((e.kind !== 'set_state' && e.kind !== 'add_state' && e.kind !== 'toggle_state') || e.owner !== undefined) return undefined;
       const name = context.stateName(e.uid);
       if (!name) return undefined;

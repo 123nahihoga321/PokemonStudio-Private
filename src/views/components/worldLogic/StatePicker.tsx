@@ -13,9 +13,9 @@ type StatePickerProps = {
   types?: StudioWorldStateType[];
 };
 
-export const TYPE_MARK: Record<StudioWorldStateType, string> = { flag: '⚑', number: '#', choice: '☰', reference: '→', text: 'T', situation: '◆' };
+export const TYPE_MARK: Record<StudioWorldStateType, string> = { flag: '⚑', number: '#', choice: '☰', reference: '→', text: 'T', situation: '◆', fact: '✎' };
 export const memoryMark = (entry: StudioWorldStateEntry) => (entry.meter ? '◐' : TYPE_MARK[entry.type]);
-export const KIND_NAMES: Record<MemoryKind, string> = { flag: 'yes / no', number: 'number', meter: 'meter', choice: 'choice', text: 'text', situation: 'situation' };
+export const KIND_NAMES: Record<MemoryKind, string> = { flag: 'yes / no', number: 'number', meter: 'meter', choice: 'choice', text: 'text', situation: 'situation', fact: 'fact' };
 const KEPT = { global: 'once for the game', character: 'for each character', map: 'for each map', quest: 'for each quest' } as const;
 const NEW_KINDS: MemoryKind[] = ['flag', 'number', 'meter', 'choice', 'text'];
 
@@ -50,10 +50,11 @@ const Choices = ({ rows, value, types, onPick, onClose }: { rows: WorldStateRow[
   const [kept, setKept] = useState<keyof typeof KEPT>('global');
   const pool = useMemo(() => (types ? rows.filter((row) => types.includes(row.entry.type)) : rows), [rows, types]);
   const matches = useMemo(() => filterWorldStateRows(pool, query, 50), [pool, query]);
-  const kinds = NEW_KINDS.filter((kind) => !types || types.includes(kind === 'meter' ? 'number' : (kind as StudioWorldStateType)));
+  const onlyFacts = types?.[0] === 'fact';
+  const kinds = onlyFacts ? (['fact'] as const) : NEW_KINDS.filter((kind) => !types || types.includes(kind === 'meter' ? 'number' : (kind as StudioWorldStateType)));
   const { label } = splitMemoryName(query);
   const make = (kind: MemoryKind) => {
-    const entry = create({ kind, name: query, scope: kept });
+    const entry = create({ kind, name: query, scope: onlyFacts ? 'global' : kept });
     onPick(entry.uid, entry);
   };
   return (
@@ -90,14 +91,16 @@ const Choices = ({ rows, value, types, onPick, onClose }: { rows: WorldStateRow[
       {label && (
         <div style={{ borderTop: '1px solid var(--line)', marginTop: 4, paddingTop: 6 }} aria-label="Make a new one">
           <div>
-            New “{label}”, kept{' '}
-            <select aria-label="Kept" value={kept} onChange={(e) => setKept(e.target.value as keyof typeof KEPT)}>
-              {Object.entries(KEPT).map(([scope, words]) => (
-                <option key={scope} value={scope}>
-                  {words}
-                </option>
-              ))}
-            </select>
+            New “{label}”{onlyFacts ? ': its words are written on the Memory page' : ', kept '}
+            {!onlyFacts && (
+              <select aria-label="Kept" value={kept} onChange={(e) => setKept(e.target.value as keyof typeof KEPT)}>
+                {Object.entries(KEPT).map(([scope, words]) => (
+                  <option key={scope} value={scope}>
+                    {words}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
             {kinds.map((kind) => (

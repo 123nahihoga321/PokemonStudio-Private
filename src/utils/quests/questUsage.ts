@@ -30,7 +30,7 @@ export type MemoryUse = UsagePart & {
 };
 export type QuestUsageIndex = {
   byQuest: Map<string, QuestUsage[]>;
-  /** uid of a value, meter or situation -> who uses it */
+  /** uid of a value, meter, situation or fact -> who uses it */
   byUid: Map<number, MemoryUse[]>;
   /** what the game records by itself (memoryKey) -> who asks about it */
   byMemory: Map<string, MemoryUse[]>;
@@ -52,13 +52,14 @@ type AddMemory = (key: number | string, kind: MemoryUse['kind'], what: MemoryUse
 const CHANGES = ['set_state', 'add_state', 'toggle_state'];
 const scanMemory = (node: Json, add: AddMemory, scripts: string[]) => {
   if (node.kind === 'state' || node.kind === 'situation') add(Number(node.uid), 'reads', node as unknown as StudioConditionLeaf);
+  else if (node.kind === 'fact') add(Number(node.uid), 'do' in node ? 'changes' : 'reads', node as unknown as StudioConditionLeaf | StudioEffect);
   else if (CHANGES.includes(text(node.kind))) add(Number(node.uid), 'changes', node as unknown as StudioEffect);
   else if (node.kind === 'happened' && text(node.signal)) {
     const question = node as unknown as StudioMemoryQuestion;
     const since = question.window && 'since' in question.window ? [question.window.since] : [];
     [question, ...since].forEach((key: StudioMemoryKey) => {
       add(memoryKey(key), 'reads', question);
-      if (key.signal === 'meter.band' && key.subject) add(splitMeterSubject(key.subject)[0], 'reads', question);
+      if (/^(meter\.band|fact\.)/.test(key.signal) && key.subject) add(splitMeterSubject(key.subject)[0], 'reads', question);
     });
   } else if (node.kind === 'script' && text(node.code)) scripts.push(text(node.code));
 };
@@ -137,7 +138,7 @@ export const buildQuestUsage = ({ events, conversations, characters, characterTy
   Object.values(shops ?? {}).forEach((shop) => scan(shop, add('shop', shop.dbSymbol), index.signalsSent, memory('shop', shop.dbSymbol)));
   Object.values(worldStates ?? {}).forEach((group) =>
     group.entries.forEach((entry) => {
-      if (entry.meter || entry.when) scan(entry, add('memory', entry.label || entry.key), index.signalsSent, memory('memory', entry.label || entry.key, { uid: entry.uid }));
+      if (entry.meter || entry.when || entry.fact) scan(entry, add('memory', entry.label || entry.key), index.signalsSent, memory('memory', entry.label || entry.key, { uid: entry.uid }));
     }),
   );
   // encounter groups know switches by number

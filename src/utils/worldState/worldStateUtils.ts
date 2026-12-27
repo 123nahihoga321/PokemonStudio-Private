@@ -4,6 +4,7 @@ import {
   defaultForType,
   FIRST_FREE_SWITCH,
   FIRST_FREE_VARIABLE,
+  NEW_FACT,
   ownsSwitch,
   ownsVariable,
   stateGroupNamespace,
@@ -116,6 +117,7 @@ export const createWorldStateEntry = (
   const entry: StudioWorldStateEntry = { uid: allocator.uid(), key, type, scope, default: defaultForType(type), description: '', tags: [] };
   if (type === 'choice') entry.choices = ['first', 'second'];
   if (type === 'reference') entry.refKind = 'item';
+  if (type === 'fact') entry.fact = NEW_FACT;
   return assignStorage(entry, allocator);
 };
 

@@ -52,7 +52,7 @@ const { QUEST_VALIDATOR } = require('../../../src/models/entities/quest');
 const { worldEventProblems } = require('../../../src/utils/events/worldEventProblems');
 const { lineProblems } = require('../../../src/utils/lines/lineProblems');
 const { chooseFrom, lineCondition, lineFacts } = require('../../../src/utils/lines/chooseLine');
-const { answerIn, collectFacts } = require('../../../src/utils/lines/situation');
+const { answerIn, collectFacts, withKnowledge } = require('../../../src/utils/lines/situation');
 const { duplicateLine, withBarkLines } = require('../../../src/utils/lines/lineEdits');
 const { questProblems } = require('../../../src/utils/quests/questProblems');
 const { buildQuestUsage } = require('../../../src/utils/quests/questUsage');
@@ -69,6 +69,10 @@ const parity = STATE_GROUP_VALIDATOR.parse({ klass: 'StateGroup', id: 9, dbSymbo
   named(63, 'neither', { not: { kind: 'situation', uid: 62 } }),
   named(64, 'circle', { any: [{ kind: 'situation', uid: 65 }, { kind: 'money', op: 'ge', value: 100 }] }),
   named(65, 'circle_back', { all: [{ kind: 'situation', uid: 64 }, { kind: 'item', item: 'potion', count: 1 }] }),
+  // facts (H4.3): what the player makes of them, who told, who knows, whom they told
+  { uid: 66, key: 'camp', type: 'fact', scope: 'global', switchId: 166, default: false, then: [], fact: { knownBy: ['someone'] } },
+  { uid: 67, key: 'lamp', type: 'fact', scope: 'global', switchId: 167, default: false, then: [], fact: {} },
+  named(68, 'told_all', { all: [{ kind: 'fact', uid: 66, ask: 'known' }, { not: { kind: 'fact', uid: 67, ask: 'told', who: 'lyra' } }] }),
 ] });
 const verdale = {
   klass: 'StateGroup', id: 1, dbSymbol: 'verdale', path: '', description: '',
@@ -464,7 +468,8 @@ function randomSituations(count: number, data: any, quests: any) {
     () => ({ kind: 'state', uid: 4, op: pick(['eq', 'ne', 'gt', 'ge', 'lt', 'le']), value: random(4) }),
     () => { const is = pick(['not_started', 'available', 'active', 'at_stage', 'finished', 'ended_with', 'unrewarded', 'rewarded', 'failed']); return { kind: 'quest', quest: 'old_rod', is, ...(is === 'at_stage' ? { stage: pick(['ask', 'find']) } : is === 'ended_with' ? { ending: pick(['returned', 'other']) } : {}) }; },
     () => ({ kind: 'state', uid: 60, op: pick(['band_is', 'band_ge', 'band_le']), value: pick(['b1', 'b2', 'b3', 'b3', 'gone']) }),
-    () => ({ kind: 'situation', uid: pick([61, 62, 63, 64, 65, 99]) }),
+    () => ({ kind: 'situation', uid: pick([61, 62, 63, 64, 65, 68, 99]) }),
+    () => ({ kind: 'fact', uid: pick([66, 66, 67]), ask: pick(['known', 'heard', 'confirmed', 'false', 'from', 'told', 'knows']), who: pick([undefined, 'this', 'lyra']) }),
     () => ({ kind: 'item', item: 'potion', count: random(3), op: pick([undefined, 'eq', 'ne', 'gt', 'ge', 'lt', 'le']) }),
     () => ({ kind: 'pokemon', pokemon: 'pikachu' }),
     () => ({ kind: 'money', op: pick(['ge', 'lt', 'eq']), value: random(3) * 100 }),
@@ -495,11 +500,15 @@ function randomSituations(count: number, data: any, quests: any) {
   return Array.from({ length: count }, (_, number) => {
     // every second one is a person with words of their own, who also says what everyone of their type says (H2)
     const files = Array.from({ length: 1 + (number % 2) }, someLines);
-    const facts = collectFacts(files.flat().map(lineCondition), data, quests);
-    const situation = Object.fromEntries(facts.map((fact: any) => [fact.id,
+    const facts = collectFacts(files.flat().map(lineCondition), data, quests, 'someone');
+    const situation: Record<string, any> = Object.fromEntries(facts.map((fact: any) => [fact.id,
       fact.control.type === 'yes_no' ? !!random(2) : fact.control.type === 'number' ? (fact.id === 'money' ? random(3) * 100 : random(4)) : fact.control.type === 'clock' ? pick(['05:59', '06:00', '12:00', '21:15', '23:30']) : pick(fact.control.options as [string, string][])[0]]));
     // a day's count is never above the count ever
     Object.keys(situation).filter((id) => id.endsWith('|0 days')).forEach((id) => { const ever = id.replace('|0 days', ''); if (ever in situation) situation[ever] = Math.max(situation[ever] as number, situation[id] as number); });
+    // one after the other, as an author sets them: each brings what follows from it
+    let known: Record<string, any> = {};
+    Object.keys(situation).filter((id) => id.startsWith('fact:')).forEach((id) => { if (random(5)) known = withKnowledge(known, id, situation[id]); delete situation[id]; });
+    Object.assign(situation, known);
     const holds = answerIn(situation, facts, data);
     const sources = files.map((lines) => ({ lines, marks: someMarks(lines.map((line: any) => line.key)), holds: (line: any) => holds(lineCondition(line)), facts: (line: any) => lineFacts(line, data) }));
     const from = random(files.length);

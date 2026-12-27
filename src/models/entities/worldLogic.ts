@@ -31,11 +31,20 @@ const MEMORY_WINDOW = z.union([z.object({ since: z.object(MEMORY_KEY) }), z.obje
 export type StudioMemoryKey = { signal: string; subject?: string; detail?: string };
 export type StudioMemoryWindow = z.infer<typeof MEMORY_WINDOW>;
 
+/** Questions about a fact (H4.3): what the player makes of it, and one about a person (who: "this" or nothing = whoever is asked) */
+export const FACT_STATES = ['known', 'heard', 'confirmed', 'false'] as const;
+export const FACT_ASKS = [...FACT_STATES, 'from', 'told', 'knows'] as const;
+export type StudioFactAsk = (typeof FACT_ASKS)[number];
+export const asksWho = (ask: StudioFactAsk) => !(FACT_STATES as readonly string[]).includes(ask);
+export const FACT_CHANGES = ['hear', 'confirm', 'refute', 'tell', 'learn'] as const;
+export type StudioFactChange = (typeof FACT_CHANGES)[number];
+
 const TIME_RANGE = z.string().regex(/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/, 'Use HH:MM-HH:MM');
 
 export const CONDITION_LEAF_VALIDATOR = z.discriminatedUnion('kind', [
   // a named When (H4.2): an entry of Memory with a When of its own, the same for everyone
   z.object({ kind: z.literal('situation'), uid: z.number().int().positive() }),
+  z.object({ kind: z.literal('fact'), uid: z.number().int().positive(), ask: z.enum(FACT_ASKS), who: z.string().optional() }),
   z.object({ kind: z.literal('state'), uid: z.number().int().positive(), op: z.enum([...STATE_OPS, ...BAND_OPS]), value: z.union([STATE_VALUE, z.array(STATE_VALUE)]), owner: OWNER }),
   z.object({ kind: z.literal('quest'), quest: z.string(), is: z.enum(QUEST_CONDITION_STATES), stage: z.string().optional(), ending: z.string().optional() }),
   // objectives have a key that never changes since milestone 4; the position is what older quests and files use
@@ -73,6 +82,8 @@ export const CONDITION_VALIDATOR: z.ZodType<StudioCondition> = z.lazy(() =>
     CONDITION_LEAF_VALIDATOR,
   ]),
 );
+/** Stands for "not picked yet": ids of entries are small numbers that are never used again */
+export const NO_ENTRY = 999_999_999;
 /** The condition that is always true */
 export const ALWAYS: StudioCondition = { all: [] };
 
@@ -97,6 +108,8 @@ export const EFFECT_VALIDATOR = z.discriminatedUnion('kind', [
     ending: z.string().optional(),
     amount: z.number().int().optional(),
   }),
+  // who: the listener (tell, learn), or who told the player (hear); whoever is talking when not said
+  z.object({ kind: z.literal('fact'), uid: z.number().int().positive(), do: z.enum(FACT_CHANGES), who: z.string().optional() }),
   z.object({ kind: z.literal('heal_party') }),
   z.object({ kind: z.literal('emit'), signal: z.string().regex(/^custom\.[a-z0-9_.]+$/, 'Custom signals start with custom.'), subject: z.string().optional() }),
   z.object({ kind: z.literal('script'), code: z.string() }),
@@ -110,6 +123,7 @@ export const KNOWN_SIGNALS = [
   'quest.started', 'quest.stage', 'quest.objective', 'quest.finished', 'quest.failed', 'quest.rewarded', 'character.talked', 'battle.won',
   'battle.lost', 'pokemon.caught', 'pokemon.seen', 'pokemon.defeated', 'egg.obtained', 'egg.hatched', 'item.obtained', 'item.lost', 'map.entered',
   'time.day', 'type.talked', 'item.given', 'choice.made', 'line.heard', 'place.entered', 'meter.band',
+  'fact.learned', 'fact.confirmed', 'fact.false', 'fact.told',
 ] as const;
 
 /** A new leaf of a kind with sensible defaults */
@@ -117,6 +131,8 @@ export const newConditionLeaf = (kind: StudioConditionLeafKind, firstUid = 1): S
   switch (kind) {
     case 'situation':
       return { kind, uid: firstUid };
+    case 'fact':
+      return { kind, uid: firstUid, ask: 'known' };
     case 'state':
       return { kind, uid: firstUid, op: 'is', value: true };
     case 'quest':
@@ -159,6 +175,8 @@ export const newEffect = (kind: StudioEffectKind, firstUid = 1): StudioEffect =>
       return { kind, uid: firstUid, amount: 1 };
     case 'toggle_state':
       return { kind, uid: firstUid };
+    case 'fact':
+      return { kind, uid: firstUid, do: 'hear' };
     case 'give_item':
       return { kind, item: '', count: 1, announce: true };
     case 'take_item':

@@ -7,7 +7,7 @@ import { Fold } from '@components/database/quest/design/designFields';
 import { NumberField } from '@components/worldLogic/fields';
 import { KIND_NAMES, memoryMark } from '@components/worldLogic/StatePicker';
 import { readText, useWorldLogicData, type WorldLogicData } from '@components/worldLogic/worldLogicData';
-import { VirtualList, WorldBoundary, WorldSection, WorldShell } from '@components/worldLogic/WorldShell';
+import { TextField, VirtualList, WorldBoundary, WorldSection, WorldShell } from '@components/worldLogic/WorldShell';
 import { MEMORY_KINDS, splitMemoryName, useMemoryEdits, type MemoryEdits, type MemoryKind } from '@hooks/useMemoryEdits';
 import { useOpenRequest, useProjectUsage } from '@hooks/useProjectUsage';
 import { useWorldStates } from '@hooks/useWorldStates';
@@ -17,22 +17,24 @@ import type { MemoryUse } from '@utils/quests/questUsage';
 import { importWorldStates } from '@utils/worldState/importWorldStates';
 import { filterWorldStateRows, type WorldStateRow } from '@utils/worldState/worldStateUtils';
 
-type Filter = 'things' | 'meters' | 'situations' | 'recorded' | 'problems';
+type Filter = 'things' | 'meters' | 'facts' | 'situations' | 'recorded' | 'problems';
 const FILTERS: [Filter, string, string][] = [
   ['things', 'Things', 'Yes / no, choices, plain numbers and texts'],
   ['meters', 'Meters', 'Numbers that mean something: named ranges, a change per day'],
+  ['facts', 'Facts', 'What the player can know, and who else knows it'],
   ['situations', 'Situations', 'A When with a name, usable everywhere'],
   ['recorded', 'Recorded', 'What the game remembers by itself'],
   ['problems', 'Problems', ''],
 ];
-const NEW_IN: Record<Filter, readonly MemoryKind[]> = { things: MEMORY_KINDS.filter((kind) => kind !== 'meter' && kind !== 'situation'), meters: ['meter'], situations: ['situation'], recorded: [], problems: [] };
+const NEW_IN: Record<Filter, readonly MemoryKind[]> = { things: MEMORY_KINDS.filter((kind) => !['meter', 'situation', 'fact'].includes(kind)), meters: ['meter'], facts: ['fact'], situations: ['situation'], recorded: [], problems: [] };
 const HINTS: Partial<Record<Filter, string>> = {
   things: 'Something the story needs to remember that the game does not record by itself: “the collector was paid”.',
   meters: 'A number with names: a debt that is Clear, Owing or Pressed; a trust that is Cold or Close.',
+  facts: 'Something the player can find out: “the rebels meet at the old mill”. It is written in the journal, lines can ask who knows it, and telling it to someone is a choice.',
   situations: 'A When you need in several places, under one name: “the harbour is under attack”. It can also do something when it becomes true.',
 };
 
-const filterOf = ({ entry }: WorldStateRow): Filter => (entry.type === 'situation' ? 'situations' : entry.meter ? 'meters' : 'things');
+const filterOf = ({ entry }: WorldStateRow): Filter => (entry.type === 'situation' ? 'situations' : entry.type === 'fact' ? 'facts' : entry.meter ? 'meters' : 'things');
 type Item = { kind: 'folder'; folder: string; count: number } | { kind: 'row'; row: WorldStateRow } | { kind: 'memory'; key: string; label: string };
 
 /** What was open last, for coming back from a line or a quest */
@@ -53,16 +55,16 @@ const Memory = () => {
   useEffect(() => void (lastOpened = opened), [opened]);
 
   const shownInTexts = useMemo(() => statesInTexts(projectText), [projectText]);
-  const problems = useMemo(() => memoryProblems({ data, groups: groups ?? {}, quests: projectData.quests ?? {}, usage, shownInTexts }), [data, groups, projectData.quests, usage, shownInTexts]);
+  const problems = useMemo(() => memoryProblems({ data, groups: groups ?? {}, quests: projectData.quests ?? {}, usage, shownInTexts, text: (id) => (id === null ? '' : readText(projectText, language, MEMORY_CSV_FILE_ID, id)) }), [data, groups, projectData.quests, usage, shownInTexts, projectText, language]);
   const byUid = useMemo(() => {
     const map = new Map<number, MemoryProblem[]>();
     problems.forEach((problem) => problem.uid !== undefined && map.set(problem.uid, [...(map.get(problem.uid) ?? []), problem]));
     return map;
   }, [problems]);
   const warnings = problems.filter((problem) => problem.level === 'warning').length;
-  const all = useMemo(() => [...data.rows, ...data.situations], [data.rows, data.situations]);
+  const all = useMemo(() => [...data.rows, ...data.situations, ...data.facts], [data.rows, data.situations, data.facts]);
   const counts = useMemo(() => {
-    const count: Record<Filter, number> = { things: 0, meters: 0, situations: 0, recorded: usage.byMemory.size, problems: warnings };
+    const count: Record<Filter, number> = { things: 0, meters: 0, facts: 0, situations: 0, recorded: usage.byMemory.size, problems: warnings };
     all.forEach((row) => count[filterOf(row)]++);
     return count;
   }, [all, usage, warnings]);
@@ -99,7 +101,7 @@ const Memory = () => {
   const make = (kind: MemoryKind, name: string) => {
     const { uid } = edits.create({ kind, name });
     setQuery('');
-    setOpened({ filter: kind === 'meter' ? 'meters' : kind === 'situation' ? 'situations' : 'things', uid });
+    setOpened({ filter: kind === 'meter' ? 'meters' : kind === 'situation' ? 'situations' : kind === 'fact' ? 'facts' : 'things', uid });
   };
 
   return (
@@ -114,7 +116,7 @@ const Memory = () => {
         ))}
       </div>
       {filter === 'problems' ? (
-        <Problems problems={problems} data={data} onOpen={show} edits={edits} />
+        <Problems problems={problems} data={data} onOpen={show} edits={edits} text={text} />
       ) : (
         <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
           <div style={{ width: 300, flex: 'none', borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', padding: 8, gap: 6 }}>
@@ -225,7 +227,8 @@ const Recorded = ({ memoryKey, uses, data }: { memoryKey: string | undefined; us
 );
 
 /** What would not work, and what is only worth knowing; below it the parts few projects need */
-const Problems = ({ problems, data, onOpen, edits }: { problems: MemoryProblem[]; data: WorldLogicData; onOpen: (uid: number) => void; edits: MemoryEdits }) => {
+type Text = (id: number | null) => string;
+const Problems = ({ problems, data, onOpen, edits, text }: { problems: MemoryProblem[]; data: WorldLogicData; onOpen: (uid: number) => void; edits: MemoryEdits; text: Text }) => {
   const list = (level: MemoryProblem['level']) => problems.filter((problem) => problem.level === level);
   const render = (problem: MemoryProblem, i: number) => (
     <div key={i} style={{ margin: '4px 0' }}>
@@ -249,12 +252,12 @@ const Problems = ({ problems, data, onOpen, edits }: { problems: MemoryProblem[]
         {info.slice(0, 200).map(render)}
         {info.length > 200 && <div className="muted">…and {info.length - 200} more.</div>}
       </WorldSection>
-      <Settings edits={edits} />
+      <Settings edits={edits} text={text} />
     </div>
   );
 };
 
-const Settings = ({ edits }: { edits: MemoryEdits }) => {
+const Settings = ({ edits, text }: { edits: MemoryEdits; text: Text }) => {
   const { groups, ids, update } = useWorldStates();
   const [status, setStatus] = useState('');
   const runImport = () => {
@@ -266,7 +269,17 @@ const Settings = ({ edits }: { edits: MemoryEdits }) => {
     return setStatus(`${switches} switches and ${variables} variables from RPG Maker, ${storyFlags + storyNumbers} values from Story events. Remember to save.`);
   };
   return (
-    <Fold title="Details" summary="days away, import from RPG Maker">
+    <Fold title="Details" summary="names of the journal’s pages, days away, import from RPG Maker">
+      <WorldSection title="Pages of the journal" hint="Behind Y, after the quests. A page with nothing on it is not there.">
+        {(['facts', 'standing'] as const).map((page) => (
+          <label key={page} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '4px 0' }}>
+            <span className="muted" style={{ width: 170 }}>
+              {page === 'facts' ? 'Facts the player knows' : 'Meters the player sees'}
+            </span>
+            <TextField ariaLabel={page === 'facts' ? 'Name of the page of facts' : 'Name of the page of meters'} placeholder={page === 'facts' ? 'What I know' : 'Standing'} value={text(edits.journal?.[page] ?? null)} onCommit={(value) => edits.setPageTitle(page, value)} />
+          </label>
+        ))}
+      </WorldSection>
       <WorldSection title="Coming back after a break" hint="Only when the game follows the computer’s clock. With the game’s own clock every day counts.">
         At most <NumberField label="Days away" value={edits.daysAway ?? DAYS_AWAY} min={1} max={366} onChange={(days) => edits.setDaysAway(days ?? DAYS_AWAY)} /> days count for what changes each day, so nobody returns to a ruined game.
       </WorldSection>

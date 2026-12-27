@@ -67,6 +67,13 @@ if ARGV[3] && Dir.exist?("#{ARGV[3]}-lines")
     $world.times['time.day'] = [1, 10, 5, 5]
     $env.weather = ''
     $game_map.map_id = 99
+    test['situation'].sort_by { |id, _| id.count(':') }.each do |id, value| # facts (H4.3): first what the player makes of one
+      kind, uid, about, who = id.split(':', 4)
+      next unless kind == 'fact'
+
+      entry = World::Registry.instance[uid.to_i]
+      about ? World::Facts.put_about(entry, about, who == 'this' ? :someone : who.to_sym, value) : World::Facts.put(entry, value.to_sym)
+    end
     test['situation'].each do |fact, value|
       kind, a, b = fact.split(':', 3)
       case kind

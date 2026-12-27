@@ -298,7 +298,7 @@ Milestones 1 to 4 are finished and playtested. **Habitat**, the living-world sys
   (rules) whose result can play any scene; quest stages own lines, written on the quest page.
 - **H2 Map view**: Studio's home screen; place and edit characters, doors, items, spots and areas on the map.
 - **H3 Schedules and walking**: starts with a speed check on the target PC; then schedules, map network, crowds.
-- **H4 Memory 2.0 and consolidation** (H4.1 and H4.2 built 2026-12-27, `milestones/H4_MEMORY_AND_CONSOLIDATION.md`): Play from here and
+- **H4 Memory 2.0 and consolidation** (H4.1, H4.2 and H4.3 built 2026-12-27, `milestones/H4_MEMORY_AND_CONSOLIDATION.md`): Play from here and
   checkpoints; meters, situations (a named When with an optional Then: the general rule without an owner), facts; Conversations
   become the Scenes library; fewer pages. Story events is removed, not converted. Dropped: turning old graphs' message blocks into
   scenes, and merging event states into the rule engine.

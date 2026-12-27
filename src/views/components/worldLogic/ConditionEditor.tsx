@@ -3,6 +3,7 @@ import {
   COMPARE_OPS,
   CONDITION_LEAF_VALIDATOR,
   newConditionLeaf,
+  NO_ENTRY,
   PERIODS,
   WEATHERS,
   QUEST_CONDITION_STATES,
@@ -13,9 +14,10 @@ import {
 } from '@modelEntities/worldLogic';
 import type { StudioWorldStateEntry } from '@modelEntities/worldState';
 import { firstTimeFits, memoryThing } from '@utils/memory/memoryThings';
+import { FactQuestion } from './FactFields';
 import { MemoryFields } from './MemoryFields';
 import { PickSelect } from './PickSelect';
-import { NO_SITUATION, SaveAsSituation, SituationSelect } from './SituationFields';
+import { SaveAsSituation, SituationSelect } from './SituationFields';
 import type { WorldLogicData } from './worldLogicData';
 import { StatePicker } from './StatePicker';
 import { StateValueInput, ObjectiveSelect, OwnerInput, QuestWordSelect, SymbolInput, NumberField, zodProblems } from './fields';
@@ -24,6 +26,7 @@ export const CONDITION_KIND_LABELS: Record<StudioConditionLeafKind, string> = {
   happened: 'What the player did',
   situation: 'A situation',
   state: 'Yes / no, number, meter…',
+  fact: 'A fact: who knows it',
   quest: 'Quest is…',
   objective: 'Quest objective done',
   item: 'Has item',
@@ -58,7 +61,7 @@ export const freshStateLeaf = (entry: StudioWorldStateEntry | undefined, uid = e
 };
 const freshLeaf = (kind: StudioConditionLeafKind, data: WorldLogicData): StudioConditionLeaf => {
   if (kind === 'state') return freshStateLeaf(data.rows[0]?.entry);
-  return newConditionLeaf(kind, NO_SITUATION);
+  return newConditionLeaf(kind, NO_ENTRY);
 };
 
 const QUEST_STATE_LABELS: Record<string, string> = {
@@ -87,7 +90,8 @@ export const conditionProblems = (value: StudioCondition, where = 'condition'): 
   if ((value.kind === 'quest' || value.kind === 'objective') && !value.quest) problems.push(`${label}: pick a quest`);
   if (value.kind === 'quest' && value.quest && value.is === 'at_stage' && !value.stage) problems.push(`${label}: pick a stage`);
   if (value.kind === 'quest' && value.quest && value.is === 'ended_with' && !value.ending) problems.push(`${label}: pick an ending`);
-  if (value.kind === 'situation' && value.uid === NO_SITUATION) problems.push(`${label}: pick a situation`);
+  if (value.kind === 'fact' && value.uid === NO_ENTRY) problems.push(`${label}: pick a fact`);
+  if (value.kind === 'situation' && value.uid === NO_ENTRY) problems.push(`${label}: pick a situation`);
   if (value.kind === 'item' && !value.item) problems.push(`${label}: pick an item`);
   if (value.kind === 'pokemon' && !value.pokemon) problems.push(`${label}: pick a Pokémon`);
   if (value.kind === 'happened' && value.op !== undefined && value.op !== 'never' && value.op !== 'ge' && value.window && 'days' in value.window && value.window.days > 0)
@@ -215,6 +219,8 @@ const LeafFields = ({ value, onChange, data, without }: { value: StudioCondition
   switch (value.kind) {
     case 'situation':
       return <SituationSelect value={value.uid} onChange={(uid) => onChange({ kind: 'situation', uid })} data={data} without={without} />;
+    case 'fact':
+      return <FactQuestion value={value} onChange={onChange} data={data} />;
     case 'state': {
       const row = data.row(value.uid);
       const bands = row ? data.bands(row.entry) : [];

@@ -1,5 +1,5 @@
 import type { StudioCondition, StudioConditionLeaf } from '@modelEntities/worldLogic';
-import { isBandOp, PERIODS, WEATHERS } from '@modelEntities/worldLogic';
+import { asksWho, isBandOp, NO_ENTRY, PERIODS, WEATHERS } from '@modelEntities/worldLogic';
 import type { StudioQuest } from '@modelEntities/quest';
 import { bandIndex, type StudioWorldStateEntry } from '@modelEntities/worldState';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
@@ -13,7 +13,7 @@ import { expandCondition } from '@utils/memory/situations';
 export type FactValue = boolean | number | string;
 /** fact id -> value; a fact that is not there has its starting value */
 export type Situation = Record<string, FactValue>;
-export type FactGroup = 'Quests' | 'What happened' | 'Memory' | 'Now' | 'Player' | 'Luck and scripts';
+export type FactGroup = 'Quests' | 'What happened' | 'Memory' | 'What is known' | 'Now' | 'Player' | 'Luck and scripts';
 export type Fact = {
   id: string;
   group: FactGroup;
@@ -36,6 +36,8 @@ export const factId = (leaf: StudioConditionLeaf): string => {
       return `state:${leaf.uid}:${leaf.owner === undefined ? 'this' : String(leaf.owner)}`;
     case 'situation':
       return `situation:${leaf.uid}`; // never a fact: it follows from what its own When asks (collectFacts looks inside)
+    case 'fact':
+      return asksWho(leaf.ask) ? `fact:${leaf.uid}:${leaf.ask}:${leaf.who || 'this'}` : `fact:${leaf.uid}`;
     case 'quest':
       return `quest:${leaf.quest}`;
     case 'objective':
@@ -81,7 +83,10 @@ const questPlaces = (symbol: string, data: WorldLogicData): [string, string][] =
   ];
 };
 
-const describeFact = (leaf: StudioConditionLeaf, data: WorldLogicData, quests: Record<string, StudioQuest>): Fact => {
+const KNOWN_AS: [string, string][] = [['unknown', 'not known'], ['heard', 'heard'], ['confirmed', 'known to be true'], ['false', 'known to be false']];
+
+/** self: who "this person" is, when it is one person's lines that ask */
+const describeFact = (leaf: StudioConditionLeaf, data: WorldLogicData, quests: Record<string, StudioQuest>, self?: string): Fact => {
   const id = factId(leaf);
   switch (leaf.kind) {
     case 'state': {
@@ -91,6 +96,15 @@ const describeFact = (leaf: StudioConditionLeaf, data: WorldLogicData, quests: R
     }
     case 'situation':
       return { id, group: 'Memory', label: describeCondition(leaf, data), start: false, control: yesNo };
+    case 'fact': {
+      const row = data.row(leaf.uid);
+      const name = row?.name ?? (leaf.uid === NO_ENTRY ? 'a fact (not picked yet)' : 'a fact that is gone');
+      if (!asksWho(leaf.ask)) return { id, group: 'What is known', label: name, start: 'unknown', control: { type: 'pick', options: KNOWN_AS } };
+      const who = !leaf.who || leaf.who === 'this' ? undefined : leaf.who;
+      const person = who ? data.speakerName(who) : 'this person';
+      const label = leaf.ask === 'knows' ? `${person} knows: ${name}` : leaf.ask === 'told' ? `the player told ${person}: ${name}` : `${person} told the player: ${name}`;
+      return { id, group: 'What is known', label, start: leaf.ask === 'knows' && !!row?.entry.fact?.knownBy.includes(who ?? self ?? ''), control: yesNo };
+    }
     case 'quest': {
       const quest = quests[leaf.quest];
       const locked = !!quest?.requires?.length || !!quest?.verdia?.availableWhen;
@@ -139,13 +153,17 @@ const stateControl = (entry: StudioWorldStateEntry, data: WorldLogicData): Fact[
   return { type: 'number', min: entry.min, max: entry.max, ...(entry.meter?.bands.length && { bands: data.bands(entry) }) };
 };
 
-const GROUPS: FactGroup[] = ['Quests', 'What happened', 'Memory', 'Now', 'Player', 'Luck and scripts'];
+const GROUPS: FactGroup[] = ['Quests', 'What happened', 'Memory', 'What is known', 'Now', 'Player', 'Luck and scripts'];
 /** What the conditions ask about, each fact once, in a steady order */
-export const collectFacts = (conditions: (StudioCondition | null)[], data: WorldLogicData, quests: Record<string, StudioQuest>): Fact[] => {
+export const collectFacts = (conditions: (StudioCondition | null)[], data: WorldLogicData, quests: Record<string, StudioQuest>, self?: string): Fact[] => {
   const facts = new Map<string, Fact>();
   conditions.flatMap((condition) => (condition ? conditionLeaves(expandCondition(condition, data)) : [])).forEach((leaf) => {
-    const id = factId(leaf);
-    if (!facts.has(id)) facts.set(id, describeFact(leaf, data, quests));
+    // who told the player only matters once they know it
+    const asked = leaf.kind === 'fact' && leaf.ask === 'from' ? [{ ...leaf, ask: 'known' as const }, leaf] : [leaf];
+    asked.forEach((question) => {
+      const id = factId(question);
+      if (!facts.has(id)) facts.set(id, describeFact(question, data, quests, self));
+    });
   });
   return [...facts.values()].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || a.label.localeCompare(b.label));
 };
@@ -211,6 +229,9 @@ const bandHolds = (leaf: Extract<StudioConditionLeaf, { kind: 'state' }>, value:
 
 const leafHolds = (leaf: StudioConditionLeaf, value: FactValue, data: WorldLogicData): boolean => {
   switch (leaf.kind) {
+    case 'fact':
+      if (asksWho(leaf.ask)) return !!value;
+      return leaf.ask === 'known' ? !!value && value !== 'unknown' : value === leaf.ask;
     case 'state':
       return isBandOp(leaf.op) ? bandHolds(leaf, value, data) : compare(leaf.op, value, leaf.value);
     case 'quest':
@@ -256,9 +277,33 @@ export const answerIn = (situation: Situation, facts: Fact[], data: WorldLogicDa
     if ('not' in condition) return !holds(condition.not);
     if (condition.kind === 'situation') return holds(expandCondition(condition, data));
     const id = factId(condition);
+    if (condition.kind === 'fact' && condition.ask === 'from' && !holds({ kind: 'fact', uid: condition.uid, ask: 'known' })) return false;
     return leafHolds(condition, situation[id] ?? starts.get(id) ?? false, data);
   };
   return holds;
+};
+
+/**
+ * A changed fact, with what follows from it as in the game (World::Facts): whoever told the player knows it, and so does everyone
+ * the player told; nobody can have told something unknown. under: what is true where `situation` says nothing
+ */
+export const withKnowledge = (situation: Situation, id: string, value: FactValue, under: Situation = {}): Situation => {
+  const next = { ...situation, [id]: value };
+  const [, fact, ask, who] = id.match(/^(fact:\d+)(?::(from|told|knows):(.+))?$/) ?? [];
+  if (!fact) return next;
+  const forget = (keep?: string) => Object.keys({ ...under, ...next }).filter((other) => other.startsWith(`${fact}:from:`) && other !== keep).forEach((other) => (next[other] = false));
+  if (!ask) {
+    if (value === 'unknown') forget();
+  } else if (value && ask !== 'knows') {
+    next[`${fact}:knows:${who}`] = true;
+    if (ask === 'from') {
+      forget(id);
+      if ((next[fact] ?? under[fact] ?? 'unknown') === 'unknown') next[fact] = 'heard';
+    }
+  } else if (!value && ask === 'knows') {
+    ['from', 'told'].forEach((other) => (next[`${fact}:${other}:${who}`] ?? under[`${fact}:${other}:${who}`]) && (next[`${fact}:${other}:${who}`] = false));
+  }
+  return next;
 };
 
 /** The questions that make a condition false, in words */

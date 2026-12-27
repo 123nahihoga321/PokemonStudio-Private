@@ -15,11 +15,12 @@ import type { MemoryProblem } from '@utils/memory/memoryProblems';
 import { leadsTo } from '@utils/memory/situations';
 import type { MemoryUse } from '@utils/quests/questUsage';
 import { assignStorage, changeEntryType, uniqueKey, type WorldStateRow } from '@utils/worldState/worldStateUtils';
+import { FactEditor } from './FactEditor';
 import { MeterEditor } from './MeterEditor';
 import { UsedBy } from './UsedBy';
 
 const KEPT: Record<StudioWorldStateScope, string> = { global: 'once for the game', character: 'for each character', map: 'for each map', quest: 'for each quest', event: 'for each event' };
-const TYPES: Exclude<StudioWorldStateType, 'situation'>[] = ['flag', 'number', 'choice', 'text', 'reference'];
+const TYPES: Exclude<StudioWorldStateType, 'situation' | 'fact'>[] = ['flag', 'number', 'choice', 'text', 'reference'];
 const TYPE_NAMES: Record<string, string> = { ...KIND_NAMES, reference: 'a reference (item, Pokémon…)' };
 
 const whole = (text: string) => (/^-?\d+$/.test(text.trim()) ? Number(text.trim()) : undefined);
@@ -71,7 +72,7 @@ export const MemoryDetail = (props: Props) => {
           {problem.level === 'warning' ? '⚠' : 'ℹ'} {problem.text}
         </div>
       ))}
-      {entry.type === 'situation' ? <Situation {...props} /> : <Value {...props} />}
+      {entry.type === 'situation' ? <Situation {...props} /> : entry.type === 'fact' ? <FactEditor entry={entry} edits={edits} data={data} text={props.text} /> : <Value {...props} />}
       {isMeter && <MeterEditor entry={entry} edits={edits} data={data} uses={uses} text={props.text} />}
       <UsedBy uses={uses} data={data} situation={entry.type === 'situation'} />
       <Fold title="Details" summary={`${stateGroupNamespace(group)} · ${storage(entry)}`}>

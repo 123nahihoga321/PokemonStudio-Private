@@ -291,6 +291,20 @@ Fork: `4_Systems_813_World_Meters.rb` (new), 805 (`Entry` with meter and situati
 | `CommandLibraryBlock.tsx` | Blocks that do nothing are never offered |
 | Removed | `src/views/pages/database/WorldState.page.tsx` (with the Condition builder) |
 
+## T. Habitat H4.3: facts and the journal's pages (2026-12-27)
+Spec, how it was built, playtest: `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md` (sections 4, 7 and 18).
+Fork: `4_Systems_814_World_Facts.rb` (new: `World::Facts`, `World::Journal`, `UI::Journal`, `GamePlay::JournalPages`; aliases on `GamePlay::QuestUI#button_texts`,
+`#switch_quest_mode`, `#action_y`), 805 (`Entry` with fact, condition and effect `fact`, save version 5, meters the player sees stay in the save), 806 (`fact.changed` refreshes
+people), 812 (facts of checkpoints and F9), 813 (messages about facts, names of the pages in `:memory_settings`), `script_index.txt`. No PSDK core file changed.
+| File | Purpose |
+|---|---|
+| `src/models/entities/worldState.ts`, `worldLogic.ts` | Type `fact`, `journal`; condition and effect `fact`, signals `fact.*`, `NO_ENTRY` |
+| `src/views/components/worldLogic/FactFields.tsx`, `StatePicker.tsx`, `ConditionEditor.tsx`, `EffectEditor.tsx`, `MemoryFields.tsx` | Facts in When and Then, made on the spot |
+| `src/views/components/memory/FactEditor.tsx`, `MemoryDetail.tsx`, `Memory.page.tsx`, `useMemoryEdits.ts` | World › Memory › Facts; names of the journal's pages |
+| `src/views/components/dialogue/ConversationOutline.tsx`, `conversationScript.ts` | "Option: tell a fact"; `hear`, `confirm`, `refute`, `tell` in the script |
+| `src/utils/lines/situation.ts`, `checkpointFacts.ts`, `useSituation.ts`, `useMapView.ts`, `Checkpoints.page.tsx` | Why?, As if and checkpoints |
+| `src/utils/memory/memoryProblems.ts`, `questUsage.ts`, `memoryThings.ts`, `situations.ts`, `lineProblems.ts`, `worldCommandSummary.ts` | Problems, used by, words |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -306,6 +320,7 @@ Fork: `4_Systems_813_World_Meters.rb` (new), 805 (`Entry` with meter and situati
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
 - Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
+- H4.2 playtest passed 2026-12-27.
 - H4.1 playtest passed 2026-12-27.
 - H2.2 playtest passed 2026-12-27.
 - H2.1 playtest passed 2026-12-26.
@@ -313,7 +328,7 @@ Fork: `4_Systems_813_World_Meters.rb` (new), 805 (`Entry` with meter and situati
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-The owner's playtest of H4.2 (`docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`, section 17), then H4.3: facts and the journal pages.
+The owner's playtest of H4.3 (`docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`, section 18), then H4.4: scenes, line cards, clearing out.
 
 ## D. Story Debug Toolkit (branch claude/story-debug-toolkit)
 Debug mode only (`debug?`): the game prints which story steps run and which way each condition went

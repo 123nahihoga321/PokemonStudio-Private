@@ -4,7 +4,7 @@ import { LINE_KINDS, type StudioLine, type StudioLineKind } from '@modelEntities
 import type { StudioQuest } from '@modelEntities/quest';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { afterSaying, chooseLine, lineCondition, lineFacts, NO_MARKS, type LineChoice, type LineMarks, type NotChosen } from '@utils/lines/chooseLine';
-import { afterTalk, answerIn, collectFacts, conditionLeaves, whyFalse, type FactValue, type Situation } from '@utils/lines/situation';
+import { afterTalk, answerIn, collectFacts, conditionLeaves, whyFalse, withKnowledge, type FactValue, type Situation } from '@utils/lines/situation';
 
 type Moment = { situation: Situation; marks: LineMarks; greeted: boolean; said: { kind: StudioLineKind; key: number }[] };
 const NEW_GAME: Moment = { situation: {}, marks: NO_MARKS, greeted: false, said: [] };
@@ -32,7 +32,7 @@ export const pickOne = (lines: StudioLine[]) => {
 /** A made-up moment of the game and what this speaker would say in it, by the game's own rules */
 export const useSituation = (speaker: StudioSpeaker, data: WorldLogicData, quests: Record<string, StudioQuest>) => {
   const [moment, setMoment] = useState<Moment>(NEW_GAME);
-  const facts = useMemo(() => collectFacts(speaker.lines.map(lineCondition), data, quests), [speaker.lines, data, quests]);
+  const facts = useMemo(() => collectFacts(speaker.lines.map(lineCondition), data, quests, speakerKey(speaker)), [speaker, data, quests]);
   const { situation, marks } = moment;
   const holds = useMemo(() => answerIn(situation, facts, data), [situation, facts, data]);
   const choices = useMemo(
@@ -85,7 +85,7 @@ export const useSituation = (speaker: StudioSpeaker, data: WorldLogicData, quest
     said: moment.said,
     greeted: moment.greeted,
     value: (id: string): FactValue => situation[id] ?? facts.find((fact) => fact.id === id)?.start ?? false,
-    set: (id: string, value: FactValue) => setMoment((current) => ({ ...current, situation: { ...current.situation, [id]: value } })),
+    set: (id: string, value: FactValue) => setMoment((current) => ({ ...current, situation: withKnowledge(current.situation, id, value) })),
     talk,
     /** what was said "today" becomes "before", what was counted today starts again */
     nextDay: () =>

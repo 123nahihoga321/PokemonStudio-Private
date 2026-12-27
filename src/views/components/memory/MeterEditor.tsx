@@ -199,7 +199,7 @@ const Shown = ({ entry, edits, data, text }: Props) => {
             </div>
           )}
           <div className="muted" style={{ marginTop: 6 }}>
-            Its place in the journal comes with the next part (H4.3) and uses these settings.
+            It is also in the journal, on the page behind Y{entry.scope === 'global' || show.who.length ? '' : `, for every ${entry.scope} whose value was changed at least once`}.
           </div>
         </>
       )}

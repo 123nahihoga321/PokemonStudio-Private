@@ -11,6 +11,8 @@ import { ALWAYS, type StudioCondition, type StudioEffect } from '@modelEntities/
 import { CommitInput, TextField } from '@components/worldLogic/WorldShell';
 import { ConditionEditor } from '@components/worldLogic/ConditionEditor';
 import { EffectEditor } from '@components/worldLogic/EffectEditor';
+import { tellingOption } from '@components/worldLogic/FactFields';
+import { StatePicker } from '@components/worldLogic/StatePicker';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { describeCondition, describeEffect } from '@components/world/event/commands/world/worldCommandSummary';
 import { ConversationIds, createBlock, insertAfter, moveBlock, removeBlock, updateBlock } from '@utils/dialogue/blockTree';
@@ -306,7 +308,8 @@ const BlockBody = ({ block, ctx, update, depth }: { block: StudioConversationBlo
             }
           >
             ＋ Option
-          </button>
+          </button>{' '}
+          <TellFact ctx={ctx} onPick={(uid, name) => ctx.edit((blocks, ids) => updateBlock(blocks, block.id, (b) => (b.kind === 'choice' ? { ...b, options: [...b.options, { text: ids.text(name), ...tellingOption(uid), blocks: [] }] } : b)))} />
         </div>
       );
     case 'branch':
@@ -362,6 +365,33 @@ const LineMore = ({ block, ctx, update }: { block: StudioLineBlock; ctx: Outline
     </div>
   </>
 );
+
+/** An option that tells a fact: offered once the player knows it, until this person was told. Its When and Effects are ordinary ones */
+const TellFact = ({ ctx, onPick }: { ctx: OutlineContext; onPick: (uid: number, name: string) => void }) => {
+  const [open, setOpen] = useState(false);
+  if (!open)
+    return (
+      <button type="button" title="Offered once the player knows it, until they told it here" onClick={() => setOpen(true)}>
+        ＋ Option: tell a fact
+      </button>
+    );
+  return (
+    <span aria-label="Tell a fact" style={{ display: 'inline-flex', gap: 4 }}>
+      <StatePicker
+        rows={ctx.data.facts}
+        types={['fact']}
+        value={undefined}
+        onChange={(uid, entry) => {
+          onPick(uid, entry.label || entry.key);
+          setOpen(false);
+        }}
+      />
+      <button type="button" onClick={() => setOpen(false)}>
+        Cancel
+      </button>
+    </span>
+  );
+};
 
 /** "When…" and "Effects…" of an option or a line */
 const OptionLogic = ({
