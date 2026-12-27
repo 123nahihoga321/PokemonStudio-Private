@@ -58,8 +58,8 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **H4 Memory 2.0 and consolidation: all four parts playtested OK 2026-12-27; H4 is done.** `docs/claude/milestones/H4_MEMORY_AND_CONSOLIDATION.md`.
   H4.4 = scenes that do more than talk, line cards with several wordings and three priorities, clearing out. How it was
   built: section 19 of that file.
-- **H4.5a, one page to write scenes on: built and tested 2026-12-27, waiting for the owner's playtest** (`docs/claude/milestones/H4_5_SCENE_PAGE.md`, section 8; Studio only, no fork patch).
-  **Next: what the playtest brings, then H4.5b (the picture beside it), then the spec of the toolkit.** The owner found Script + Outline redundant and the outline long and not intuitive: a scene has **one** editor, and how easily it is written comes first.
+- **H4.5a, one page to write scenes on: done, playtested OK 2026-12-28** (`docs/claude/milestones/H4_5_SCENE_PAGE.md`, section 8; Studio only).
+  **Next: build H4.5b, "Play this scene"** (section 3 of that file, changed with the owner 2026-12-28: no picture beside the scene; the stage comes with H5 and is the map view opened on a scene). Then the spec of the toolkit. The owner found Script + Outline redundant and the outline long and not intuitive: a scene has **one** editor, and how easily it is written comes first.
 - **Scenes (H4.4):** World › Scenes; in the data and the code they are still `conversation(s)` (files stay where they are). A new kind of block needs: its validator and
   `BLOCK_ROLES` (`src/models/entities/conversation.ts`), `stepLabels.ts` (icon, chip, entries of the "/" menu), a form in `SceneBlocks.tsx` + `StepSettings.tsx`, `sceneScript.ts` (as text), `innerLists` and `pathsOf` (`sceneRows.ts`) if it holds other blocks, and
   `World::SceneCompiler` + a `world_scene_…` method in fork `4_Systems_815_World_Scenes.rb`. What a scene leaves on the screen is put away at the end of the

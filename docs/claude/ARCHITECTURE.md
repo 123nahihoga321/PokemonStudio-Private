@@ -74,8 +74,8 @@ three shapes, on the shared base of section 2 and with the same tools (Used by, 
   between two saves would invalidate the position anyway. Anything that spans time ("come back in three days") is state
   plus a rule.
 - **Scenes: one model, one runner, one editor** (changed with the owner 2026-12-27; it was three views). The runner is the
-  M2/M3 node runner inside PSDK's `Interpreter`. A scene is written on one page, with a picture of the game beside it
-  (`milestones/H4_5_SCENE_PAGE.md`); a timeline (actor, camera and audio tracks: H5) opens only inside a step where several
+  M2/M3 node runner inside PSDK's `Interpreter`. A scene is written on one page
+  (`milestones/H4_5_SCENE_PAGE.md`) and checked in the game with "Play this scene"; a timeline (actor, camera and audio tracks: H5) opens only inside a step where several
   things happen at the same time. Old event graphs keep the graph editor. A scene is written
   inline where it is used (a line's result, a stage start, an event) and becomes a named scene in the Scenes library with
   one action ("Make reusable"). Each step is marked "presentation" or "changes the world", so skipping applies the changes
@@ -222,7 +222,7 @@ Every cutscene can be skipped. Skipping applies all of its effects and moves act
 in exactly the state it would have reached by watching. This is why effects (2.4) are kept apart from presentation.
 
 ### 5.5 Preview
-The picture of the scene page (H4.5b) is the stage. H5: scrub the timeline in Studio over the map picture to see actor positions and camera framing without
+The stage is the map view opened on a scene (H5): scrub the timeline in Studio over the map picture to see actor positions and camera framing without
 launching the game.
 
 ## 6. Characters and a living world
