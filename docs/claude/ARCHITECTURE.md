@@ -304,3 +304,13 @@ Milestones 1 to 4 are finished and playtested. **Habitat**, the living-world sys
 - **H7 Storylets, factions, Pokémon reactivity**, then the remaining event commands and templates.
 Old events keep working throughout: nothing is removed before its replacement and a conversion work.
 Then: UI editor, trainer and NPC AI.
+
+**Order and rules changed 2026-12-27** (`claude/verdia-direction.md` in the Claude project; H0 to H2 done): speed check (the
+speed check part of H3, moved first) → H4 with Memory 2.0 (meters: Memory numbers with named bands, drift, shown to the player
+or not; facts: Memory entries with journal text and "who knows"; story checkpoints; Play from here) → toolkit (Later: effects
+after days or on entering a place; Notices: generalised trainer sight; Stashes: party, items, money put away and returned;
+Pokémon in events and quests: pick a Pokémon, changes to it, repeatable quests, job boards; simple level caps over PSDK's
+`level_max_limit`) → H5 → the owner builds the first act → H3 schedules and walking → world kit → H6/H7. The engine stays
+general: each spec has a Verdia example and one from another kind of game, and first asks what a feature needs that quests and
+events can't do yet. Not building: economic simulation, NPCs with own goals, procedural quests, a stealth system, level
+scaling, a separate assignments system.

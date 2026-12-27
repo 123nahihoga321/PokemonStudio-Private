@@ -42,10 +42,18 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   `custom/tests/world/lines_studio.rb` fails when they differ.
 - **H2.1 Map view: done, playtested OK 2026-12-26.** Map, people, places, own lines, signs, events, spots and areas.
   `docs/claude/milestones/H2_MAP_VIEW.md`, sections 15 (answers) and 16 (as built).
-- **H2.2 Jobs: built and tested 2026-12-26, waiting for the owner's playtest** (same file, section 17: decisions, playtest steps).
-  Door, item, gift, trainer, shop (Database › Shops), healer, blocks the path. **Next: fix what the playtest finds, then H3**
-  (starts with a speed check on the target PC). A job is an entry of `behaviours` of a placement or a character
-  (`src/models/entities/job.ts`); the game runs them in fork `4_Systems_811_World_Jobs.rb`. A gift is a line, not a job.
+- **H2.2 Jobs: done, playtested OK 2026-12-27** (same file, section 17). Door, item, gift, trainer, shop (Database › Shops), healer,
+  blocks the path. A job is an entry of `behaviours` of a placement or a character (`src/models/entities/job.ts`); the game runs
+  them in fork `4_Systems_811_World_Jobs.rb`. A gift is a line, not a job. The owner no longer uses World › Events (its 50
+  unfinished blocks show only in development mode; they stay until H4).
+- **Direction and order (agreed 2026-12-27): `claude/verdia-direction.md` in the Claude project.** Read it before any spec.
+  Rules: the engine stays general (Verdia is the first game, not its shape); every spec has a Verdia example and one from a
+  different game; **for every feature first ask what it needs that quests and events can't do yet**, and build only that piece.
+  Order: speed check → H4 with Memory 2.0 (meters, facts, story checkpoints, Play from here) → toolkit (Later, Notices, Stashes,
+  Pokémon in events and quests, job boards, simple level caps) → H5 cutscenes → the owner builds the first act → H3 schedules
+  and walking → world kit → H6/H7.
+- **Speed check: built 2026-12-27, waiting for the owner's results** (`docs/claude/milestones/SPEED_CHECK.md`). F8 in debug mode,
+  fork `4_Systems_890_Speed_Check.rb`. **Next: read the results, then the H4 spec.**
 - Edits on the map go through a `MapDraft` (`src/utils/map/mapDraft.ts`): one draft = one saved and undone step. Someone placed with
   own words is a speaker named `map012#7` (`StudioPlacedPerson`), so `useLineApi` and `LineCard` edit them like a character.
 - **Story model (decided 2026-12-26): three kinds of logic, state, rules and scenes**, on one base; conversations and

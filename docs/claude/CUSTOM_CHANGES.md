@@ -62,6 +62,7 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_809_World_Lines.rb` (H2.2) | a talk runs jobs before and after the lines; `Lines.split`, `Interpreter#world_speak`, `#world_speech_prefix`; a gift that does not fit leaves its line unsaid |
 | `scripts/4_Systems_810_World_Places.rb` (H2.2) | things (`thing`), jobs of placements and characters; people whose way is free leave or stand beside it (`Jobs::Aside`); `zone`, `zone_here`, `stepped_aside` |
 | `scripts/tools/Studio2PSDK.rb`, `scripts/script_index.txt` (H2.2) | folder `shops` -> `:world_shops`; loads the 811 file after 810 |
+| `scripts/4_Systems_890_Speed_Check.rb` (new, speed check 2026-12-27), `script_index.txt` | `SpeedCheck` (F8 in debug mode: walkers in steps, timings, `speed_check.txt`); alias on `Scene_Map#update` (times the game's work) |
 
 ## A. Story events and quest graph (new Studio pages + a PSDK script)
 | File | Purpose |
@@ -251,6 +252,9 @@ Spec, decisions, playtest: `docs/claude/milestones/H2_MAP_VIEW.md` (section 17).
 | `custom/tests/world/engine_harness.rb`, `world_jobs_test.rb` | A player who really walks PSDK's code (83 checks with the Studio play-through) |
 | `custom/tests/map/run.mjs` | The jobs with mouse and keyboard, exported for the game (`…-jobs`) |
 
+## Q. Speed check (2026-12-27)
+Spec, playtest: `docs/claude/milestones/SPEED_CHECK.md`. Studio: no change. Test: `custom/tests/world/world_speed_check_test.rb` (in `run.sh`).
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -266,12 +270,13 @@ Spec, decisions, playtest: `docs/claude/milestones/H2_MAP_VIEW.md` (section 17).
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
 - Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
+- H2.2 playtest passed 2026-12-27.
 - H2.1 playtest passed 2026-12-26.
 - H0 playtest passed 2026-12-26. Undo starts empty each time a graph page is opened and does not cover placements on maps.
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-Owner's playtest of Habitat H2.2 (steps in `docs/claude/milestones/H2_MAP_VIEW.md`, section 17), then H3 (schedules and walking).
+The owner's speed check results (`docs/claude/milestones/SPEED_CHECK.md`), then the H4 spec (Memory 2.0 and consolidation; order in `claude/verdia-direction.md`).
 
 ## D. Story Debug Toolkit (branch claude/story-debug-toolkit)
 Debug mode only (`debug?`): the game prints which story steps run and which way each condition went

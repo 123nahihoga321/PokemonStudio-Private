@@ -1,7 +1,7 @@
 # Habitat H2 — Map view
 
 Status: spec answered by the owner 2026-12-26 (section 15 has the answers and overrides the rest). **H2.1 done, playtested
-OK 2026-12-26** (section 16). **H2.2 built and tested 2026-12-26, waiting for the owner's playtest** (section 17).
+OK 2026-12-26** (section 16). **H2.2 done, playtested OK 2026-12-27** (section 17).
 Implements parts 3, 4, 5 (spots and areas) and 7 of Habitat (`claude/habitat-plan.md`) on top of M1 to M4 and H1.
 Two repositories change: Studio (`claude/development`) and the PSDK fork (`verdia/integration`). One patch per repo.
 
