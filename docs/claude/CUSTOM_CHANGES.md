@@ -364,4 +364,4 @@ Spec, how it was built, playtest: `docs/claude/milestones/H4_5_SCENE_PAGE.md` (s
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-H5 cutscenes: the spec is written (`docs/claude/milestones/H5_CUTSCENES.md`), nothing is built yet. Order after it: HANDOFF.md, "Order agreed 2026-12-28".
+H5 cutscenes: the spec is written and answered (`docs/claude/milestones/H5_CUTSCENES.md`), nothing is built yet; build H5.1. Order after it: HANDOFF.md, "Order agreed 2026-12-28".

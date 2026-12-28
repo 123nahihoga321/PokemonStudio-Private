@@ -61,7 +61,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **H4.5a, one page to write scenes on: done, playtested OK 2026-12-28** (`docs/claude/milestones/H4_5_SCENE_PAGE.md`, section 8; Studio only).
 - **H4.5b, "Play this scene": done, playtested OK 2026-12-28; H4.5 is done** (section 9 of that file; Studio and fork file 816). ▶ at a scene starts the game beside whoever plays it. The stage comes with H5 and is the map view opened on a scene.
   The owner found Script + Outline redundant and the outline long and not intuitive: a scene has **one** editor, and how easily it is written comes first.
-- **Next: H5 cutscenes.** Spec: `docs/claude/milestones/H5_CUTSCENES.md` (2026-12-28), waiting for the owner's answers to its section 16; then build H5.1. Read its "Facts that shape
+- **Next: H5 cutscenes.** Spec: `docs/claude/milestones/H5_CUTSCENES.md` (2026-12-28), answered by the owner (section 16); **next: build H5.1**. Four parts: walking and camera; somebody who comes along (Doran) and poses; the stage; at the same time and skipping. Read its "Facts that shape
   this milestone" before touching movement: PSDK's forced routes and its path slot both break when someone's state changes in mid-walk (tried).
 - **Scenes (H4.4):** World › Scenes; in the data and the code they are still `conversation(s)` (files stay where they are). A new kind of block needs: its validator and
   `BLOCK_ROLES` (`src/models/entities/conversation.ts`), `stepLabels.ts` (icon, chip, entries of the "/" menu), a form in `SceneBlocks.tsx` + `StepSettings.tsx`, `sceneScript.ts` (as text), `innerLists` and `pathsOf` (`sceneRows.ts`) if it holds other blocks, and

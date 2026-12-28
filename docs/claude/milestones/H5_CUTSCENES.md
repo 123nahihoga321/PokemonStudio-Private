@@ -1,7 +1,7 @@
 # Habitat H5 — Cutscenes
 
-Status: **spec written 2026-12-28, waiting for the owner's answers (section 16).** Nothing is built. Three parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 the stage (the map view
-opened on a scene) and scenes that start in an area; H5.3 things at the same time, and skipping.
+Status: **spec answered by the owner 2026-12-28 (section 16).** Nothing is built; next: build H5.1. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
+opened on a scene) and scenes that start in an area; H5.4 things at the same time, and skipping.
 Follows H4.4 (`H4_MEMORY_AND_CONSOLIDATION.md`, sections 8 and 19) and H4.5 (`H4_5_SCENE_PAGE.md`, section 4). H3 (schedules) comes next and uses the same walking.
 
 ## Goal
@@ -11,8 +11,7 @@ A scene can be directed: people arrive, walk, turn and leave, the camera shows w
 2. **A scene never hangs and never lies.** Someone who cannot get through is taken there anyway; what Studio shows is what the game does (compared by a test).
 3. **Watching and skipping end the same.** Every new step knows how it ends before it knows how it looks.
 
-**Verdia, the arrest (used in all playtests):** the player comes home and steps into the yard. Doran walks up and talks. A knock; the camera goes to the gate, where Vex and two guards walk in. Doran steps back while the
-guards go round both sides of him. Vex speaks, they lead Doran away, the camera stays on the empty gate for a second, then comes back to the player. From now on Doran is not at home.
+**Verdia, the arrest (used in all playtests):** section 17, step by step.
 **Another game, a ranch:** at the fence in the morning a Miltank runs across the meadow, the farmer runs after it, both leave the picture; the camera follows the Miltank. No battle, no quest, no named villain.
 
 ## Facts that shape this milestone
@@ -36,6 +35,12 @@ Camera:
 - **Tried: the camera does not stay where it is put.** Four tiles ahead of a player who then walks 8, it moved on 4 more, because the player's own steps push it.
 - The view is 20 × 15 tiles. No zoom of the map was found in PSDK's source.
 
+Somebody who comes along (owner, 2026-12-28: Doran does):
+- PSDK's human followers are RPG Maker *actors* (number 2, 3, …), not our characters, and talking to one starts one shared common event. Doran would need a second copy of himself and would lose his lines.
+- PSDK also lets an *event* follow the player (`set_follower`), and then talking to it starts that event (`check_follower_trigger_there`). Our people are events: Doran himself can follow, with his own lines.
+- It lasts for one map: with every map change PSDK drops the followers (`reset_follower`) and all events are made again. So the game must remember who comes along and bring them in again.
+- Pictures of other poses can be played from a character picture (`animate_from_charset`).
+
 Another map without the player (owner's question, 2026-12-28):
 - The game has one current map, and the player is always on it. "Go to" and back would *look* right with a hidden player (`transparent` exists), but the game would believe the visit: `Game_Map#setup` announces `map.entered`, which counts
   as visited and completes the quest objective "reach a map"; PSDK adds the zone to the places one can fly to (`visited_zone`), shows its name and may take the player off the bicycle.
@@ -56,21 +61,23 @@ Only these are built. Everything else a cutscene needs (words, sounds, colours, 
 |---|---|---|
 | **Walk** | `Vex → the gate` | who · where to (below) · slowly / walks / runs · looks at … on arrival · "the scene goes on meanwhile" |
 | **Turn** | `player looks at Vex` | who · up, down, left, right, at someone, or away from someone · once, or "keeps looking" until they walk or the scene ends |
+| **Comes along / stays behind** (H5.2) | `Doran comes along`, `Doran stays behind` | who. Section 4b. A change of the world, so it is also in every Then |
+| **Pose** (H5.2) | `Doran kneels` | who · a character picture and which part of it (kneeling, lying, sitting, holding something), still or moving · until they walk, the pose ends, or the scene does |
 | **Come in / leave** | `Vex appears`, `Vex is gone` | who · on which tile, facing · at once or faded |
-| **Elsewhere** (H5.2) | `◫ meanwhile: rebel camp`, `◫ back to the player` | place · through black (seconds) · show the place's name or not. Section 5b |
-| **Black bars** (H5.3) | `bars`, `bars away` | seconds. One more choice of "Screen"; gone by themselves at the end |
+| **Elsewhere** (H5.3) | `◫ meanwhile: rebel camp`, `◫ back to the player` | place · through black (seconds) · show the place's name or not. Section 5b |
+| **Black bars** (H5.4) | `bars`, `bars away` | seconds. One more choice of "Screen"; gone by themselves at the end |
 | **Hop** | `Doran hops` | who · once or twice (joy, fright). Bubbles exist already |
 | **Camera** | `🎥 the gate`, `🎥 follows Vex`, `🎥 back` | a place, someone (once or following), back to the player · seconds · soft or even · "the scene goes on meanwhile" |
-| **At the same time** (H5.3) | one chip with what is in it: `Vex → gate + 🎥 follows` | the timeline, section 6 |
+| **At the same time** (H5.4) | one chip with what is in it: `Vex → gate + 🎥 follows` | the timeline, section 6 |
 
-**Where to:** a tile or a named spot; **next to someone** (in front of them, or the nearest side); **some steps** up, down, left or right; **out of the picture** (the nearest way out of what the camera shows; they are gone
+**Where to:** a tile or a named spot; **next to someone** (in front of them, or the nearest side); **behind someone, for as long as they walk** (guards who lead Doran away; brothers side by side); **some steps** up, down, left or right; **out of the picture** (the nearest way out of what the camera shows; they are gone
 when they get there).
-**Who:** the player, "this person", a character, a background type (the nearest), or an extra of this scene (section 4). The same list as for bubbles.
+**Who:** the player, "this person", a character, a background type (the nearest), or an extra of this scene (section 4). The same list as for bubbles. For *Turn* and bubbles also **everyone in the picture**: a crowd that looks up at once.
 
 - Written with "/": `/walk vex gate`, `/vex runs`, `/camera gate`, `/player looks`. As text: `[walk vex to gate, runs]`, `[camera follows vex, 1.5 s]`.
 - By default a step is over when the walk or the camera has arrived, as for the screen and bubbles. "Goes on meanwhile" is for the common case: Vex walks off while Lyra calls after him.
 - If the same person gets another walk before the last one is over, the scene waits for the first. Before "Go to", a battle and the end, everyone finishes.
-- A tile is picked on the map: until H5.2 in the window that doors and "Go to" use (`PlaceDialog`), afterwards on the stage.
+- A tile is picked on the map: until H5.3 in the window that doors and "Go to" use (`PlaceDialog`), afterwards on the stage.
 
 ## 3. How people walk
 - **The way** is searched when the walk starts, from where the person really is: fewest steps, then fewest turns, round walls and round people who stand still. Jump-down ledges and water count as walls. A way can be bent
@@ -90,10 +97,21 @@ This hides the classic mistake: Vex walks away, but his place still says "here",
 holds afterwards: he will be back when the player returns", with the button *Change his place*.
 
 **Someone who is not on the map** can come in. A named character steps in from where the scene says; if their place is elsewhere they are gone again afterwards.
-**Extras** are people only this scene has: "guard", "guard 2", a Miltank. An extra has a name on this page and a look: a background type, any character picture, or a Pokémon. They are kept in the scene (`cast`), are never on
+**Extras** are people only this scene has: "guard", "guard 2", a Miltank. An extra has a name on this page and a look: a background type, any character picture, or a Pokémon. They can also be things (a boat, a crate, a letter on the ground). They are kept in the scene (`cast`), are never on
 the map view otherwise, cannot be talked to, and disappear once out of sight after the scene.
 
 **The player does not turn by themselves any more** once a step of the scene has moved or turned them; before that, everything is as today.
+
+## 4b. Somebody who comes along (H5.2)
+**Verdia:** Doran walks behind his brother through most of Act 1, until the arrest. **Another game:** a lost child is brought home; a ghost follows for one night.
+- **"Comes along"** is a Then (line, quest stage, scene). From then on that character walks behind the player on every map; their places do not count meanwhile, so nobody is in two places. **"Stays behind"** ends it: they stay until unseen,
+  then they are where their places say.
+- **It is the same person:** talking to them gives their lines. New question for every When: **"… is with the player"** ("Doran is with the player" and "the player is in the market": a line only for that). Barks too.
+- **In scenes** they are borrowed like everyone else, by name. Whoever wrote "Doran walks to the gate" need not know whether he came along or stood there. After the scene they walk behind the player again, unless they stay behind.
+- One person or several, in the order they joined; a Pokémon that follows (PSDK's own) walks behind them. They walk through others and block nothing, also not a narrow path.
+- Doors, warps, linked maps: they come too. Bicycle, surfing: they are not shown until the player walks again.
+- "Elsewhere" and "Go to" leave it as it is. A checkpoint and "As if" can say who comes along.
+- They do not fight: a partner in battles is a battle mechanic for later (PSDK has double battles with a partner).
 
 ## 5. The camera
 - Moves in frames like everything else, with a soft start and end. **While a scene holds it, the player's steps do not push it.**
@@ -101,7 +119,7 @@ the map view otherwise, cannot be talked to, and disappear once out of sight aft
 - After "Go to" it is at the player. At the edge of a map without neighbours it stops as PSDK's does.
 - Shaking exists (Screen). **No zoom:** PSDK has none for the map; it would be a change in its core for a rare effect.
 
-## 5b. Elsewhere: another map without the player (H5.2, asked for by the owner 2026-12-28)
+## 5b. Elsewhere: another map without the player (H5.3, asked for by the owner 2026-12-28)
 **Verdia:** while the player sleeps, the informer talks to the rebel leader in the camp. **A mystery game:** a gloved hand takes the key from the museum; the player only learns later that it is gone.
 - **"Meanwhile"** shows another map, or another part of this one, with the people who are there at that moment of the story. Everyone can be directed as usual, extras too. The player and whoever follows them are not there: not seen, in nobody's
   way, not in the list of people while it lasts.
@@ -111,7 +129,7 @@ the map view otherwise, cannot be talked to, and disappear once out of sight aft
 - What the player gets to know is up to the author: seeing a scene records no fact. Add "learns a fact" if the player's character should know it.
 - Skipping passes over it and leaves the player where they were. On the stage the map changes with the step.
 
-## 6. At the same time (H5.3)
+## 6. At the same time (H5.4)
 For most scenes "goes on meanwhile" is enough. This step is for exact timing.
 **Making one:** drop a chip on another chip (not between them), or choose several and press *At the same time*. Opening it shows its timeline, on the page or under the stage; nothing else of the scene is on it.
 ```
@@ -128,7 +146,7 @@ For most scenes "goes on meanwhile" is enough. This step is for exact timing.
 - **Words wait for the reader.** They stay until the player presses the key, as always. If the next words are due while a box is still open, the clock stops until it is read. The step is over when everything is over.
 - Not inside: questions, battles, "Go to", changes, other scenes, another "At the same time". They go before or after it.
 
-## 7. The stage (H5.2)
+## 7. The stage (H5.3)
 **The map view, opened on a scene.** A button *Stage* on the scene page and at scenes in line cards; from the map view the scene of a line opens in place. The side panel holds the ordinary scene page (it already works at that width), the
 map shows the moment of the chosen step.
 ```
@@ -154,10 +172,10 @@ The usual cure is offered with it: a first step "player → this tile".
 Missing for it is one question: **"The player is in …"** (a spot or area; true only while they are). "Visited …", which exists, stays true for ever: a scene for stage 3 would start in the middle of nowhere if the player had been there before.
 The scene starts at the end of the step into the area.
 
-## 8. Skipping (H5.3)
+## 8. Skipping (H5.4)
 - **Hold the menu key** for a second; a small ring in the corner fills. A tap does nothing, so nobody skips by accident. The ring is explained once, the first time the key is tapped in a scene.
 - The screen goes dark for a moment, everything until the **next question or battle**, or the end, is done at once, and the screen comes back: changes made once, people, camera, music, colour and picture where they would be.
-- Every scene has "can be skipped" (default: question 1). A scene without a question or battle and shorter than 5 seconds has nothing to skip.
+- Every scene has "can be skipped" (default: yes). A scene without a question or battle and shorter than 5 seconds has nothing to skip.
 - The world is the same afterwards as after watching. Not an intention but a test: every scene of the tests is watched, skipped at the start and skipped at each step, and everything saved is compared.
 
 ## 9. "Play from here"
@@ -165,8 +183,8 @@ Starts with everyone, the camera and the player where the steps before it left t
 
 ## 10. In the code
 **Data** (all optional or with defaults: existing scenes load and are saved unchanged). Blocks: `walk` (`who`, `to`, `via`, `pace`, `face`, `wait`), `turn` (`who`, `to`, `keep`), `person` (`do`: `appear` / `disappear`, `at`, `direction`, `seconds`),
-`hop`, `elsewhere` (`do`: `show` / `back`, `at`, `seconds`, `name`), `camera` (`do`: `go` / `follow` / `back`, `to`, `seconds`, `soft`, `wait`), `together` (`blocks`; each with `at` seconds and optionally `after` = the id of another one's end). Scene: `cast` (`key`, `name`, `look`), `skip`.
-Roles for skipping (`BLOCK_ROLES`): `walk`, `turn`, `person` are a new role **`place`** (their end is applied, the way there is not); `hop`, `camera`, `elsewhere` are `show`; `together` is `flow`.
+`hop`, `pose` (`who`, `picture`, `frames`, `moving`, `until`), `elsewhere` (`do`: `show` / `back`, `at`, `seconds`, `name`), `camera` (`do`: `go` / `follow` / `back`, `to`, `seconds`, `soft`, `wait`), `together` (`blocks`; each with `at` seconds and optionally `after` = the id of another one's end). Scene: `cast` (`key`, `name`, `look`), `skip`.
+Roles for skipping (`BLOCK_ROLES`): `walk`, `turn`, `person` are a new role **`place`** (their end is applied, the way there is not); `hop`, `camera`, `elsewhere` are `show`; `pose` is `place`; `together` is `flow`.
 Condition `inside` with signals `place.entered` and a new `place.left` (not recorded in memory).
 
 **Game (fork), new files after 816, no PSDK core file changed:**
@@ -181,7 +199,8 @@ Condition `inside` with signals `place.entered` and a new `place.left` (not reco
 **Studio:** `src/utils/map/paths.ts` (the same search and the same rules for the ground), `src/utils/dialogue/sceneMoments.ts` (blocks + where everyone starts + choices → a list of moments: people, camera, screen, picture, music, words),
 `SceneStage.tsx` (what the map canvas shows of a moment), `TogetherLine.tsx`, new entries in `stepLabels.ts`, `SceneBlocks.tsx`, `sceneScript.ts`, `sceneRows.ts`. `MapView.page.tsx` gets `scene`; `MapCanvas` stays the only map.
 
-**Saves:** no new version. The menu is closed during scenes, extras are never saved, positions after a scene are worked out as today.
+**Saves:** version 7: who comes along (`$world.companions`); older saves have nobody. The menu is closed during scenes, extras are never saved, positions after a scene are worked out as today.
+H5.2 is `World::Companions` in a third new file (`4_Systems_819_World_Companions.rb`), effect `companion`, condition `with_player`.
 
 ## 11. Problems Studio shows
 No way to the tile, or from some starts · someone leaves but their place still holds · someone walks who is not there at that point (a "comes in" is missing) · two people end on one tile · the player walks over the map's border · the camera looks beyond
@@ -196,15 +215,16 @@ the edge of a map without neighbours · an extra that is never used · an area s
 | Factions, world state | new question "the player is in …", also usable in lines, quests, jobs and meters |
 | NPC and trainer AI | walkers in a scene are not seen by trainers; H3 inherits walker, search and borrowing |
 | Maps, encounters | no encounters on scene walks; linked maps: people near the border can be borrowed |
-| Save / load | no new version |
+| Save / load | version 7 (who comes along) |
 | Menus, UI editors | the timeline is written so that the screen editor can use it for its animations |
 | PSDK | two new fork files, hooks by `alias_method`; no core file |
 
 ## 13. Parts
 - **H5.1 Walk and look.** Paths, borrowing, extras, walk, turn, come in, leave, hop, camera, in the game and as chips with settings; places picked in the existing window; "Play from here". *The biggest risk (walking) is played first.*
-- **H5.2 The stage.** The map view on a scene, arranging, ▶, "Try every start", scenes that start in an area, "Elsewhere".
-- **H5.3 Together and skipping.** "At the same time" with its timeline; skipping; black bars at top and bottom as one more "Screen" choice.
-- `finish` exists for every step from H5.1 on, so H5.3 adds the key and the ring, not new rules.
+- **H5.2 Coming along, and poses.** Doran walks behind the player on every map, talks, joins and stays behind; pose; "everyone in the picture". Its own part, because a mistake here shows on every map, not only in scenes.
+- **H5.3 The stage.** The map view on a scene, arranging, ▶, "Try every start", scenes that start in an area, "Elsewhere".
+- **H5.4 Together and skipping.** "At the same time" with its timeline; skipping; black bars at top and bottom as one more "Screen" choice.
+- `finish` exists for every step from H5.1 on, so H5.4 adds only the key and the ring, not new rules.
 Then the owner builds one or two real Act 1 scenes as a test, before H3.
 
 ## 14. Tests and targets
@@ -224,13 +244,40 @@ Then the owner builds one or two real Act 1 scenes as a test, before H3.
 4. "Goes on meanwhile" exists beside "At the same time": it needs no timeline and covers most scenes.
 5. No changes inside "At the same time" (the plan had a track for them): nothing in the examples needs one, and it keeps skipping simple.
 
-## 16. Questions for the owner
-1. **Skipping:** can the player skip scenes unless you say no for one? *Claude: yes.* It is what players expect, above all after losing the battle behind a scene.
-2. **Does somebody walk behind the player in Verdia** (Doran, a Pokémon)? *Claude: until you say otherwise they keep following in scenes, as PSDK does it, and "come in / leave" can hide them.* If it is often the case, H5.1 also lets a scene direct them.
-3. **Which Act 1 scene do you want to build first?** The arrest above is Claude's invention from your outline. If yours needs something that is not in section 2, it belongs in this spec now.
+## 16. Answers of the owner (2026-12-28)
+1. **Skipping:** yes, scenes can be skipped unless the author says no for one.
+2. **Somebody walks behind the player:** yes, Doran might. So section 4b is new, and H5.2 is a part of its own.
+3. **First Act 1 scene:** he asked what a good scene needs. Section 17 is Claude's proposal; the story in it is a suggestion, not a decision.
+Also asked for: scenes on another map without the player (section 5b).
+
+## 17. What a good scene needs, and the arrest as the test
+**Craft → what the engine must offer.** Checked against section 2; what was missing is now in it (*).
+| A good scene … | needs |
+|---|---|
+| changes one thing for good (else it is a line, not a scene) | Then; people who are really gone afterwards (4) |
+| shows before it tells | camera, arrivals, sounds before words |
+| has somebody who wants something, and something in the way | words, distance: who steps towards whom, who steps between them |
+| lets people react | turn, bubble, step back, hop, **everyone looks up***, silence (wait, music off) |
+| lets bodies speak | **poses***: kneeling, lying, handing something over; **leading someone away*** |
+| gives the player a part | an answer that is remembered; a start by walking in instead of by a talk |
+| ends on a picture | the camera stays for a second after everyone has left |
+| leaves a mark | lines, places and quests that know it happened |
+| is short | about a minute, a dozen boxes; the scene page counts both |
+
+**The arrest** (proposal):
+1. Player and Doran come home; he walks behind as he has all act. Stepping into the yard starts the scene. *(comes along, area)*
+2. Doran overtakes and stops at the door. It is open. The music stops; a second of nothing. *(walk, turn, music off, wait)*
+3. A knock of boots. The camera goes to the gate: Vex and two guards walk in. *(camera, extras, at the same time)*
+4. Doran steps between them and the player. Neighbours on the road all look over. *(walk, everyone looks)*
+5. Vex asks the *player* where the crates came from: tell the truth · say nothing · "They're mine". Doran answers before it matters, but the game remembers. It pays off when the player becomes an informant. *(question, fact)*
+6. The guards go round both sides; Doran kneels, and looks at his brother, not at Vex. *(at the same time, pose)*
+7. They lead him out. The camera stays on the empty gate, then comes back. *(behind someone, camera)*
+8. The player can walk again, **and nobody walks behind them.** That is the scene; no line has to say it. Doran's bed is empty, the town talks. *(stays behind, places, lines)*
+
+A smaller one to begin with, for H5.1 and H5.2: **morning at home.** Doran waits at the door, walks over, two lines about money, "come on", comes along. About ten steps, and it makes number 8 work.
 
 ## Not in H5
-Schedules, crowds, walking between maps (H3); zoom; weather and light as steps (world kit); several pictures at once; recorded voices; scenes during battles; using the timeline for screens (screen editor).
+A partner in battles; schedules, crowds, walking between maps (H3); zoom; weather and light as steps (world kit); several pictures at once; recorded voices; scenes during battles; using the timeline for screens (screen editor).
 
 ## Playtest H5.1
 1. A scene with Doran: he walks to a tile behind a house. Does he find the way round? Then runs back. Is the pace right?
@@ -244,6 +291,15 @@ Schedules, crowds, walking between maps (H3); zoom; weather and light as steps (
 9. Save afterwards, load: is everyone where they should be?
 
 ## Playtest H5.2
+1. Write "morning at home" (section 17). Does Doran come along?
+2. Walk with him through a door, over the border of two linked maps, round corners, through a narrow path, on the bicycle. Does he ever get stuck or jump?
+3. Talk to him: are they his lines? Add one with "Doran is with the player" and "the player is in …". Does it come?
+4. Save, load. Is he still there? Is nobody standing at his usual place?
+5. A scene in which he walks away from the player and back. Then one in which he stays behind.
+6. A battle, then a Pokémon Center after a loss: is he still with you?
+7. Pose: kneel, two lines, get up.
+
+## Playtest H5.3
 1. Without reading anything: open your scene on the stage and make Vex take another way. Where did you stop or look for something?
 2. Go through the steps with ◀ ▶. Then ▶ Play this scene: is it the same in the game?
 3. Drag someone on the stage, close it: is their place on the map unchanged?
@@ -251,7 +307,7 @@ Schedules, crowds, walking between maps (H3); zoom; weather and light as steps (
 5. An area with "A scene starts here", only at one stage of a quest. Walk in before that stage, then at it, then again.
 6. "Meanwhile" on a map you have never visited, with two people talking, then back. Are you on the same tile? Is the place still unknown to the fly map, and does a quest "reach that map" stay open?
 
-## Playtest H5.3
+## Playtest H5.4
 1. Vex walks and the camera follows while the guards go round Doran. Write it without the timeline first, then with it. Which was easier?
 2. Make Vex's way longer: do the steps that hang on it move along?
 3. Words in the middle of it: read them slowly. Does anything run away from you?
