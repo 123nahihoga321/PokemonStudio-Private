@@ -83,7 +83,7 @@ export type StudioScreenBlock = BlockBase & {
 export const BUBBLES = ['exclamation', 'exclamation2', 'interrogation', 'music', 'love', 'joy', 'sad', 'happy', 'angry', 'sulk', 'nocomment', 'poison'] as const;
 export type StudioBubbleBlock = BlockBase & {
   kind: 'bubble';
-  /** "this" (whoever the scene is about), "player", a character, or a background type ("@sailor": the nearest one) */
+  /** "this" (whoever the scene is about), "player", a character, a background type ("@sailor": the nearest one), or EVERYONE */
   who: string;
   emotion: (typeof BUBBLES)[number];
   wait: boolean;
@@ -146,6 +146,28 @@ export type StudioPersonBlock = BlockBase & {
   seconds: number;
 };
 export type StudioHopBlock = BlockBase & { kind: 'hop'; who: string; times: number; wait: boolean };
+/** All the people in the picture except the player, for looks and bubbles (H5.2) */
+export const EVERYONE = '*';
+/**
+ * A part of another picture, still or moving, until they walk, the pose is ended or the scene is over (H5.2). The picture has 4 x 4 parts, as
+ * those of people who walk: a row for each side (down, left, right, up), four parts in a row
+ */
+export type StudioPoseBlock = BlockBase & {
+  kind: 'pose';
+  do: 'take' | 'end';
+  who: string;
+  /** in graphics/characters */
+  picture: string;
+  /** which row: 0 = the one they look to */
+  direction: 0 | StudioDirection;
+  /** which part of the row, 1 to 4, when it is still */
+  column: number;
+  motion: 'still' | 'loop' | 'once';
+  /** moving: time for the four parts */
+  seconds: number;
+  /** once: the scene goes on when it is done */
+  wait: boolean;
+};
 export type StudioCameraBlock = BlockBase & {
   kind: 'camera';
   /** go: looks at a place, or where someone is now; follow: keeps someone in the middle; back: to the player */
@@ -160,7 +182,7 @@ export type StudioCameraBlock = BlockBase & {
 export type StudioConversationBlock =
   | StudioLineBlock | StudioChoiceBlock | StudioBranchBlock | StudioEffectsBlock | StudioJumpBlock | StudioEndBlock | StudioWaitBlock | StudioSoundBlock
   | StudioScreenBlock | StudioBubbleBlock | StudioPictureBlock | StudioGoToBlock | StudioBattleBlock | StudioSceneBlock
-  | StudioWalkBlock | StudioTurnBlock | StudioPersonBlock | StudioHopBlock | StudioCameraBlock;
+  | StudioWalkBlock | StudioTurnBlock | StudioPersonBlock | StudioHopBlock | StudioPoseBlock | StudioCameraBlock;
 export type StudioConversationBlockKind = StudioConversationBlock['kind'];
 
 /**
@@ -171,7 +193,7 @@ export type StudioConversationBlockKind = StudioConversationBlock['kind'];
 export const BLOCK_ROLES: Record<StudioConversationBlockKind, 'say' | 'show' | 'place' | 'change' | 'flow'> = {
   line: 'say', choice: 'say',
   wait: 'show', bubble: 'show', sound: 'show', screen: 'show', picture: 'show', hop: 'show', camera: 'show',
-  walk: 'place', turn: 'place', person: 'place',
+  walk: 'place', turn: 'place', person: 'place', pose: 'place',
   effects: 'change', go_to: 'change', battle: 'change',
   branch: 'flow', scene: 'flow', jump: 'flow', end: 'flow',
 };
@@ -278,6 +300,18 @@ export const CONVERSATION_BLOCK_VALIDATOR: z.ZodType<StudioConversationBlock, z.
     z.object({ ...BASE, kind: z.literal('hop'), who: WHO, times: z.number().int().min(1).max(5).default(1), wait: z.boolean().default(true) }),
     z.object({
       ...BASE,
+      kind: z.literal('pose'),
+      do: z.enum(['take', 'end']).default('take'),
+      who: WHO,
+      picture: z.string().default(''),
+      direction: z.union([z.literal(0), DIRECTION]).default(0),
+      column: z.number().int().min(1).max(4).default(1),
+      motion: z.enum(['still', 'loop', 'once']).default('still'),
+      seconds: SECONDS.default(1),
+      wait: z.boolean().default(true),
+    }),
+    z.object({
+      ...BASE,
       kind: z.literal('camera'),
       do: z.enum(['go', 'follow', 'back']).default('go'),
       to: SPOT_TARGET_VALIDATOR.nullable().default(null),
@@ -374,6 +408,7 @@ export const peopleIn = (block: StudioConversationBlock): string[] => {
   switch (block.kind) {
     case 'bubble':
     case 'hop':
+    case 'pose':
       return [block.who];
     case 'walk':
       return [block.who, ...target(block.to), ...(block.look && 'who' in block.look ? [block.look.who] : [])];

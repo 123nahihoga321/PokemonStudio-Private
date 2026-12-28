@@ -1,6 +1,7 @@
 import type {
   BUBBLES, StudioBubbleBlock, StudioCameraBlock, StudioConversationBlock, StudioConversationBlockKind, StudioExtra, StudioLook, StudioPersonBlock, StudioScreenBlock, StudioSoundChannel, StudioWalkBlock,
 } from '@modelEntities/conversation';
+import { EVERYONE } from '@modelEntities/conversation';
 import type { StudioDoorTarget } from '@modelEntities/job';
 import { describeCondition, describeEffect } from '@components/world/event/commands/world/worldCommandSummary';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
@@ -32,8 +33,11 @@ export const STEP_LABELS: Record<StudioConversationBlockKind, { icon: string; na
   turn: { icon: '👀', name: 'Look' },
   person: { icon: '👤', name: 'Come in / leave' },
   hop: { icon: '⤴', name: 'Hop' },
+  pose: { icon: '🧎', name: 'Pose' },
   camera: { icon: '🎥', name: 'Camera' },
 };
+/** Somebody comes along with the player, or stays behind: a change like others, but one about people */
+const ALONG = '👣';
 export const SIDES: Record<number, string> = { 2: 'down', 4: 'left', 6: 'right', 8: 'up' };
 
 /** Colours the screen can take; all can be changed afterwards */
@@ -74,6 +78,7 @@ export type StepNames = {
 /** What a chip calls somebody */
 export const personName = (key: string, { data, extras }: Pick<StepNames, 'data' | 'extras'>) => {
   if (key === 'player') return 'player';
+  if (key === EVERYONE) return 'everyone';
   if (key === 'this' || !key) return 'this person';
   if (key.startsWith('+')) return extras?.find((extra) => `+${extra.key}` === key)?.name ?? key.slice(1);
   return data.speakerName(key);
@@ -116,7 +121,7 @@ export const chipOf = ({ block, through }: Step, names: StepNames): { icon: stri
     case 'picture':
       return say(block.do === 'hide' ? 'picture away' : block.file || '?');
     case 'effects':
-      return say(block.effects.map((effect) => describeEffect(effect, data)).join(', ') || 'nothing yet');
+      return say(block.effects.map((effect) => describeEffect(effect, data)).join(', ') || 'nothing yet', block.effects.length && block.effects.every(({ kind }) => kind === 'companion') ? ALONG : icon);
     case 'go_to':
       return say(`${(block.to && names.place(block.to)) || '?'}${through === undefined ? '' : ', through black'}`);
     case 'battle':
@@ -137,6 +142,8 @@ export const chipOf = ({ block, through }: Step, names: StepNames): { icon: stri
       return say(`${personName(block.who, names)} ${block.do === 'disappear' ? 'is gone' : `appears${block.to ? '' : ' ?'}`}`);
     case 'hop':
       return say(`${personName(block.who, names)} hops${block.times > 1 ? ` ${block.times} ×` : ''}`);
+    case 'pose':
+      return say(`${personName(block.who, names)} ${block.do === 'end' ? 'ends the pose' : `poses: ${block.picture.replace(/\.png$/i, '') || '?'}`}`);
     case 'camera':
       if (block.do === 'back') return say('back');
       return say(`${block.do === 'follow' ? 'follows ' : ''}${targetName(block.to, names)}${block.wait ? '' : ' …'}`);
@@ -185,6 +192,11 @@ export const STEP_MENU: MenuEntry[] = [
   { id: 'appear', group: 'People', icon: '👤', name: 'Somebody appears', words: 'come in enter show extra guard', make: block('person') },
   { id: 'gone', group: 'People', icon: '👤', name: 'Somebody is gone', words: 'disappear vanish leave hide', make: block('person', { do: 'disappear' }) },
   { id: 'hop', group: 'People', icon: '⤴', name: 'Somebody hops', words: 'jump joy fright', make: block('hop') },
+  { id: 'pose', group: 'People', icon: '🧎', name: 'Somebody takes a pose', words: 'kneel lie sit hold picture animation', make: block('pose') },
+  { id: 'pose_end', group: 'People', icon: '🧎', name: 'Somebody ends the pose', words: 'stand up picture', make: block('pose', { do: 'end' }) },
+  { id: 'join', group: 'People', icon: ALONG, name: 'Somebody comes along with the player', words: 'follow join companion party walk behind', make: block('effects', { effects: [{ kind: 'companion', do: 'join' }] }) },
+  { id: 'stay', group: 'People', icon: ALONG, name: 'Somebody stays behind', words: 'leave part companion no longer follows', make: block('effects', { effects: [{ kind: 'companion', do: 'leave' }] }) },
+  { id: 'turn_all', group: 'People', icon: '👀', name: 'Everyone looks at somebody', words: 'turn face crowd all', make: block('turn', { who: EVERYONE, look: { who: 'player', away: false } }) },
   { id: 'camera', group: 'Show', icon: '🎥', name: 'Camera looks at a place', words: 'scroll pan view', make: block('camera') },
   { id: 'camera_follow', group: 'Show', icon: '🎥', name: 'Camera follows somebody', words: 'scroll view', make: block('camera', { do: 'follow' }) },
   { id: 'camera_back', group: 'Show', icon: '🎥', name: 'Camera back to the player', words: 'scroll view', make: block('camera', { do: 'back' }) },
@@ -232,7 +244,7 @@ export const namedEntries = ({ data, extras }: StepNames, sounds: SoundFiles, he
     (sounds[channel] ?? []).map((file): MenuEntry => ({ id: `${channel}:${file}`, group: 'Show', icon: '♪', name: `${{ se: 'Sound', me: 'Jingle', bgm: 'Music', bgs: 'Noise' }[channel]} ${file}`, words: channel, make: block('sound', { channel, file }) })),
   ),
   ...data.trainerOptions.map(({ id, label }): MenuEntry => ({ id: `trainer:${id}`, group: 'Change the world', icon: '⚔', name: `Battle with ${label}`, words: `fight trainer ${id}`, make: block('battle', { trainer: id }) })),
-  ...(['this', 'player', ...(extras ?? []).map(({ key }) => `+${key}`), ...data.speakers.map(({ key }) => key)] as string[]).flatMap((key) =>
+  ...(['this', 'player', EVERYONE, ...(extras ?? []).map(({ key }) => `+${key}`), ...data.speakers.map(({ key }) => key)] as string[]).flatMap((key) =>
     (Object.keys(BUBBLE_LABELS) as StudioBubbleBlock['emotion'][]).map((emotion): MenuEntry => {
       const [icon, ...words] = BUBBLE_LABELS[emotion].split(' ');
       return { id: `bubble:${key}:${emotion}`, group: 'Show', icon, name: `Bubble over ${key === 'this' ? 'this person' : key === 'player' ? 'the player' : personName(key, { data, extras })}: ${words.join(' ')}`, words: emotion, make: block('bubble', { who: key, emotion }) };
@@ -280,6 +292,11 @@ export const directedEntries = (query: string, names: StepNames): MenuEntry[] =>
       person(key, 'appear', '👤', 'appears', 'come in enter', appears(key)),
       person(key, 'gone', '👤', 'is gone', 'disappear vanish', appears(key, { do: 'disappear' })),
       person(key, 'hop', '⤴', 'hops', 'jump', block('hop', { who: key })),
+      person(key, 'pose', '🧎', 'takes a pose', 'kneels lies sits picture', block('pose', { who: key })),
+      person(key, 'pose_end', '🧎', 'ends the pose', 'stands up', block('pose', { who: key, do: 'end' })),
+      ...(key === 'this' || /^[a-z]/.test(key) && key !== 'player'
+        ? (['join', 'leave'] as const).map((change) => person(key, change, ALONG, change === 'join' ? 'comes along' : 'stays behind', 'companion follows', block('effects', { effects: [{ kind: 'companion', do: change, ...(key !== 'this' && { who: key }) }] })))
+        : []),
       camera(`follow:${key}`, `follows ${personName(key, names)}`, 'scroll', { do: 'follow', to: { kind: 'person', who: key, side: 'any' } }),
       camera(`go:${key}`, `looks at ${personName(key, names)}`, 'scroll', { to: { kind: 'person', who: key, side: 'any' } }),
     ]),

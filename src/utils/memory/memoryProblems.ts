@@ -50,7 +50,7 @@ const meterProblems = (entry: StudioWorldStateEntry, uses: MemoryUse[], data: Wo
     if (entry.max !== undefined && band.from > entry.max) add(`${band.name} begins at ${band.from}, above the highest value: it is never reached.`);
     if (i && entry.min !== undefined && band.from <= entry.min) add(`${bands[i - 1].name} is never reached: ${band.name} already begins at the lowest value.`);
   });
-  if (entry.scope !== 'character' && meter.bands.some((band) => nobodyIsTold(band.then))) add('The Then of a band tells a fact to “this person”, but nobody is talking then: say who.');
+  if (entry.scope !== 'character' && meter.bands.some((band) => nobodyIsTold(band.then))) add('The Then of a band is about “this person”, but nobody is talking then: say who.');
   meter.bands.forEach((band) => effectProblems(band.then).forEach((problem) => add(`Then of a band: ${problem}`)));
   const { daily, show } = meter;
   if (daily?.when) conditionProblems(daily.when, 'each day, only while').forEach((problem) => add(problem));
@@ -68,7 +68,7 @@ const meterProblems = (entry: StudioWorldStateEntry, uses: MemoryUse[], data: Wo
 };
 
 /** Nobody is talking when these run, so "this person" is nobody */
-const nobodyIsTold = (effects: StudioEffect[]) => effects.some((effect) => effect.kind === 'fact' && (effect.do === 'tell' || effect.do === 'learn') && (!effect.who || effect.who === 'this'));
+const nobodyIsTold = (effects: StudioEffect[]) => effects.some((effect) => (effect.kind === 'companion' || (effect.kind === 'fact' && (effect.do === 'tell' || effect.do === 'learn'))) && (!effect.who || effect.who === 'this'));
 
 const factProblems = (entry: StudioWorldStateEntry, uses: MemoryUse[], outside: boolean, text: (id: number | null) => string, add: (text: string, level?: MemoryProblem['level']) => void) => {
   const { show, heard, knownBy } = entry.fact ?? NEW_FACT;
@@ -95,7 +95,7 @@ const situationProblems = (entry: StudioWorldStateEntry, { data, quests }: Memor
   if (problem) add(problem);
   conditionProblems(when, 'when').forEach((text) => add(text));
   effectProblems(entry.then ?? []).forEach((text) => add(text));
-  if (nobodyIsTold(entry.then ?? [])) add('Its Then tells a fact to “this person”, but nobody is talking then: say who.');
+  if (nobodyIsTold(entry.then ?? [])) add('Its Then is about “this person”, but nobody is talking then: say who.');
   if (leadsTo(when, entry.uid, data)) return add('It leads back to itself: there it counts as false.');
   if ('all' in when && !when.all.length) return add('It has no When, so it is always true.');
   const answers = canBe(when, data, quests);

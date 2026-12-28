@@ -49,7 +49,8 @@ module Yuki
 end
 class Game_CommonEvent; end
 module Scheduler
-  def self.start(*) = nil
+  def self.add_proc(reason, _klass, _name, _priority, &block) = ((@procs ||= {})[reason] ||= []) << block
+  def self.start(reason, *) = @procs&.[](reason)&.each(&:call)
   module EventTasks
     def self.trigger(*) = nil
     def self.on(*) = nil

@@ -1,10 +1,13 @@
-import type { StudioConversation, StudioConversationBlock, StudioWalkBlock, StudioWalkTarget } from '@modelEntities/conversation';
-import { innerLists, walkConversationBlocks } from '@modelEntities/conversation';
+import type { StudioCameraBlock, StudioConversation, StudioConversationBlock, StudioWalkBlock, StudioWalkTarget } from '@modelEntities/conversation';
+import { EVERYONE, innerLists, walkConversationBlocks } from '@modelEntities/conversation';
 import type { StudioDirection } from '@modelEntities/eventPlacements';
 import type { StudioDoorTarget } from '@modelEntities/job';
 import type { StudioMap } from '@modelEntities/map';
 import type { ProjectData } from '@src/GlobalStateProvider';
+import type { StudioEffect } from '@modelEntities/worldLogic';
 import { arrivalOf, mapById } from '@utils/map/mapJobs';
+import { neighbours } from '@utils/map/mapThings';
+import { companionsIn, companionsOf, joining } from '@utils/memory/companions';
 import type { Tile } from '@utils/map/mapEdits';
 import { withSpot } from '@utils/map/mapEdits';
 import { BY, findWay, groundOf, straight, type Ground, type Step } from '@utils/map/paths';
@@ -12,7 +15,7 @@ import { BY, findWay, groundOf, straight, type Ground, type Step } from '@utils/
 // Where people are at each step of a scene (Habitat H5.1), as far as that is certain without playing it: somebody with one place who is
 // always there, somebody who was put on a tile. Used to say how long a walk takes and what cannot work. The stage (H5.3) draws it.
 
-type Data = Partial<Pick<ProjectData, 'maps' | 'characters' | 'eventPlacements' | 'conversations'>>;
+type Data = Partial<Pick<ProjectData, 'maps' | 'mapLinks' | 'characters' | 'characterTypes' | 'eventPlacements' | 'conversations' | 'events' | 'quests' | 'worldStates'>>;
 type Standing = Step & { map: StudioMap };
 /** gone: has left the scene; undefined: nobody knows */
 type Whereabouts = Standing | 'gone' | undefined;
@@ -52,14 +55,19 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
   /** "this person" is the main character, when there is one */
   const keyOf = (who: string) => (who === 'this' || !who ? conversation.character || 'this' : who);
 
-  /** Where they stand before the scene does anything with them: only somebody whose first place has no When is always there */
-  const home = (who: string): Standing | undefined => {
+  /** Whoever comes along with the player at some time may be anywhere (H5.2) */
+  const along = new Set([...companionsOf(data), ...companionsIn(conversation, conversation.character)]);
+
+  /** The first place of somebody, when it has no When: they are always there */
+  const place = (who: string): Standing | undefined => {
     const first = data.characters?.[who]?.places[0];
     const map = first && !first.when ? mapById(project, first.map) : undefined;
     if (!first || !map) return undefined;
     const { x, y, direction } = withSpot(first, data.eventPlacements?.[map.dbSymbol]);
     return { map, x, y, direction };
   };
+  /** Where they stand before the scene does anything with them */
+  const home = (who: string) => (along.has(who) ? undefined : place(who));
   const targets = new Set<string>();
   walkConversationBlocks(conversation.blocks, (block) => block.kind === 'jump' && targets.add(block.target));
 
@@ -143,16 +151,37 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
     note(block.id, { walk: { tiles: way.length, seconds: (way.length * FRAMES[block.pace]) / 60 } });
   };
 
+  /** Who comes along goes to the player by themselves; who stays behind is where they are */
+  const change = (state: State, effects: StudioEffect[]) => joining(effects, conversation.character || 'this').forEach(({ who, joins }) => joins && state.at.set(who, undefined));
+
+  /** The game has one map at a time, and those linked to it: the camera cannot look at another (H5.1; "Elsewhere" is H5.3) */
+  const camera = (state: State, { id, do: action, to }: StudioCameraBlock) => {
+    const player = where(state, 'player');
+    const map = known(player) ? player.map : state.map ?? home(conversation.character)?.map;
+    const at = to?.kind === 'place' && action !== 'back' ? arrival(to.at) : undefined;
+    if (!at || !map || at.map === map || !data.mapLinks) return;
+    if ([map, at.map].some((one, i, both) => neighbours(project, one).some((next) => next.map === both[1 - i]))) return;
+    note(id, { problem: 'The camera cannot look at another map than the one the player is on: the game leaves this step out. Use “Go to” first.' });
+  };
+
   const play = (blocks: StudioConversationBlock[], before: State): State => {
     let state = before;
     for (const block of blocks) {
       // "back to" may come here from anywhere
       if (block.label && targets.has(block.label)) state = { at: new Map(), unsure: true };
+      if (block.kind === 'effects' || block.kind === 'line') change(state, block.effects);
       switch (block.kind) {
+        case 'camera':
+          camera(state, block);
+          break;
+        case 'pose':
+          gone(state, block.id, keyOf(block.who));
+          break;
         case 'walk':
           walk(state, block);
           break;
         case 'turn': {
+          if (block.who === EVERYONE) break;
           const who = keyOf(block.who);
           gone(state, block.id, who);
           const at = where(state, who);
@@ -192,7 +221,11 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
         default: {
           const lists = innerLists(block);
           if (!lists.length) break;
-          const ends = lists.map((list) => play(list, { ...state, at: new Map(state.at) }));
+          const ends = lists.map((list, i) => {
+            const inside = { ...state, at: new Map(state.at) };
+            if (block.kind === 'choice') change(inside, block.options[i].effects);
+            return play(list, inside);
+          });
           const everyone = new Set(ends.flatMap(({ at }) => [...at.keys()]));
           const agree = (who: string) => {
             const [first, ...others] = ends.map((end) => where(end, who));
@@ -206,7 +239,7 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
     return state;
   };
   const end = play(conversation.blocks, { at: new Map(), unsure: false });
-  staying(conversation, keyOf, end, home, nameOf, note);
+  staying(conversation, keyOf, end, place, nameOf, note, along);
   return notes;
 };
 
@@ -218,12 +251,18 @@ const staying = (
   home: (who: string) => Standing | undefined,
   nameOf: (who: string) => string,
   note: (id: string, more: MomentNote) => void,
+  along: Set<string>,
 ) => {
   const last = new Map<string, string>();
+  const left = new Set<string>();
   walkConversationBlocks(conversation.blocks, (block) => {
+    const effects = block.kind === 'effects' || block.kind === 'line' ? block.effects : block.kind === 'choice' ? block.options.flatMap((option) => option.effects) : [];
+    joining(effects, conversation.character || 'this').forEach(({ who, joins }) => !joins && left.add(who));
     if ((block.kind === 'person' && block.do === 'disappear') || (block.kind === 'walk' && block.to?.kind === 'out')) last.set(keyOf(block.who), block.id);
   });
   last.forEach((id, who) => {
+    if (along.has(who) && !left.has(who) && end.at.get(who) === 'gone')
+      return note(id, { hint: `${nameOf(who)} comes along with the player at some time. If that is so here, they are back with the player after the scene: add “${nameOf(who)} stays behind”.` });
     const place = home(who);
     if (place && end.at.get(who) === 'gone') note(id, { hint: `${nameOf(who)}’s place still holds after the scene: they are back there as soon as nobody looks. If they should stay away, give that place a When.` });
   });

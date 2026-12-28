@@ -80,7 +80,7 @@ export const ScenePageStyle = styled.div<{ $side: number }>`
     font-style: italic;
   }
   && .same .speaker {
-    opacity: 0.45;
+    opacity: 0.6;
   }
   && .line:hover .speaker,
   && .line:focus-within .speaker {
@@ -430,6 +430,25 @@ export const ScenePageStyle = styled.div<{ $side: number }>`
   }
   .settings .form > strong {
     display: none;
+  }
+  .poses {
+    display: grid;
+    grid-template-columns: repeat(4, 48px);
+    gap: 2px;
+    margin: 6px 0;
+  }
+  .poses button {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    padding: 2px;
+    opacity: 0.6;
+  }
+  .poses button[aria-pressed='true'] {
+    opacity: 1;
+    border-color: var(--primary);
   }
   .extra {
     display: flex;

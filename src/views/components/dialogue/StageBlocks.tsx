@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import type { StudioCameraBlock, StudioConversationBlock, StudioHopBlock, StudioLook, StudioPersonBlock, StudioPersonTarget, StudioPlaceTarget, StudioTurnBlock, StudioWalkBlock, StudioWalkTarget } from '@modelEntities/conversation';
-import { walkConversationBlocks } from '@modelEntities/conversation';
+import type { StudioCameraBlock, StudioConversationBlock, StudioHopBlock, StudioLook, StudioPersonBlock, StudioPersonTarget, StudioPlaceTarget, StudioPoseBlock, StudioTurnBlock, StudioWalkBlock, StudioWalkTarget } from '@modelEntities/conversation';
+import { EVERYONE, walkConversationBlocks } from '@modelEntities/conversation';
 import type { StudioDirection } from '@modelEntities/eventPlacements';
 import type { StudioDoorTarget } from '@modelEntities/job';
 import { NumberField } from '@components/worldLogic/fields';
+import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
+import { Sprite } from '@components/world/mapView/Sprite';
 import { useOpenUsage } from '@hooks/useProjectUsage';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { personName } from '@utils/dialogue/stepLabels';
@@ -204,7 +206,7 @@ const PersonField = ({ who, to, onChange, side = true }: { who: string; to: Stud
 export const TurnForm = ({ block, set }: Form<StudioTurnBlock>) => (
   <>
     <div className="form">
-      <WhoField label="Who looks" value={block.who} onChange={(who) => set({ who })} />
+      <WhoField label="Who looks" everyone value={block.who} onChange={(who) => set({ who })} />
       <LookField who={block.who} look={block.look} onChange={(look) => look && set({ look })} />
     </div>
     {'who' in block.look && (
@@ -214,6 +216,7 @@ export const TurnForm = ({ block, set }: Form<StudioTurnBlock>) => (
         </label>
       </div>
     )}
+    {block.who === EVERYONE && <div className="muted">Everybody the camera shows except the player: named people, background people, extras. Whoever is walking walks on.</div>}
     {block.who === 'player' && <div className="muted">From here on the player no longer turns to whoever speaks.</div>}
   </>
 );
@@ -276,6 +279,63 @@ export const HopForm = ({ block, set }: Form<StudioHopBlock>) => (
   </div>
 );
 
+const MOTIONS: Record<StudioPoseBlock['motion'], string> = { still: 'stays still', loop: 'moves again and again', once: 'moves once, then stays' };
+/** A part of a picture with 4 x 4 of them, picked by looking at it */
+export const PoseForm = ({ block, set }: Form<StudioPoseBlock>) => {
+  const { do: action, who, picture, direction, column, motion } = block;
+  return (
+    <>
+      <div className="form">
+        <WhoField label="Who" value={who} onChange={(next) => set({ who: next })} />
+        <select aria-label="Pose begins or ends" value={action} onChange={(e) => set({ do: e.target.value as StudioPoseBlock['do'] })}>
+          <option value="take">takes a pose</option>
+          <option value="end">ends the pose</option>
+        </select>
+        {action === 'take' && <ProjectFileField label="Picture of the pose" folder="graphics/characters" extensions={['.png']} value={picture} onChange={(next) => set({ picture: next })} />}
+      </div>
+      {action === 'take' && (
+        <>
+          {picture && (
+            <div role="group" aria-label="Parts of the picture" className="poses">
+              {DIRECTIONS.map(([row]) =>
+                [1, 2, 3, 4].map((part) => {
+                  const shown = (direction === 0 || direction === row) && (motion !== 'still' || part === column);
+                  return (
+                    <button key={`${row}${part}`} type="button" aria-label={`Row ${row / 2}, part ${part}`} aria-pressed={shown} onClick={() => set({ column: part, ...(direction !== 0 && { direction: row }) })}>
+                      <Sprite name={picture} direction={row} column={part - 1} fit={40} />
+                    </button>
+                  );
+                }),
+              )}
+            </div>
+          )}
+          <div className="form">
+            <select aria-label="Which row" value={direction ? 'one' : 'side'} onChange={(e) => set({ direction: e.target.value === 'one' ? 2 : 0 })}>
+              <option value="side">the row of the side they look to</option>
+              <option value="one">always the same row: click it above</option>
+            </select>
+            <select aria-label="How it moves" value={motion} onChange={(e) => set({ motion: e.target.value as StudioPoseBlock['motion'] })}>
+              {(Object.keys(MOTIONS) as StudioPoseBlock['motion'][]).map((key) => (
+                <option key={key} value={key}>
+                  {MOTIONS[key]}
+                </option>
+              ))}
+            </select>
+            {motion !== 'still' && (
+              <>
+                <span className="muted">the row in</span> <Seconds label="How long" value={block.seconds} onChange={(seconds) => set({ seconds })} />
+              </>
+            )}
+            {motion === 'once' && <Meanwhile value={block.wait} onChange={(wait) => set({ wait })} />}
+          </div>
+        </>
+      )}
+      <div className="muted">{action === 'take' ? 'Until they walk, “ends the pose”, or the end of the scene. The picture has four rows of four parts, as those of people who walk.' : 'They look as before.'}</div>
+      <Moment id={block.id} who={who} />
+    </>
+  );
+};
+
 export const CameraForm = ({ block, set }: Form<StudioCameraBlock>) => (
   <>
     <div className="form">
@@ -303,6 +363,6 @@ export const CameraForm = ({ block, set }: Form<StudioCameraBlock>) => (
       </select>
       <Meanwhile value={block.wait} onChange={(wait) => set({ wait })} />
     </div>
-    {block.do !== 'back' && <div className="muted">It stays there until “back to the player” or the end of the scene.</div>}
+    {block.do !== 'back' && <div className="muted">On the map the player is on, or one linked beside it. It stays there until “back to the player” or the end of the scene.</div>}
   </>
 );

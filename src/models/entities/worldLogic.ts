@@ -64,6 +64,8 @@ export const CONDITION_LEAF_VALIDATOR = z.discriminatedUnion('kind', [
     count: z.number().int().positive().optional(),
     window: MEMORY_WINDOW.optional(),
   }),
+  // somebody comes along with the player (H5.2); who: a character, "this" or nothing = whoever is asked
+  z.object({ kind: z.literal('with_player'), who: z.string().optional() }),
   z.object({ kind: z.literal('period'), periods: z.array(z.enum(PERIODS)) }),
   z.object({ kind: z.literal('weather'), weathers: z.array(z.enum(WEATHERS)) }),
   z.object({ kind: z.literal('map'), maps: z.array(z.number().int().nonnegative()) }),
@@ -112,6 +114,8 @@ export const EFFECT_VALIDATOR = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('fact'), uid: z.number().int().positive(), do: z.enum(FACT_CHANGES), who: z.string().optional() }),
   // the player's card (H4.4); region: 1 when not said, as in the badge question; take: lost again
   z.object({ kind: z.literal('badge'), badge: z.number().int().min(1).max(8), region: z.number().int().min(1).max(6).optional(), take: z.boolean().optional() }),
+  // somebody walks with the player from now on, or stays behind (H5.2); who as above: whoever is talking
+  z.object({ kind: z.literal('companion'), do: z.enum(['join', 'leave']), who: z.string().optional() }),
   // its button in the menu
   z.object({ kind: z.literal('pokedex') }),
   z.object({ kind: z.literal('heal_party') }),
@@ -159,6 +163,8 @@ export const newConditionLeaf = (kind: StudioConditionLeafKind, firstUid = 1): S
       return { kind, percent: 50 };
     case 'happened':
       return { kind, signal: 'character.talked' };
+    case 'with_player':
+      return { kind };
     case 'period':
       return { kind, periods: ['night'] };
     case 'weather':
@@ -193,6 +199,8 @@ export const newEffect = (kind: StudioEffectKind, firstUid = 1): StudioEffect =>
       return { kind, quest: '', action: 'start' };
     case 'badge':
       return { kind, badge: 1 };
+    case 'companion':
+      return { kind, do: 'join' };
     case 'pokedex':
     case 'heal_party':
       return { kind };

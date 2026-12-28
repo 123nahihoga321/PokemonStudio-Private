@@ -2,7 +2,7 @@ import React from 'react';
 import { EFFECT_VALIDATOR, newEffect, NO_ENTRY, QUEST_EFFECT_ACTIONS, type StudioEffect, type StudioEffectKind } from '@modelEntities/worldLogic';
 import { bandIndex, type StudioWorldStateEntry } from '@modelEntities/worldState';
 import type { WorldLogicData } from './worldLogicData';
-import { FactChange } from './FactFields';
+import { CharacterSelect, FactChange } from './FactFields';
 import { PickSelect } from './PickSelect';
 import { StatePicker } from './StatePicker';
 import { NumberField, ObjectiveSelect, OwnerInput, QuestWordSelect, StateValueInput, SymbolInput, zodProblems } from './fields';
@@ -18,6 +18,7 @@ export const EFFECT_KIND_LABELS: Record<StudioEffectKind, string> = {
   money: 'Give / take money',
   give_pokemon: 'Give Pokémon',
   quest: 'Quest',
+  companion: 'Somebody comes along / stays behind',
   heal_party: 'Heal the party',
   badge: 'Give a badge',
   pokedex: 'Give the Pokédex',
@@ -256,6 +257,17 @@ const EffectFields = ({ value, onChange, data, silent }: { value: StudioEffect; 
           <label title="The player loses it instead">
             <input type="checkbox" checked={!!value.take} onChange={(e) => onChange({ ...value, take: e.target.checked || undefined })} /> take it away
           </label>
+        </>
+      );
+    case 'companion':
+      return (
+        <>
+          <CharacterSelect value={value.who} onChange={(who) => onChange({ kind: 'companion', do: value.do, who })} data={data} />
+          <select aria-label="Comes along or stays" value={value.do} onChange={(e) => onChange({ ...value, do: e.target.value as typeof value.do })}>
+            <option value="join">comes along with the player</option>
+            <option value="leave">stays behind</option>
+          </select>
+          <span className="muted">{value.do === 'join' ? 'on every map, with their own lines, until they stay behind' : 'here until nobody looks, then where their places say'}</span>
         </>
       );
     case 'pokedex':

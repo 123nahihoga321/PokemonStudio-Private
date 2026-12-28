@@ -8,6 +8,7 @@ import { answerIn, collectFacts, type Situation } from '@utils/lines/situation';
 import { activePlace, presenceConditions, type MapThing } from '@utils/map/mapThings';
 import type { MemoryUse } from '@utils/quests/questUsage';
 import { listAt, locate } from './blockTree';
+import { withPlayer } from '@utils/map/mapThings';
 
 // "Play this scene" (H4.5b): who the scene is about, what steps before the first one left behind, and what the author should know
 // before the game starts. The game finds the tile itself (World::ScenePlay): only it knows for sure where someone stands.
@@ -79,10 +80,17 @@ export const peopleOfScene = (data: Data, names: WorldLogicData, scene: string, 
 const leave = (left: SceneBefore, block: StudioConversationBlock, conversations: Conversations, inside: string[]): SceneBefore => {
   switch (block.kind) {
     case 'go_to':
-      return block.to ? { ...left, goTo: block.to, stage: undefined } : left;
+      // people are where their places say again; who came along is there too
+      return block.to ? { ...left, goTo: block.to, stage: left.stage?.filter(({ kind }) => kind === 'effects') } : left;
+    case 'effects':
+    case 'line': {
+      const effects = block.effects.filter(({ kind }) => kind === 'companion');
+      return effects.length ? { ...left, stage: [...(left.stage ?? []), { id: block.id, kind: 'effects', effects }] } : left;
+    }
     case 'walk':
     case 'turn':
     case 'person':
+    case 'pose':
     case 'camera':
       // done at once when the game starts. Extras belong to the scene they are in: those of a scene inside this one are not known out here
       return inside.length && peopleIn(block).some((who) => who.startsWith('+')) ? left : { ...left, stage: [...(left.stage ?? []), block] };
@@ -107,7 +115,7 @@ export const leftBefore = (blocks: Blocks, id: string, conversations: Conversati
   const way: Blocks[] = [];
   for (let at = locate(blocks, id); at; at = at.list ? locate(blocks, at.list.block) : undefined) way.unshift(at.items.slice(0, at.index));
   const left = way.flat().reduce((now, block) => leave(now, block, conversations, []), {} as SceneBefore);
-  return Object.fromEntries(Object.entries(left).filter(([, value]) => value !== undefined));
+  return Object.fromEntries(Object.entries(left).filter(([, value]) => value !== undefined && !(Array.isArray(value) && !value.length)));
 };
 
 /** The block "from here" begins with: the first of the chosen steps, or the first behind the chosen answer */
@@ -139,5 +147,5 @@ export const isAround = (data: ProjectData, names: WorldLogicData, who: string, 
   const facts = collectFacts(presenceConditions(data, [thing]), names, data.quests ?? {}, who);
   if (facts.some(({ id }) => /^(chance|script|map)(:|$)/.test(id))) return undefined;
   const holds = answerIn({ ...situationFor(checkpoint, facts, () => [who]), ...changes }, facts, names);
-  return character ? !!activePlace(character, holds) : holds(placement?.here ?? null);
+  return character ? holds(withPlayer(character)) || !!activePlace(character, holds) : holds(placement?.here ?? null);
 };

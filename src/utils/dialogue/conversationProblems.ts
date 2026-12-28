@@ -1,5 +1,5 @@
 import { characterPortrait, type StudioCharacter } from '@modelEntities/character';
-import { innerLists, peopleIn, walkConversationBlocks, type StudioConversation, type StudioConversationBlock, type StudioWalkTarget } from '@modelEntities/conversation';
+import { EVERYONE, innerLists, peopleIn, walkConversationBlocks, type StudioConversation, type StudioConversationBlock, type StudioWalkTarget } from '@modelEntities/conversation';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
@@ -11,7 +11,7 @@ export const EMPTY_CONVERSATION = 'The scene is empty.';
 export type ConversationProblem = { blockId?: string; text: string };
 
 /** What a scene can name besides characters */
-export type SceneSurroundings = Partial<Pick<ProjectData, 'conversations' | 'trainers' | 'pokemon' | 'maps' | 'characterTypes' | 'eventPlacements'>> & { /** how people are called; else by their symbol */ nameOf?: (who: string) => string };
+export type SceneSurroundings = Partial<Pick<ProjectData, 'conversations' | 'trainers' | 'pokemon' | 'maps' | 'mapLinks' | 'characterTypes' | 'eventPlacements' | 'events' | 'quests' | 'worldStates'>> & { /** how people are called; else by their symbol */ nameOf?: (who: string) => string };
 
 /** Does playing `from` lead back to `scene`? */
 const playsAgain = (scene: string, from: string, scenes: Record<string, StudioConversation>, seen = new Set<string>()): boolean => {
@@ -55,7 +55,7 @@ export const conversationProblems = (
     return around.nameOf?.(who) ?? who;
   };
   const exists = (who: string) => {
-    if (who === 'this' || who === 'player' || !who) return true;
+    if (who === 'this' || who === 'player' || who === EVERYONE || !who) return true;
     if (who.startsWith('+')) return extras.some(({ key }) => `+${key}` === who);
     return who.startsWith('@') ? !around.characterTypes || !!around.characterTypes[who.slice(1)] : !!characters[who];
   };
@@ -150,6 +150,9 @@ export const conversationProblems = (
       case 'camera':
         if (block.do !== 'back' && !block.to) add(block.do === 'follow' ? 'Choose whom the camera follows.' : 'Choose what the camera looks at.');
         if (block.do !== 'back') place(block.to, add);
+        break;
+      case 'pose':
+        if (block.do === 'take' && !block.picture) add('No picture is chosen for the pose: the step is left out.');
         break;
       case 'wait':
       case 'screen':

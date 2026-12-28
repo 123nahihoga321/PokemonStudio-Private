@@ -1,6 +1,6 @@
 # Habitat H5 — Cutscenes
 
-Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 built and tested 2026-12-28, waiting for the owner's playtest**; section 18 says how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
+Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 done, playtested OK 2026-12-28 (section 18). H5.2 built and tested 2026-12-28, waiting for the owner's playtest (section 19)**; both sections say how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
 opened on a scene) and scenes that start in an area; H5.4 things at the same time, and skipping.
 Follows H4.4 (`H4_MEMORY_AND_CONSOLIDATION.md`, sections 8 and 19) and H4.5 (`H4_5_SCENE_PAGE.md`, section 4). H3 (schedules) comes next and uses the same walking.
 
@@ -310,6 +310,30 @@ A smaller one to begin with, for H5.1 and H5.2: **morning at home.** Doran waits
 frames), "no way" there about 110 drawn frames; a borrowed walker 0.01 ms a frame.
 **Untested until the playtest:** everything on the screen (extras' pictures and shadows, how smooth the camera is, what is in front of what), linked maps, a Pokémon that follows, a player on a bicycle or surfing, the feel of the pace.
 
+## 19. H5.2 as built (2026-12-28)
+**Then:** "Somebody comes along / stays behind" (effect `companion`: `do` join / leave, `who`), in every Then and as a step of a scene (👣). **When:** "Somebody is with the player" (`with_player`: `who`). **Steps:** Pose, and "everyone in the picture" (`*`) for looks and bubbles.
+
+**How it works**
+- `World::Companions` (819). `$world.companions` = who, in order (save version 7). It is the character's own event (`World::PlacedEvent#companion`), made on every map by `World::Stage.present`; `World::Places` leaves their places out on the current map and on linked ones.
+- They walk in PSDK's own line (`set_follower`): ledges, slopes and stairs are its business, and a Pokémon that follows is behind them. Ours is what PSDK lacks: coming up to the player (`World::Paths`), being there on every map (`on_warp_end`), over the border of linked maps
+  without a jump, after a scene, and being left out on a bike, on water, on a rock face or while the player is not shown.
+- More than 3 tiles behind = lost: they walk up again; after 15 seconds, or with no way at all, they are put behind the player.
+- A scene borrows them as everybody else. "Comes along" in a scene ends the borrowing at once (they set out while the scene goes on); "stays behind" leaves them where the scene has them.
+- They keep nobody from passing, but can be talked to, also the second and third. Their own jobs (trainer's sight, blocking a path) rest meanwhile. Barks at most every 30 seconds.
+- **Pose** (`Stage::Pose`): a part of any walking picture (4 x 4 parts), picked in Studio by clicking it; the row of the side they look to, or always one row; still, again and again, or once. Until they walk, "ends the pose", or the end. A state change does not end it.
+- Studio: `src/utils/memory/companions.ts` finds who comes along anywhere in the project. Nobody can say where such a character is without knowing the moment, so `sceneMoments.ts` claims nothing about them ("no way", "on another map" would be false alarms).
+  The map view asks "Doran is with the player" in "As if" only for them; then their tile is empty. Checkpoints: fact `with:doran`.
+
+**Different from the spec**
+- The pose is not a picture for one step with an end inside it, but two entries: "takes a pose" and "ends the pose" (as for the screen).
+- "Everyone" leaves out the player, signs, doors, items and extras that are things (a picture of their own), and whoever is walking.
+- **Also here: Studio warns when the camera is told to look at another map** (missing in H5.1, found by the owner). It says so when it knows which map the scene is on.
+- "The player is in …" (playtest 3) comes with H5.3; "the player is on the map" exists.
+
+**Tests:** `custom/tests/world/world_companions_test.rb` (PSDK's real followers, characters, player and `Yuki::FollowMe`; 150 random journeys with joining, leaving, doors, bikes, scenes), six in `scene_play_checks.rb`, `custom/tests/render/scene_along.tsx` (23), `custom/tests/scenes/along.mjs`
+("Morning at home" written with keyboard and mouse, then played by the game's code). Shared driver of both stage tests: `stage_driver.rb`. Speed: 0.00007 ms a frame with nobody along, 0.002 ms with two.
+**Untested until the playtest:** pictures on the screen (who is drawn in front of whom on one tile, shadows, the first moment after a door), real slopes, stairs, ice and bridges, real linked maps, getting on and off a real bike, a battle and what follows a lost one.
+
 ## Not in H5
 A partner in battles; schedules, crowds, walking between maps (H3); zoom; weather and light as steps (world kit); several pictures at once; recorded voices; scenes during battles; using the timeline for screens (screen editor).
 
@@ -327,7 +351,7 @@ A partner in battles; schedules, crowds, walking between maps (H3); zoom; weathe
 ## Playtest H5.2
 1. Write "morning at home" (section 17). Does Doran come along?
 2. Walk with him through a door, over the border of two linked maps, round corners, through a narrow path, on the bicycle. Does he ever get stuck or jump?
-3. Talk to him: are they his lines? Add one with "Doran is with the player" and "the player is in …". Does it come?
+3. Talk to him: are they his lines? Add one with "Doran is with the player" and "the player is on the map …". Does it come?
 4. Save, load. Is he still there? Is nobody standing at his usual place?
 5. A scene in which he walks away from the player and back. Then one in which he stays behind.
 6. A battle, then a Pokémon Center after a loss: is he still with you?

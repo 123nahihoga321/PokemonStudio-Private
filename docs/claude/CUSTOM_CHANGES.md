@@ -65,6 +65,8 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_812_World_Checkpoints.rb` (H4.5b) | Reads `scene` of the start; `Checkpoints.tell`; `Scene_Map#update` also calls `ScenePlay.frame` |
 | `scripts/4_Systems_817_World_Paths.rb` (new, H5.1) | `World::Paths`: the search for a way, with a budget of time per drawn frame; `World::Scout`. Alias on `Scene_Map#update` |
 | `scripts/4_Systems_818_World_Stage.rb` (new, H5.1), `script_index.txt` (after 816) | `World::Stage`: people a scene borrows, extras, the camera. Aliases on `Game_Character#update`, `Game_Event#refresh_page`, `Game_Player#update`, `#look_to`, `#update_scroll_map`, `Game_Map#save_events`, `Scene_Map#update_map_logic` |
+| `scripts/4_Systems_819_World_Companions.rb` (new, H5.2), `script_index.txt` (after 818) | `World::Companions`: who comes along with the player. Alias on `Scene_Map#update_map_logic`; a task at `on_warp_end` (after PSDK's own followers). Uses PSDK's `set_follower` and works with `Yuki::FollowMe`; no core file changed |
+| 805, 806, 807, 810, 811, 812, 815, 816, 818 (H5.2) | Effect `companion`, question `with_player`, save version 7; `PlacedEvent#companion` (talk, depth); fewer barks; their places and jobs rest; checkpoint fact `with:`; blocks `pose` and "everyone"; `Stage::Pose`, `Stage.present`, `Stage.step` |
 | 807, 809, 810, 815, 816 (H5.1) | Extras of a scene (`cast`); borrowed people stay where they are in the dark, and over a border; the new blocks and the end of a scene; people and camera of a start from a step |
 | `scripts/4_Systems_805_World.rb` (H4.1) | `Signals.quietly`, `quiet?`: nothing is announced or recorded inside |
 | `scripts/4_Systems_808_World_Quests.rb` (H4.1) | `Quests.place_of`, `put`, `mark`: read and set where a quest is, without effects |
@@ -356,6 +358,14 @@ Spec, how it was built, playtest: `docs/claude/milestones/H5_CUTSCENES.md` (sect
 | `lineEdits.ts`, `useSceneSource.ts` | Extras of a scene inside a line |
 | Tests | `custom/tests/world/world_stage_test.rb`, `paths_checks.rb`, `stage_studio.rb`; `custom/tests/render/scene_ways.tsx`, `scene_stage.tsx`; `custom/tests/scenes/stage.mjs`; `event_harness.rb` loads every file of the World system |
 
+## Y. Habitat H5.2: somebody comes along, poses (2026-12-28)
+Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 4b and 19.
+- `src/models/entities/worldLogic.ts`: condition `with_player`, effect `companion`; editors in `ConditionEditor.tsx`, `EffectEditor.tsx`, `CharacterSelect` in `FactFields.tsx`; words in `worldCommandSummary.ts`; fact `with:<character>` in `situation.ts` and `checkpointFacts.ts`.
+- `src/utils/memory/companions.ts` (new): who comes along anywhere in the project (each part read once). Used by `mapThings.ts` (`withPlayer`, `activePlace`), `sceneMoments.ts`, `scenePlay.ts`.
+- `src/models/entities/conversation.ts`: block `pose`, `EVERYONE`; `PoseForm` in `StageBlocks.tsx`; `Sprite` can show any part of a row; menu, chips and text form (`[pose doran kneeling 2, row left]`).
+- `sceneMoments.ts`: the camera on another map is a problem; somebody who leaves the picture while they come along is a hint.
+- Tests: `world_companions_test.rb`, `stage_driver.rb` (new, shared with `world_stage_test.rb`), `scene_along.tsx`, `scenes/along.mjs`. The browser tests need `CHROMIUM=/path/to/chrome` here.
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -381,4 +391,4 @@ Spec, how it was built, playtest: `docs/claude/milestones/H5_CUTSCENES.md` (sect
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-The owner's playtest of H5.1, then H5.2 (somebody comes along; poses). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+The owner's playtest of H5.2, then H5.3 (the stage, scenes that start in an area, "Elsewhere"). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".

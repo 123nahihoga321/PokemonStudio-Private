@@ -20,12 +20,13 @@ import type { StudioDoorTarget } from '@modelEntities/job';
 //   [turn player left]  [turn lyra to vex, keeps]  [turn vex away from player]
 //   [appear vex 12 7 8 down, 0.5 s]  [appear +guard next to vex]  [gone vex, 0.5 s]
 //   [hop lyra 2]
+//   [pose doran kneeling 2]  [pose doran kneeling 2, row left]  [pose vex laughing, loops, 0.5 s]  [pose doran fall, once, go on]  [pose doran over]
 //   [camera 12 7 8, 2 s, evenly]  [camera on vex]  [camera follows vex, go on]  [camera back, 0.5 s]
 //
 // "go on" = the scene does not wait for it. What the short form cannot say is written as [block {json}].
 
-type Short = Extract<StudioConversationBlock, { kind: 'wait' | 'sound' | 'screen' | 'bubble' | 'picture' | 'go_to' | 'battle' | 'scene' | 'walk' | 'turn' | 'person' | 'hop' | 'camera' }>;
-const SHORT_KINDS = ['wait', 'sound', 'screen', 'bubble', 'picture', 'go_to', 'battle', 'scene', 'walk', 'turn', 'person', 'hop', 'camera'];
+type Short = Extract<StudioConversationBlock, { kind: 'wait' | 'sound' | 'screen' | 'bubble' | 'picture' | 'go_to' | 'battle' | 'scene' | 'walk' | 'turn' | 'person' | 'hop' | 'pose' | 'camera' }>;
+const SHORT_KINDS = ['wait', 'sound', 'screen', 'bubble', 'picture', 'go_to', 'battle', 'scene', 'walk', 'turn', 'person', 'hop', 'pose', 'camera'];
 export const isSceneBlock = (block: StudioConversationBlock): block is Short => SHORT_KINDS.includes(block.kind);
 
 const CHANNEL_WORDS: Record<StudioSoundChannel, string> = { se: 'sound', me: 'jingle', bgm: 'music', bgs: 'noise' };
@@ -36,7 +37,7 @@ export const BATTLE_WORDS = { won: 'win', lost: 'lose', away: 'flee' } as const;
 export type BattleWord = keyof typeof BATTLE_WORDS;
 export const isBattleWord = (text: string): text is BattleWord => text in BATTLE_WORDS;
 
-const COMMAND = /^\[(wait|sound|jingle|music|noise|stop|map music|cry|screen|bubble|picture|go to|play|battle|block|walk|turn|appear|gone|hop|camera)\b\s*([\s\S]*)\]$/;
+const COMMAND = /^\[(wait|sound|jingle|music|noise|stop|map music|cry|screen|bubble|picture|go to|play|battle|block|walk|turn|appear|gone|hop|pose|camera)\b\s*([\s\S]*)\]$/;
 /** Is this whole line one of the commands above? */
 export const looksLikeCommand = (text: string) => COMMAND.test(text);
 
@@ -72,6 +73,8 @@ export const readCommand = (line: string): { block: Omit<Short, 'id'> } | { prob
     else if (word === 'walk' && readLook(option.replace(/^looks /, ''), option.startsWith('looks '))) more.look = readLook(option.replace(/^looks /, ''), true);
     else if (word === 'turn' && option === 'keeps') more.keep = true;
     else if (word === 'camera' && option === 'evenly') more.soft = false;
+    else if (word === 'pose' && option in MOTION_WORDS) more.motion = MOTION_WORDS[option];
+    else if (word === 'pose' && FACINGS[option.replace(/^row /, '')] && option.startsWith('row ')) more.direction = FACINGS[option.slice(4)];
     else if (option === 'may lose') more.canLose = true;
     else if (option === 'no escape') more.canFlee = false;
     else if (option) bad = option;
@@ -83,6 +86,7 @@ export const readCommand = (line: string): { block: Omit<Short, 'id'> } | { prob
 };
 const withoutId = ({ id: _, ...block }: Short) => ({ block });
 
+const MOTION_WORDS: Record<string, string> = { loops: 'loop', once: 'once' };
 const PACE_WORDS: Record<string, string> = { runs: 'run', slowly: 'slow' };
 /** "left", "to vex", "at vex", "away from vex" */
 const readLook = (words: string, asked = true): Record<string, unknown> | undefined => {
@@ -154,6 +158,11 @@ const make = (word: string, main: string, words: string[]): Record<string, unkno
       return words.length === 1 ? { kind: 'person', do: 'disappear', who: words[0] } : undefined;
     case 'hop':
       return words[0] ? { kind: 'hop', who: words[0], times: Number(words[1] ?? 1) } : undefined;
+    case 'pose': {
+      const [who, picture, column] = words;
+      if (!picture || words.length > 3) return undefined;
+      return picture === 'over' && words.length === 2 ? { kind: 'pose', do: 'end', who } : { kind: 'pose', do: 'take', who, picture, column: Number(column ?? 1) };
+    }
     case 'camera': {
       if (main === 'back') return { kind: 'camera', do: 'back' };
       const [, how, who] = /^(on|follows) (\S+)$/.exec(main) ?? [];
@@ -214,6 +223,15 @@ const shortForm = (block: Short): string | undefined => {
     }
     case 'hop':
       return line(`hop ${block.who}${block.times > 1 ? ` ${block.times}` : ''}`, !block.wait && 'go on');
+    case 'pose':
+      if (block.do === 'end') return line(`pose ${block.who} over`);
+      return line(
+        `pose ${block.who} ${block.picture}${block.column > 1 ? ` ${block.column}` : ''}`,
+        !!block.direction && `row ${sideWord(block.direction)}`,
+        block.motion !== 'still' && (block.motion === 'loop' ? 'loops' : 'once'),
+        block.seconds !== 1 && `${block.seconds} s`,
+        !block.wait && 'go on',
+      );
     case 'camera': {
       const what = block.do === 'back' ? 'back' : block.to?.kind === 'person' ? `${block.do === 'follow' ? 'follows' : 'on'} ${block.to.who}` : block.to && targetWords(block.to);
       return what ? line(`camera ${what}`, block.seconds !== 1 && `${block.seconds} s`, !block.soft && 'evenly', !block.wait && 'go on') : undefined;

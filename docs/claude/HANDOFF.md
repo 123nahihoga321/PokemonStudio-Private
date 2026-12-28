@@ -61,8 +61,10 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **H4.5a, one page to write scenes on: done, playtested OK 2026-12-28** (`docs/claude/milestones/H4_5_SCENE_PAGE.md`, section 8; Studio only).
 - **H4.5b, "Play this scene": done, playtested OK 2026-12-28; H4.5 is done** (section 9 of that file; Studio and fork file 816). ▶ at a scene starts the game beside whoever plays it. The stage comes with H5 and is the map view opened on a scene.
   The owner found Script + Outline redundant and the outline long and not intuitive: a scene has **one** editor, and how easily it is written comes first.
-- **H5.1, people walk and the camera moves: built and tested 2026-12-28, waiting for the owner's playtest** (`docs/claude/milestones/H5_CUTSCENES.md`, section 18: how it was built, what differs; its playtest list is near the end of that file). It also
-  repairs doors, items, trainers' sight and guarded areas, which H4.5b had broken in the game (command 9303 used twice). **Next after the playtest: H5.2.**
+- **H5.1, people walk and the camera moves: done, playtested OK 2026-12-28** (`docs/claude/milestones/H5_CUTSCENES.md`, section 18).
+- **H5.2, somebody comes along, poses, everyone in the picture: built and tested 2026-12-28, waiting for the owner's playtest** (same file, section 19; its playtest list is near the end of that file). **Next after the playtest: H5.3**, the stage, with "Elsewhere"
+  (another map without the player: asked for twice; the owner agreed to keep it in H5.3).
+- **Somebody comes along (H5.2):** `World::Companions` (fork 819) is the only place that makes, moves or drops them. Anything that asks where a character is has to ask `$world.companions` / `event.companion` first (game), `companionsOf` / `withPlayer` (Studio): their places do not count meanwhile.
 - **H5 cutscenes.** Spec: `docs/claude/milestones/H5_CUTSCENES.md` (2026-12-28), answered by the owner (section 16). Four parts: walking and camera; somebody who comes along (Doran) and poses; the stage; at the same time and skipping. Read its "Facts that shape
   this milestone" before touching movement: PSDK's forced routes and its path slot both break when someone's state changes in mid-walk (tried).
 - **Scenes (H4.4):** World › Scenes; in the data and the code they are still `conversation(s)` (files stay where they are). A new kind of block needs: its validator and

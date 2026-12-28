@@ -9,6 +9,7 @@ import type { StudioCondition } from '@modelEntities/worldLogic';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import type { Answer } from '@utils/lines/situation';
+import { companionsOf } from '@utils/memory/companions';
 import { placeId, placementId, withSpot, zoneId, type MapSize } from './mapEdits';
 import { isWall, mapSize } from './mapGround';
 import { arrivalOf } from './mapJobs';
@@ -88,13 +89,19 @@ const left = (jobs: StudioJob[], holds: Answer, place = '') => {
 /** Everything that decides who is on the map: here-when, the places of its characters (on other maps too), states of events */
 export const presenceConditions = (projectData: ProjectData, things: MapThing[]): (StudioCondition | null)[] =>
   things.flatMap((thing) => {
-    if (thing.kind === 'character') return thing.character.places.flatMap((place) => [place.when, leavesWhen(thing.character.behaviours, place.key) ?? null]);
+    if (thing.kind === 'character') {
+      const places = thing.character.places.flatMap((place) => [place.when, leavesWhen(thing.character.behaviours, place.key) ?? null]);
+      return companionsOf(projectData).has(thing.character.dbSymbol) ? [...places, withPlayer(thing.character)] : places;
+    }
     if (!isStanding(thing)) return [];
     return [thing.placement.here, leavesWhen(thing.placement.behaviours) ?? null, ...(thing.placement.event ? eventStates(projectData, thing.placement.event).map((state) => state.condition) : [])];
   });
 
+/** Do they come along with the player? Then their places do not count (H5.2) */
+export const withPlayer = ({ dbSymbol }: Pick<StudioCharacter, 'dbSymbol'>): StudioCondition => ({ kind: 'with_player', who: dbSymbol });
+
 /** The place a character is at: the first whose "when" holds and whose path they did not leave (same as the game) */
-export const activePlace = (character: StudioCharacter, holds: Answer) => character.places.find((place) => holds(place.when) && !left(character.behaviours, holds, place.key));
+export const activePlace = (character: StudioCharacter, holds: Answer) => (holds(withPlayer(character)) ? undefined : character.places.find((place) => holds(place.when) && !left(character.behaviours, holds, place.key)));
 
 /** What else depends on the moment: doors that are locked, trainers and shops with a "when" */
 export const jobConditions = (thing: MapThing | undefined): (StudioCondition | null)[] =>

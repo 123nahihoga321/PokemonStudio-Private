@@ -54,6 +54,8 @@ export const factId = (leaf: StudioConditionLeaf): string => {
       return `script:${leaf.code}`;
     case 'happened':
       return `memory:${memoryKey(leaf)}${windowId(leaf)}`;
+    case 'with_player':
+      return `with:${leaf.who || 'this'}`;
     default:
       return leaf.kind; // money, time, period, weekday, weather, map: one value for the whole situation
   }
@@ -120,6 +122,8 @@ const describeFact = (leaf: StudioConditionLeaf, data: WorldLogicData, quests: R
       return { id, group: 'Player', label: `badge ${leaf.badge}`, start: false, control: yesNo };
     case 'money':
       return { id, group: 'Player', label: 'money', start: 0, control: { type: 'number', min: 0 } };
+    case 'with_player':
+      return { id, group: 'Player', label: describeCondition(leaf, data), start: false, control: yesNo };
     case 'time':
       return { id, group: 'Now', label: 'time', start: '12:00', control: { type: 'clock' } };
     case 'period':

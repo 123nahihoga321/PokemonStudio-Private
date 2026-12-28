@@ -160,7 +160,7 @@ export const ScreenForm = ({ block, set }: Form<StudioScreenBlock>) => (
 export const BubbleForm = ({ block, set }: Form<StudioBubbleBlock>) => (
   <>
     <strong>Bubble over</strong>
-    <WhoField label="Over whom" value={block.who} onChange={(who) => set({ who })} />
+    <WhoField label="Over whom" everyone value={block.who} onChange={(who) => set({ who })} />
     <select aria-label="Bubble" value={block.emotion} onChange={(e) => set({ emotion: e.target.value as StudioBubbleBlock['emotion'] })}>
       {BUBBLES.map((emotion) => (
         <option key={emotion} value={emotion}>

@@ -166,6 +166,7 @@ Kernel.load(File.join(HARNESS_DIR, '4_Systems_808_World_Quests.rb')) # with the 
 Kernel.load(File.join(HARNESS_DIR, '4_Systems_812_World_Checkpoints.rb'))
 Kernel.load(File.join(HARNESS_DIR, '4_Systems_816_World_Scene_Play.rb'))
 Kernel.load(File.join(HARNESS_DIR, '4_Systems_818_World_Stage.rb')) # again: 808 was loaded anew behind it
+Kernel.load(File.join(HARNESS_DIR, '4_Systems_819_World_Companions.rb'))
 
 # ---- Studio data ------------------------------------------------------------------------------------------------------------
 Dir.chdir(ARGV[1])

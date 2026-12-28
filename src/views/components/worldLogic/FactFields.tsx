@@ -35,6 +35,11 @@ export const PersonSelect = ({ label = 'Who', none, value, onChange, data, witho
   />
 );
 
+/** A named character: only they can come along with the player (H5.2) */
+export const CharacterSelect = ({ value, onChange, data }: { value: string | undefined; onChange: (who: string | undefined) => void; data: WorldLogicData }) => (
+  <PersonSelect none="this person" value={value ?? ''} onChange={(who) => onChange(who || undefined)} data={data} without={data.speakers.map(({ key }) => key).filter((key) => key.startsWith('@'))} />
+);
+
 export const FactQuestion = ({ value, onChange, data }: { value: Extract<StudioConditionLeaf, { kind: 'fact' }>; onChange: (value: StudioConditionLeaf) => void; data: WorldLogicData }) => (
   <>
     <StatePicker rows={data.facts} types={['fact']} value={value.uid} onChange={(uid) => onChange({ ...value, uid })} />

@@ -33,6 +33,8 @@ export const leafOf = (id: string): StudioConditionLeaf | undefined => {
       return { kind, pokemon: first, ...(second && { form: Number(second) }) };
     case 'badge':
       return { kind, badge: Number(second), region: Number(first) };
+    case 'with':
+      return { kind: 'with_player', ...(rest !== 'this' && { who: rest }) };
     case 'money':
       return { kind, op: 'ge', value: 0 };
     case 'time':
@@ -56,7 +58,7 @@ export const leafOf = (id: string): StudioConditionLeaf | undefined => {
 };
 
 /** A value or a question about "this character", "this map", "this person" */
-const THIS = /^(state:\d+|fact:\d+:\w+):this$/;
+const THIS = /^(state:\d+|fact:\d+:\w+|with):this$/;
 
 /** Facts by id, described for people, in a steady order. Ids nobody can read are left out */
 export const describeFacts = (ids: string[], data: WorldLogicData, quests: Record<string, StudioQuest>): Fact[] => collectFacts(ids.flatMap((id) => leafOf(id) ?? []), data, quests);

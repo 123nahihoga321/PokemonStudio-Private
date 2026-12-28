@@ -68,6 +68,8 @@ export const describeCondition = (condition: StudioCondition, data: WorldLogicDa
       return `${condition.percent}% chance`;
     case 'happened':
       return describeMemory(condition, data);
+    case 'with_player':
+      return `${personOr(condition.who, data)} is with the player`;
     case 'period':
       return `it is ${condition.periods.map((period) => periodWords(period).replace(/^(in|during) the |^at /, '')).join(' or ') || '?'}`;
     case 'weather':
@@ -78,6 +80,8 @@ export const describeCondition = (condition: StudioCondition, data: WorldLogicDa
       return `script: ${condition.code}`;
   }
 };
+
+const personOr = (who: string | undefined, data: WorldLogicData) => (!who || who === 'this' ? 'this person' : data.speakerName(who));
 
 /** One readable line per effect */
 export const describeEffect = (effect: StudioEffect, data: WorldLogicData): string => {
@@ -112,6 +116,8 @@ export const describeEffect = (effect: StudioEffect, data: WorldLogicData): stri
       return describeQuestEffect(effect, data);
     case 'badge':
       return `${effect.take ? 'lose' : 'get'} badge ${effect.badge}${effect.region && effect.region > 1 ? ` of region ${effect.region}` : ''}`;
+    case 'companion':
+      return `${personOr(effect.who, data)} ${effect.do === 'join' ? 'comes along' : 'stays behind'}`;
     case 'pokedex':
       return 'get the Pokédex';
     case 'heal_party':

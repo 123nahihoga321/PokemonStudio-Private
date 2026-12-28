@@ -21,10 +21,10 @@ const sizeOf = (src: string) => {
   return size;
 };
 
-type Props = { name: string; direction: number; /** draw inside a square of this size instead of at map scale */ fit?: number };
+type Props = { name: string; direction: number; /** draw inside a square of this size instead of at map scale */ fit?: number; /** part of the row: 0 = standing, to 3 */ column?: number };
 
 /** One frame of a character sheet, facing a direction, standing on the bottom centre of its tile */
-export const Sprite = ({ name, direction, fit }: Props) => {
+export const Sprite = ({ name, direction, fit, column = 0 }: Props) => {
   const src = useResourceImageSrc(`graphics/characters/${name}`);
   const [{ projectConfig }] = useGlobalState();
   const [size, setSize] = useState<{ width: number; height: number } | undefined>();
@@ -51,7 +51,7 @@ export const Sprite = ({ name, direction, fit }: Props) => {
         height: h,
         backgroundImage: `url("${src}")`,
         backgroundSize: `${w * 4}px ${h * 4}px`,
-        backgroundPosition: `0 ${-h * (ROWS[direction] ?? 0)}px`,
+        backgroundPosition: `${-w * column}px ${-h * (ROWS[direction] ?? 0)}px`,
         imageRendering: 'pixelated',
       }}
     />

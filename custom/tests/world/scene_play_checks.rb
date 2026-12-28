@@ -183,6 +183,21 @@ check('... and stay so until it is their turn: nobody turns to the player, nobod
 text = run.call(200)
 check('... the scene goes on from there and puts everything away', said.call == ['The quay.'] && !World::Stage.active? && view.call == [$game_player.x.to_f, $game_player.y.to_f] && !text.include?('[Scene]'))
 
+# Somebody comes along with the player at that moment (H5.2)
+start_scene.({ name: 'quay', who: 'lyra', nextTo: 'lyra' }, { 'with:lyra' => true }, place: { map: 13, x: 6, y: 7, direction: 8 })
+lyra_ = on_map.('lyra')
+check('a moment at which she comes along: she is behind the player, wherever that is, not at her place', at.call == [13, 6, 7, 8] && [lyra_.x, lyra_.y] == [6, 8] && World::Checkpoints.problems.empty? && World::Checkpoints.read('with:lyra') == true && World::Checkpoints.read('with:doran') == false)
+check('... F9 writes it in the same words', World::Checkpoints.describe('x')[:taken][:facts]['with:lyra'] == true)
+check('... it was not lived through: no signal', $world.happened.keys.none? { |key| key.start_with?('companion.') })
+$answers = [0]
+run.call
+check('... the scene plays with her, and she comes along afterwards', said.call.first.start_with?('The quay.') && trust_of.(:lyra) == 57 && $game_player.follower.equal?(lyra_))
+start_scene.({ name: 'moved', who: 'lyra', nextTo: 'lyra', from: 'b6', before: { stage: [{ id: 'b0', kind: 'effects', effects: [{ kind: 'companion', do: 'join' }] }] } })
+lyra_ = on_map.('lyra')
+check('from a step behind "comes along": she is with the player', $world.companions == [:lyra] && (lyra_.x - $game_player.x).abs + (lyra_.y - $game_player.y).abs <= 1 && $world.happened.keys.none? { |key| key.start_with?('companion.') })
+start_scene.({ name: 'quay', who: 'lyra', nextTo: 'lyra' }, { 'with:nobody_at_all' => true })
+check('somebody who does not exist: said', World::Checkpoints.problems.any? { |text| text.include?('there is no character nobody_at_all') })
+
 # ---- what ▶ wrote in Studio (custom/tests/scenes/run.mjs) --------------------------------------------------------------------------------------------
 from_studio = "#{ENV['VERDIA_EXPORT'] || '/tmp/verdia-studio-export'}-play"
 if Dir.exist?(from_studio)

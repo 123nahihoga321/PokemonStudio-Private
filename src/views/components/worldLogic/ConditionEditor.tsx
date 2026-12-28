@@ -14,7 +14,7 @@ import {
 } from '@modelEntities/worldLogic';
 import type { StudioWorldStateEntry } from '@modelEntities/worldState';
 import { firstTimeFits, memoryThing } from '@utils/memory/memoryThings';
-import { FactQuestion } from './FactFields';
+import { CharacterSelect, FactQuestion } from './FactFields';
 import { MemoryFields } from './MemoryFields';
 import { PickSelect } from './PickSelect';
 import { SaveAsSituation, SituationSelect } from './SituationFields';
@@ -33,6 +33,7 @@ export const CONDITION_KIND_LABELS: Record<StudioConditionLeafKind, string> = {
   pokemon: 'Has Pokémon in party',
   badge: 'Has badge',
   money: 'Money',
+  with_player: 'Somebody is with the player',
   period: 'Morning, day, evening, night',
   time: 'Between two hours',
   weekday: 'Day of the week',
@@ -369,6 +370,12 @@ const LeafFields = ({ value, onChange, data, without }: { value: StudioCondition
       );
     case 'happened':
       return <MemoryFields value={value} onChange={onChange} data={data} />;
+    case 'with_player':
+      return (
+        <>
+          <CharacterSelect value={value.who} onChange={(who) => onChange({ kind: 'with_player', who })} data={data} /> <span className="muted">comes along with the player now</span>
+        </>
+      );
     case 'period':
       return <WordChecks words={PERIODS} picked={value.periods} onChange={(periods) => onChange({ ...value, periods })} />;
     case 'weather':

@@ -88,14 +88,15 @@ export const useMapView = (map: StudioMap) => {
     (id: string): string[] => {
       const uid = Number(id.split(':')[1]);
       const fact = id.startsWith('fact:');
-      const scope = fact ? 'person' : data.row(uid)?.entry.scope;
+      const along = id.startsWith('with:');
+      const scope = along ? 'character' : fact ? 'person' : data.row(uid)?.entry.scope;
       if (scope === 'map') return [String(map.id)];
       if (scope !== 'character' && scope !== 'event' && scope !== 'person') return [];
       const asks = (thing: MapThing) => {
         const lines = speakersOf(thing, map).flatMap((key) => readSpeaker(projectData, key)?.lines ?? []);
         return [...presenceConditions(projectData, [thing]), ...jobConditions(thing), ...lines.map(lineCondition)]
           .flatMap(conditionLeaves)
-          .some((leaf) => (fact ? leaf.kind === 'fact' && leaf.uid === uid && factId(leaf).endsWith(':this') : leaf.kind === 'state' && leaf.uid === uid && (leaf.owner === undefined || leaf.owner === 'this')));
+          .some((leaf) => (along ? leaf.kind === 'with_player' && factId(leaf) === id : fact ? leaf.kind === 'fact' && leaf.uid === uid && factId(leaf).endsWith(':this') : leaf.kind === 'state' && leaf.uid === uid && (leaf.owner === undefined || leaf.owner === 'this')));
       };
       const owner = (thing: MapThing): string | undefined => {
         if (scope === 'person') return personOf(thing, projectData);

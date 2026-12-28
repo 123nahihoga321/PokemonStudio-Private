@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { StudioExtra } from '@modelEntities/conversation';
+import { EVERYONE, type StudioExtra } from '@modelEntities/conversation';
 import { PickSelect } from '@components/worldLogic/PickSelect';
 import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
 import { peopleIn, walkConversationBlocks } from '@modelEntities/conversation';
@@ -14,9 +14,11 @@ type WhoProps = {
   onChange: (who: string) => void;
   /** those who make no sense here */
   without?: string[];
+  /** can it be all the people in the picture? */
+  everyone?: boolean;
 };
 
-export const WhoField = ({ label, value, onChange, without = [] }: WhoProps) => {
+export const WhoField = ({ label, value, onChange, without = [], everyone }: WhoProps) => {
   const { scene } = useScene();
   const { act, source } = scene;
   const [adding, setAdding] = useState(false);
@@ -24,6 +26,7 @@ export const WhoField = ({ label, value, onChange, without = [] }: WhoProps) => 
   const options = [
     { id: 'this', label: 'this person' },
     { id: 'player', label: 'the player' },
+    ...(everyone ? [{ id: EVERYONE, label: 'everyone in the picture' }] : []),
     ...cast.map((extra) => ({ id: `+${extra.key}`, label: `${extra.name} (only here)` })),
     ...source.data.speakers.map(({ key, name }) => ({ id: key, label: key.startsWith('@') ? `${name} (background)` : name })),
     { id: NEW, label: '＋ somebody only this scene has…' },

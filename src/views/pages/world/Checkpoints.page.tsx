@@ -296,7 +296,7 @@ const AddFacts = ({ data, onAdd }: { data: WorldLogicData; onAdd: (ids: string[]
   // a situation is set by setting what it depends on
   const leaves = conditionLeaves(expandCondition(draft, data));
   const ids = leaves.map(factId);
-  const missing = leaves.some((leaf) => (leaf.kind === 'fact' && asksWho(leaf.ask) && !leaf.who) || (leaf.kind === 'state' && leaf.owner === undefined && (data.row(leaf.uid)?.entry.scope ?? 'global') !== 'global'));
+  const missing = leaves.some((leaf) => (leaf.kind === 'fact' && asksWho(leaf.ask) && !leaf.who) || (leaf.kind === 'with_player' && !leaf.who) || (leaf.kind === 'state' && leaf.owner === undefined && (data.row(leaf.uid)?.entry.scope ?? 'global') !== 'global'));
   const fits = ids.filter(canBeSet);
   return (
     <div style={{ background: 'var(--field)', borderRadius: 8, padding: 8 }} aria-label="Add facts">

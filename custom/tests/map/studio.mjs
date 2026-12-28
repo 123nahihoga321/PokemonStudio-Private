@@ -51,7 +51,7 @@ const api = `window.__SKIP_SELECT_OPTIONS__ = true; window.api = { isDev: false,
   files: {}, saves: [], order: [],
   checkpoints: (input, done) => { const a = window.api; a.order.push(input.action); if (input.action === 'write') a.files[input.name] = input.content; if (input.action === 'delete') { delete a.files[input.name]; if (input.save) a.saves = a.saves.filter((s) => s !== input.save); } if (input.action === 'start') (window.started ??= []).push(JSON.parse(input.content)); const answer = { files: Object.values(a.files), saves: [...a.saves] }; setTimeout(() => done(answer)); return () => {}; },
   ...Object.fromEntries(['saveProjectData', 'saveProjectConfigs', 'saveProjectTexts', 'saveTextInfos', 'saveMapInfo', 'saveRMXPMapInfo', 'saveEventTree', 'saveWorldStateIds', 'projectStudioFile'].map((name) => [name, (_, done) => { window.api.order.push(name); setTimeout(() => done({})); return () => {}; }])), md5: (text) => text,
-  getFilePathsFromFolder: ({ folderPath }, done) => (setTimeout(() => done({ filePaths: /audio.se$/.test(folderPath) ? ['knock.ogg', 'door_slam.wav'] : /bgm$/.test(folderPath) ? ['sad_town.mid'] : [] })), () => {}),
+  getFilePathsFromFolder: ({ folderPath }, done) => (setTimeout(() => done({ filePaths: /audio.se$/.test(folderPath) ? ['knock.ogg', 'door_slam.wav'] : /bgm$/.test(folderPath) ? ['sad_town.mid'] : /graphics.characters$/.test(folderPath) ? ['npc_a.png', 'npc_b.png'] : [] })), () => {}),
   worldStateImportSources: (_, done) => (setTimeout(() => done({ switches: [], variables: [] })), () => {}),
   readRMXPEvents: ({ mapId }, done) => (setTimeout(() => done({ rmxpEvents: mapId === 12 ? [{ id: 4, name: 'EV004', x: 3, y: 25, pages: [{ graphic: { characterName: '', direction: 2 } }] }] : [] })), () => {}),
 };`;

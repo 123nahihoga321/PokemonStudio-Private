@@ -69,7 +69,7 @@ export type SceneStart = (/** a scene of World › Scenes */ { name: string } | 
   nextTo: string;
   /** block to begin with */
   from?: string;
-  /** what steps before it left, as blocks of the scene: where the player was taken, the colour of the screen, a picture, the music; stage: every step that moved people or the camera */
+  /** what steps before it left, as blocks of the scene: where the player was taken, the colour of the screen, a picture, the music; stage: every step that moved people or the camera, and who came along or stayed behind */
   before?: SceneBefore;
 };
 export type SceneBefore = { goTo?: StudioDoorTarget; screen?: StudioConversationBlock; picture?: StudioConversationBlock; music?: StudioConversationBlock; stage?: StudioConversationBlock[] };

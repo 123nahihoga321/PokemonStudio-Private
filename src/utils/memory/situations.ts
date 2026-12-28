@@ -45,6 +45,7 @@ export const situationProblem = (condition: StudioCondition, data: EntryLookup):
   if ('not' in condition) return situationProblem(condition.not, data);
   if (condition.kind === 'chance') return 'Luck cannot be part of a situation: it would be true for one person and false for the next.';
   if (condition.kind === 'fact' && asksWho(condition.ask) && (!condition.who || condition.who === 'this')) return 'A situation is the same for everyone: say which person is meant, not “this person”.';
+  if (condition.kind === 'with_player' && (!condition.who || condition.who === 'this')) return 'A situation is the same for everyone: say who is with the player, not “this person”.';
   if (condition.kind !== 'state' || (condition.owner !== undefined && condition.owner !== 'this')) return undefined;
   const scope = data.row(condition.uid)?.entry.scope ?? 'global';
   return scope === 'global' ? undefined : `A situation is the same for everyone: say which ${scope} is meant, not “this ${scope}”.`;
