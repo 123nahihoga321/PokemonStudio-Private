@@ -16,10 +16,11 @@ import { QuestPage } from '@pages/database/Quest.page';
 const WorldRouterComponent = () => {
   // on a small screen the map view needs the room of the list
   const [showList, setShowList] = useState(() => window.innerWidth >= 1500);
-  const isView = useLocation().pathname === '/world/view';
+  const { pathname, state } = useLocation() as { pathname: string; state: { stage?: unknown } | null };
+  const isView = pathname === '/world/view';
   return (
     <RouterPageStyle>
-      {(showList || !isView) && <WorldNavigation />}
+      {(isView ? showList && !state?.stage : true) && <WorldNavigation />}
       <Routes>
         <Route path="maplink" element={<MapLinkPage />} />
         <Route path="maplink2" element={<MapLinkV2Page />} />

@@ -17,6 +17,7 @@ import type { StudioDoorTarget } from '@modelEntities/job';
 //   [walk vex to 12 7 8, runs]                map number, x, y
 //   [walk vex next to lyra, go on]  [walk vex in front of player, looks down]  [walk +guard behind vex, go on]
 //   [walk player 3 left, slowly]  [walk vex out]
+//   [walk vex to 12 7 8, through 12 3 4, through 12 5 9]    tiles they go through first
 //   [turn player left]  [turn lyra to vex, keeps]  [turn vex away from player]
 //   [appear vex 12 7 8 down, 0.5 s]  [appear +guard next to vex]  [gone vex, 0.5 s]
 //   [hop lyra 2]
@@ -65,12 +66,14 @@ export const readCommand = (line: string): { block: Omit<Short, 'id'> } | { prob
   let bad = '';
   options.forEach((option) => {
     const seconds = /^(\d+(?:\.\d+)?) ?s$/.exec(option);
+    const through = /^through (\d+) (\d+) (\d+)$/.exec(option);
     const amount = /^(volume|pitch) (\d+)$/.exec(option);
     if (seconds) more.seconds = Number(seconds[1]);
     else if (amount) more[amount[1]] = Number(amount[2]);
     else if (option === 'go on') more.wait = false;
     else if (word === 'walk' && option in PACE_WORDS) more.pace = PACE_WORDS[option];
     else if (word === 'walk' && readLook(option.replace(/^looks /, ''), option.startsWith('looks '))) more.look = readLook(option.replace(/^looks /, ''), true);
+    else if (word === 'walk' && through) more.via = [...((more.via as object[] | undefined) ?? []), { map: Number(through[1]), x: Number(through[2]), y: Number(through[3]) }];
     else if (word === 'turn' && option === 'keeps') more.keep = true;
     else if (word === 'camera' && option === 'evenly') more.soft = false;
     else if (word === 'pose' && option in MOTION_WORDS) more.motion = MOTION_WORDS[option];
@@ -213,7 +216,7 @@ const shortForm = (block: Short): string | undefined => {
     case 'scene':
       return line(`play ${block.scene}`);
     case 'walk':
-      return block.to ? line(`walk ${block.who} ${walkWords(block.to)}`, block.pace !== 'walk' && (block.pace === 'run' ? 'runs' : 'slowly'), !!block.look && `looks ${lookWords(block.look, 'at')}`, !block.wait && 'go on') : undefined;
+      return block.to ? line(`walk ${block.who} ${walkWords(block.to)}`, ...(block.via ?? []).map(({ map, x, y }) => `through ${map} ${x} ${y}`), block.pace !== 'walk' && (block.pace === 'run' ? 'runs' : 'slowly'), !!block.look && `looks ${lookWords(block.look, 'at')}`, !block.wait && 'go on') : undefined;
     case 'turn':
       return line(`turn ${block.who} ${lookWords(block.look, 'to')}`, block.keep && 'keeps');
     case 'person': {

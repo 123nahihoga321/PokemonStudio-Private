@@ -176,6 +176,14 @@ export const WalkForm = ({ block, set }: Form<StudioWalkBlock>) => {
           </>
         )}
       </div>
+      {!!block.via?.length && kind !== 'steps' && kind !== 'behind' && (
+        <div className="form">
+          <span className="muted">through {block.via.map(({ x, y }) => `${x}, ${y}`).join(' · ')}</span>
+          <button type="button" title="Without the tiles the way was pulled over on the stage" onClick={() => set({ via: undefined })}>
+            The shortest way again
+          </button>
+        </div>
+      )}
       {kind !== 'out' && kind !== 'behind' && (
         <div className="form">
           <span className="muted">then</span>

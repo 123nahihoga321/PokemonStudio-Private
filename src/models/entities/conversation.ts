@@ -132,6 +132,8 @@ export type StudioWalkBlock = BlockBase & {
   look: StudioLook | null;
   /** false: the scene goes on meanwhile */
   wait: boolean;
+  /** tiles they go through first, in this order: a way that was bent on the stage (H5.3). Absent: the shortest way */
+  via?: { map: number; x: number; y: number }[];
 };
 export type StudioTurnBlock = BlockBase & { kind: 'turn'; who: string; look: StudioLook; /** again and again, until they walk or the scene ends */ keep: boolean };
 export type StudioPersonBlock = BlockBase & {
@@ -286,7 +288,7 @@ export const CONVERSATION_BLOCK_VALIDATOR: z.ZodType<StudioConversationBlock, z.
       flee: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]),
     }),
     z.object({ ...BASE, kind: z.literal('scene'), scene: z.string().default('') }),
-    z.object({ ...BASE, kind: z.literal('walk'), who: WHO, to: WALK_TARGET_VALIDATOR.nullable().default(null), pace: z.enum(PACES).default('walk'), look: LOOK_VALIDATOR.nullable().default(null), wait: z.boolean().default(true) }),
+    z.object({ ...BASE, kind: z.literal('walk'), who: WHO, to: WALK_TARGET_VALIDATOR.nullable().default(null), pace: z.enum(PACES).default('walk'), look: LOOK_VALIDATOR.nullable().default(null), wait: z.boolean().default(true), via: z.array(z.object({ map: POSITIVE_OR_ZERO_INT, x: POSITIVE_OR_ZERO_INT, y: POSITIVE_OR_ZERO_INT })).optional() }),
     z.object({ ...BASE, kind: z.literal('turn'), who: WHO, look: LOOK_VALIDATOR.default({ direction: 2 }), keep: z.boolean().default(false) }),
     z.object({
       ...BASE,

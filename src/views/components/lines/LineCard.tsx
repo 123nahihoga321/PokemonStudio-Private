@@ -12,6 +12,7 @@ import { ScenePick } from '@components/dialogue/ScenePick';
 import { describeCondition, describeEffect } from '@components/world/event/commands/world/worldCommandSummary';
 import type { LineApi } from '@hooks/useLineApi';
 import { useScenePlay } from '@hooks/useScenePlay';
+import { useStage } from '@hooks/useStage';
 import { useInlineScene } from '@hooks/useSceneSource';
 import type { StudioConversationBlock } from '@modelEntities/conversation';
 import { ConversationIds, createBlock } from '@utils/dialogue/blockTree';
@@ -299,9 +300,20 @@ const SceneField = ({ api, line }: { api: LineApi; line: StudioLine }) => {
 const useLinePlay = ({ data, key }: LineApi, line: StudioLine, blocks: StudioConversationBlock[]) => useScenePlay({ speaker: key, line: line.key }, blocks, data);
 const PLAY_ROW: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', margin: '4px 0' };
 
+/** The scene on the map, arranged with the mouse (H5.3) */
+const StageButton = ({ onOpen }: { onOpen: (open: ReturnType<typeof useStage>['open']) => void }) => {
+  const { open } = useStage();
+  return (
+    <button type="button" title="The map with everybody on it, step by step: walks, places and the camera are arranged there with the mouse" onClick={() => onOpen(open)}>
+      ▦ Stage
+    </button>
+  );
+};
+
 const NamedScene = ({ api, line, blocks }: { api: LineApi; line: StudioLine; blocks: StudioConversationBlock[] }) => (
   <div style={PLAY_ROW}>
     <PlayScene play={useLinePlay(api, line, blocks)} />
+    <StageButton onOpen={(open) => line.scene && 'conversation' in line.scene && open({ scene: line.scene.conversation, who: api.key }, undefined, { name: api.speaker.dbSymbol, line: line.key })} />
   </div>
 );
 
@@ -316,6 +328,7 @@ const InlineScene = ({ api, line }: { api: LineApi; line: StudioLine }) => {
       {line.kind !== 'bark' && (
         <div style={PLAY_ROW}>
           <PlayScene play={play} />
+          <StageButton onOpen={(open) => open({ speaker: api.key, line: line.key }, undefined, { name: api.speaker.dbSymbol, line: line.key })} />
         </div>
       )}
       <ScenePage source={source} inline play={line.kind === 'bark' ? undefined : play} />

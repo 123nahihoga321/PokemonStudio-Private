@@ -92,6 +92,10 @@ export class Ground {
     }
     return true;
   }
+  /** Does one talk across it (Game_Map#counter?)? */
+  counter(x: number, y: number) {
+    return this.valid(x, y) && this.at(x, y).some(({ passage }) => (passage & 0x80) === 0x80);
+  }
   tag(x: number, y: number, skipBridge = false) {
     if (!this.valid(x, y)) return 0;
     return this.at(x, y).find((layer) => layer.tag && !(skipBridge && isBridge(layer.tag)))?.tag ?? 0;

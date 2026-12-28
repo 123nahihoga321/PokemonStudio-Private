@@ -1,6 +1,6 @@
 # Habitat H5 — Cutscenes
 
-Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 done, playtested OK 2026-12-28 (section 18). H5.2 done, playtested OK 2026-12-28 (section 19). H5.3a, scenes that start in an area, built and tested 2026-12-28, waiting for the owner's playtest (section 20)**; these sections say how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
+Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 done, playtested OK 2026-12-28 (section 18). H5.2 done, playtested OK 2026-12-28 (section 19). H5.3a, scenes that start in an area, done, playtested OK 2026-12-28 (section 20). H5.3b, the stage, built and tested 2026-12-28, waiting for the owner's playtest (section 21). Next: H5.3c, "Try every start" and "Elsewhere"**; these sections say how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
 opened on a scene) and scenes that start in an area; H5.4 things at the same time, and skipping.
 Follows H4.4 (`H4_MEMORY_AND_CONSOLIDATION.md`, sections 8 and 19) and H4.5 (`H4_5_SCENE_PAGE.md`, section 4). H3 (schedules) comes next and uses the same walking.
 
@@ -222,7 +222,7 @@ the edge of a map without neighbours · an extra that is never used · an area s
 ## 13. Parts
 - **H5.1 Walk and look.** Paths, borrowing, extras, walk, turn, come in, leave, hop, camera, in the game and as chips with settings; places picked in the existing window; "Play from here". *The biggest risk (walking) is played first.*
 - **H5.2 Coming along, and poses.** Doran walks behind the player on every map, talks, joins and stays behind; pose; "everyone in the picture". Its own part, because a mistake here shows on every map, not only in scenes.
-- **H5.3 The stage.** The map view on a scene, arranging, ▶, "Try every start", scenes that start in an area, "Elsewhere".
+- **H5.3 The stage**, in three parts with a playtest each: **H5.3a** scenes that start in an area; **H5.3b** the stage (the map view on a scene, arranging, ▶); **H5.3c** "Try every start" and "Elsewhere" (both are shown on the stage; "Elsewhere" is mostly work in the game).
 - **H5.4 Together and skipping.** "At the same time" with its timeline; skipping; black bars at top and bottom as one more "Screen" choice.
 - `finish` exists for every step from H5.1 on, so H5.4 adds only the key and the ring, not new rules.
 Then the owner builds one or two real Act 1 scenes as a test, before H3.
@@ -335,7 +335,7 @@ frames), "no way" there about 110 drawn frames; a borrowed walker 0.01 ms a fram
 **Untested until the playtest:** pictures on the screen (who is drawn in front of whom on one tile, shadows, the first moment after a door), real slopes, stairs, ice and bridges, real linked maps, getting on and off a real bike, a battle and what follows a lost one.
 
 ## 20. H5.3a as built: scenes that start in an area (2026-12-28)
-H5.3 is delivered in two parts, because the owner needed this one first ("how do I make Doran walk up to the player without talking to him?"). **H5.3b** is the rest: the stage, "Try every start", "Elsewhere".
+H5.3 is delivered in two parts, because the owner needed this one first ("how do I make Doran walk up to the player without talking to him?"). **H5.3b** is the stage (section 21), **H5.3c** the rest: "Try every start", "Elsewhere".
 
 **In Studio**
 - Map view, card of a spot or area: **Scenes that start here › ＋ A scene starts here** (a scene that exists, or a new one), "only when …", only the first time / every time. Scene page, tab **What starts it**: the same from the other side ("It starts by itself", ＋ When the player walks somewhere…).
@@ -352,6 +352,43 @@ H5.3 is delivered in two parts, because the owner needed this one first ("how do
 
 **Tests:** `custom/tests/world/world_starts_test.rb`, `custom/tests/render/scene_starts.tsx` (11), `custom/tests/scenes/starts.mjs` (13; "Money is short again" made with mouse and keyboard, then played by the game's code: the player walks into the yard, Doran comes, speaks and comes along).
 **Untested until the playtest:** the real game window; an area across the border of two linked maps; walking in on a bicycle or while sliding.
+
+## 21. H5.3b as built: the stage (2026-12-28)
+H5.3b as planned was too big for one playtest; "Try every start" and "Elsewhere" are H5.3c.
+
+**In Studio**
+- **▦ Stage** beside ▶ Play: on the page of a scene, and at scenes in line cards (map view, Characters, Quests). The map view opens on the scene; ✕ or Esc goes back to where one came from, at the same step. The list of maps goes away meanwhile.
+- **Looking:** everyone at the chosen step; the frame of the camera (outside of it the map is dimmed); the way of a walk with its seconds; words, bubble, pose, colour, picture; what cannot be seen is told ("gives Potion"). ⏮ ◀ ▶|, or a click on a step at the side.
+- **Arranging:** drag somebody onto a tile (walks, runs, looks, appears here) or onto somebody else (to them, in front of them, behind them, looks at them); or click them, then a tile. Drag the end of a way; drag its middle over a tile to bend it (click the dot: straight again); drag the frame of
+  the camera. "Not here" lists people of the scene who can come in. Every action is one ordinary step behind the chosen one, or changes the chosen one, and one Ctrl+Z.
+- **▶ On the map** plays it from the chosen step (from the beginning when the last one is chosen), 60 pictures a second. Nothing is given or changed.
+- **Assuming …** at the top: one list for each question, "if" and battle. A step chosen inside an answer sets it.
+- **Where it starts** is where ▶ Play starts: beside somebody, in the area, or a tile. At "start" the player can be dragged. "As if" is one for the whole scene, also over several maps; it begins as the map view's.
+- **New in the data:** `via` of a walk (tiles it goes through; absent: the shortest way). As text: `[walk vex to 12 7 8, through 12 3 4]`. In the settings: "through …", "The shortest way again".
+
+**How it works**
+- `src/utils/dialogue/stageMoments.ts`: a scene from one start, one moment of the story and one answer to each question, step by step, with the rules of `World::Stage`. **It exists twice: change both.** 300 random scenes are played by the game's code and compared after every step (people, looks, camera).
+- `sceneMoments.ts` (the notes at the steps, H5.1) stays: it says what is certain *whenever* the scene is played. On the stage the walks at the side show the stage's times.
+- `stageStart.ts` (who is there), `stageTimeline.ts` (when, for ▶), `stageEdits.ts` (what the mouse writes); `src/views/components/world/stage/` (`SceneStage`, `StageCanvas`); `useStage.ts` (opening and closing; the scene is in the address, `state.stage`). The canvas shares the pictures of the
+  map view, not its editing: nothing on the stage can change a place.
+- Game: `World::Stage::Walk` takes `via`, piece by piece; a tile nobody can get to is left out, with a word in the console.
+
+**Found and fixed on the way (game)**
+- Somebody who walked behind another and then "appears" elsewhere, or is gone, went back behind them.
+- "This person" counted as there after they had left under their own name.
+- "Go to" on the same map: Studio thought everybody was back at their places. They stay; the notes and "Play from here" know that now.
+
+**Different from the spec**
+- No second canvas mode in `MapCanvas` but a small canvas of its own.
+- The frame of the camera is 20 × 15 tiles and is not stopped at the edge of a map: PSDK does that only with the map linker switched off.
+- The player is a blue token: which picture is played is only known in the game.
+- A step names "the nearest sailor"; of several background people of a type only that one can be dragged, and the menu says so.
+- A way over the border of two linked maps is drawn as a straight jump. Barks, wandering people and other events do not move on the stage.
+- Somebody who walks "meanwhile" is at the end of their way at the next step; ▶ On the map shows them walking.
+
+**Tests:** `custom/tests/render/scene_moments.tsx` (27) with `custom/tests/world/moments_checks.rb` (300 scenes, step by step), `custom/tests/scenes/arrange.mjs` (32, mouse and keyboard) with `custom/tests/world/arrange_studio.rb` (the arranged scene played by the game's code); bent ways in the random scenes of `world_stage_test.rb`.
+Speed here: the moments of 200 walks about 15 to 40 ms; the next step of a scene of 200 shown in 15 to 40 ms, a change in about 30 ms.
+**Untested until the playtest:** everything in the real Studio window (real map pictures, sprites of other sizes, the speed on the target PC), pictures of `graphics/pictures`, the look of colours beside the game's.
 
 ## Not in H5
 A partner in battles; schedules, crowds, walking between maps (H3); zoom; weather and light as steps (world kit); several pictures at once; recorded voices; scenes during battles; using the timeline for screens (screen editor).
@@ -386,8 +423,13 @@ A partner in battles; schedules, crowds, walking between maps (H3); zoom; weathe
 1. Without reading anything: open your scene on the stage and make Vex take another way. Where did you stop or look for something?
 2. Go through the steps with ◀ ▶. Then ▶ Play this scene: is it the same in the game?
 3. Drag someone on the stage, close it: is their place on the map unchanged?
-4. "Try every start" on a scene of a line. Then talk to them from all four sides in the game.
-5. "Meanwhile" on a map you have never visited, with two people talking, then back. Are you on the same tile? Is the place still unknown to the fly map, and does a quest "reach that map" stay open?
+4. Bend a way: drag its middle over a tile. Does he go through there in the game?
+5. The same from a line on the map view: open its scene with ▦ Stage, change something, Esc.
+6. How quick is it on your PC: ▶ On the map, zooming, ◀ ▶?
+
+## Playtest H5.3c
+1. "Try every start" on a scene of a line. Then talk to them from all four sides in the game.
+2. "Meanwhile" on a map you have never visited, with two people talking, then back. Are you on the same tile? Is the place still unknown to the fly map, and does a quest "reach that map" stay open?
 
 ## Playtest H5.4
 1. Vex walks and the camera follows while the guards go round Doran. Write it without the timeline first, then with it. Which was easier?

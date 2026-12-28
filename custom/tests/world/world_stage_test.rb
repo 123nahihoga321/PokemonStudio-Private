@@ -1,6 +1,7 @@
 # Directing a scene (Habitat H5.1): people walk, turn, come in and leave, the camera looks elsewhere. PSDK's own Game_Character, Game_Event,
 # Game_Player and Game_Map on small text maps (engine_harness.rb), the real interpreter; the message only takes time and turns the player as
-# PSDK's does. Last: a scene Studio wrote (stage_studio.rb), the same way as Studio finds (custom/tests/render/run.sh exports the grounds), speed.
+# PSDK's does. Last: scenes Studio wrote (stage_studio.rb, arrange_studio.rb), the same moments as the stage
+# (moments_checks.rb), the same way as Studio finds (custom/tests/render/run.sh exports the grounds), speed.
 # Usage: ruby world_stage_test.rb <PSDK scripts folder> <empty work folder> [bench] [Studio export folder]
 require 'fileutils'
 HARNESS_DIR = ARGV[0]
@@ -265,9 +266,11 @@ PEOPLE = ['doran', 'lyra', 'player', '@sailor', '+guard', 'vex', 'boxed', 'this'
 def anywhere = at(rand(-1..30), rand(-1..16))
 def whereto = any([anywhere, anywhere, by(any(PEOPLE), any(%w[any front])), { kind: 'steps', direction: any([2, 4, 6, 8]), count: rand(1..5) }, OUT, { kind: 'behind', who: any(PEOPLE) }])
 def look = any([nil, { direction: any([2, 4, 6, 8]) }, { who: any(PEOPLE), away: rand(2).zero? }])
+# A way that was bent on the stage (H5.3)
+def bends = any([nil, nil, Array.new(rand(1..2)) { { map: 12, x: rand(0..29), y: rand(0..15) } }])
 def anything
   case rand(10)
-  when 0..4 then walk(any(PEOPLE), whereto, pace: any(%w[slow walk run]), wait: rand(3).positive?, look: look)
+  when 0..4 then walk(any(PEOPLE), whereto, pace: any(%w[slow walk run]), wait: rand(3).positive?, look: look, via: bends)
   when 5 then turn(any(PEOPLE), look, keep: rand(2).zero?)
   when 6 then appear(any(PEOPLE), any([anywhere, by(any(PEOPLE))]), seconds: any([0, 0.2]))
   when 7 then leave(any(PEOPLE), seconds: any([0, 0.2]))
@@ -293,7 +296,7 @@ check('150 random scenes: every one ends, nobody stays borrowed, everyone is hom
 p hung.first(5), dirty.first(5) unless hung.empty? && dirty.empty?
 
 # From a step: what the steps before it left is worked out at once (World::Stage and "Play this scene"), not watched
-def steady = [walk(any(PEOPLE - ['@sailor']), any([anywhere, anywhere, { kind: 'steps', direction: any([2, 4, 6, 8]), count: rand(1..5) }, by(any(PEOPLE - ['@sailor']), 'front')])), turn(any(PEOPLE), look), appear(any(PEOPLE), anywhere), leave(any(PEOPLE)), camera(any(%w[go follow back]), any([anywhere, by(any(PEOPLE))]), seconds: 0)][[rand(8) - 3, 0].max]
+def steady = [walk(any(PEOPLE - ['@sailor']), any([anywhere, anywhere, { kind: 'steps', direction: any([2, 4, 6, 8]), count: rand(1..5) }, by(any(PEOPLE - ['@sailor']), 'front')]), via: bends), turn(any(PEOPLE), look), appear(any(PEOPLE), anywhere), leave(any(PEOPLE)), camera(any(%w[go follow back]), any([anywhere, by(any(PEOPLE))]), seconds: 0)][[rand(8) - 3, 0].max]
 same = []
 80.times do |i|
   blocks = Array.new(rand(2..7)) { steady }
@@ -322,6 +325,8 @@ numbers = Dir[File.join(HARNESS_DIR, '*.rb')].flat_map { |f| File.read(f, encodi
 check('no two files use the same event command number', numbers.size >= 5 && numbers.uniq.size == numbers.size)
 
 load File.join(__dir__, 'stage_studio.rb')
+load File.join(__dir__, 'arrange_studio.rb')
+load File.join(__dir__, 'moments_checks.rb')
 load File.join(__dir__, 'paths_checks.rb')
 puts $fails.zero? ? 'All stage tests passed' : "#{$fails} failure(s)"
 exit($fails.zero? ? 0 : 1)

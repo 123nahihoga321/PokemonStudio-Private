@@ -67,6 +67,7 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_818_World_Stage.rb` (new, H5.1), `script_index.txt` (after 816) | `World::Stage`: people a scene borrows, extras, the camera. Aliases on `Game_Character#update`, `Game_Event#refresh_page`, `Game_Player#update`, `#look_to`, `#update_scroll_map`, `Game_Map#save_events`, `Scene_Map#update_map_logic` |
 | `scripts/4_Systems_819_World_Companions.rb` (new, H5.2), `script_index.txt` (after 818) | `World::Companions`: who comes along with the player. Alias on `Scene_Map#update_map_logic`; a task at `on_warp_end` (after PSDK's own followers). Uses PSDK's `set_follower` and works with `Yuki::FollowMe`; no core file changed |
 | 805, 806, 807, 810, 811, 812, 815, 816, 818 (H5.2) | Effect `companion`, question `with_player`, save version 7; `PlacedEvent#companion` (talk, depth); fewer barks; their places and jobs rest; checkpoint fact `with:`; blocks `pose` and "everyone"; `Stage::Pose`, `Stage.present`, `Stage.step` |
+| 815, 818 (H5.3b) | `via` of a walk (`Stage::Walk`: piece by piece, a tile without a way is left out); "appears" and "is gone" end walking behind somebody; "this person" who left under their own name is not there |
 | 805, 806, 810, 812, 813 (H5.3a) | Question `inside`; signal `place.left`; situations with a scene that ask for a place play when a game begins there, not after a test start |
 | 807, 809, 810, 815, 816 (H5.1) | Extras of a scene (`cast`); borrowed people stay where they are in the dark, and over a border; the new blocks and the end of a scene; people and camera of a start from a step |
 | `scripts/4_Systems_805_World.rb` (H4.1) | `Signals.quietly`, `quiet?`: nothing is announced or recorded inside |
@@ -375,6 +376,19 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, section 20.
 - `ScenePage.tsx`: letters typed while no line has the keyboard begin a new line (they were lost).
 - Tests: `world_starts_test.rb`, `scene_starts.tsx`, `scenes/starts.mjs`.
 
+## AA. Habitat H5.3b: the stage (2026-12-28)
+Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 7 and 21.
+| File | Purpose |
+|---|---|
+| `src/utils/dialogue/stageMoments.ts`, `walks.ts` | Who stands where after each step, from one start: the rules of `World::Stage` a second time |
+| `src/utils/dialogue/stageStart.ts`, `stageTimeline.ts`, `stageEdits.ts` | Who is there at a moment of the story; when each step is seen; what the mouse writes |
+| `src/views/components/world/stage/` | `SceneStage` (steps, menus, keys, the page at the side), `StageCanvas` (the drawing), `StageStyle` |
+| `src/hooks/useStage.ts`, `MapView.page.tsx`, `World.Router.page.tsx`, `useMapView.ts` | Opening and closing it; "As if" kept for a scene |
+| `Scenes.page.tsx`, `LineCard.tsx`, `ScenePage.tsx`, `useSceneEditing.ts` | ▦ Stage; the page tells which step is chosen |
+| `conversation.ts`, `sceneScript.ts`, `sceneMoments.ts`, `StageBlocks.tsx` | `via` of a walk: data, text, times, settings |
+| `scenePlay.ts`, `sceneMoments.ts` | "Go to" on the same map leaves everybody where they are |
+| Tests | `render/scene_moments.tsx`, `world/moments_checks.rb`, `scenes/arrange.mjs`, `world/arrange_studio.rb` |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -388,7 +402,8 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, section 20.
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
 - Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
-- H5.1 and H5.2 playtests passed 2026-12-28.
+- H5.1, H5.2 and H5.3a playtests passed 2026-12-28.
+- "Play from here" behind a "Go to" on the same map: known only when the map of the start is certain (a tile, an area, somebody with places on one map).
 - H4.5b playtest passed 2026-12-28.
 - H4.5a playtest passed 2026-12-28.
 - H4.4 playtest passed 2026-12-27.
@@ -401,4 +416,4 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, section 20.
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-The owner's playtest of H5.3a, then H5.3b (the stage, "Try every start", "Elsewhere"). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+The owner's playtest of H5.3b (the stage), then H5.3c ("Try every start", "Elsewhere"). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".

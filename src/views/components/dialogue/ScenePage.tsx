@@ -1,10 +1,10 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getUntrackedObject } from 'react-tracked';
 import type { ScenePlay } from '@hooks/useScenePlay';
-import { DRAFT, headingField, PAGE, useSceneEditing, type SceneActions, type SceneSource } from '@hooks/useSceneEditing';
+import { DRAFT, headingField, PAGE, useSceneEditing, type Chosen, type SceneActions, type SceneSource } from '@hooks/useSceneEditing';
 import { findBlock, listAt, locate, type ListRef, type Place } from '@utils/dialogue/blockTree';
 import { useGlobalState } from '@src/GlobalStateProvider';
-import { sceneMoments } from '@utils/dialogue/sceneMoments';
+import { sceneMoments, type MomentNote } from '@utils/dialogue/sceneMoments';
 import { wholeSteps } from '@utils/dialogue/sceneRows';
 import { personName } from '@utils/dialogue/stepLabels';
 import { SceneProvider, type DropMark, type SceneView } from './sceneContext';
@@ -24,6 +24,10 @@ type Props = {
   actions?: React.RefObject<SceneActions | undefined>;
   /** the button around the page that plays the scene: steps can be the start too */
   play?: ScenePlay;
+  /** on the stage: which steps are chosen, so the map can show that moment (H5.3) */
+  onChosen?: (chosen: Chosen | undefined) => void;
+  /** … and how long the walks are at that moment, with everybody where they are */
+  walks?: ReadonlyMap<string, MomentNote['walk']>;
 };
 
 const SIDE = 272;
@@ -31,7 +35,7 @@ const SIDE = 272;
 const SIDE_FROM = 680;
 
 /** The one page a scene is written on (H4.5): World › Scenes, and small inside a line card */
-export const ScenePage = ({ source, inline, request, actions, play }: Props) => {
+export const ScenePage = ({ source, inline, request, actions, play, onChosen, walks }: Props) => {
   const scene = useSceneEditing(source);
   const { act, wish, shown, draftId, chosen, unread } = scene;
   if (actions) actions.current = act;
@@ -54,7 +58,12 @@ export const ScenePage = ({ source, inline, request, actions, play }: Props) => 
     [projectData.eventPlacements, source.data],
   );
   const names = useMemo(() => ({ data: source.data, place, extras: cast, spots }), [source.data, place, cast, spots]);
-  const moments = useMemo(() => sceneMoments(source.conversation, projectData, (who) => personName(who, names)), [source.conversation, projectData, names]);
+  const always = useMemo(() => sceneMoments(source.conversation, projectData, (who) => personName(who, names)), [source.conversation, projectData, names]);
+  const moments = useMemo(() => {
+    const all = new Map(always);
+    walks?.forEach((walk, id) => all.set(id, { ...all.get(id), walk }));
+    return all;
+  }, [always, walks]);
   const problems = useMemo(() => {
     const map = new Map<string, string[]>();
     source.problems.forEach(({ blockId, text }) => blockId && map.set(blockId, [...(map.get(blockId) ?? []), text]));
@@ -71,6 +80,10 @@ export const ScenePage = ({ source, inline, request, actions, play }: Props) => 
     watch.observe(node);
     return () => watch.disconnect();
   }, []);
+
+  const tell = useRef(onChosen);
+  tell.current = onChosen;
+  useEffect(() => tell.current?.(chosen), [chosen]);
 
   // gives the cursor to what asked for it, as soon as it is on the page
   const tries = useRef(0);

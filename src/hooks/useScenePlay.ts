@@ -6,7 +6,7 @@ import type { StudioConversationBlock } from '@modelEntities/conversation';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { checkpointTitle, startOf } from '@utils/checkpoints/checkpointFacts';
-import { hasBattle, hasParty, isAround, leftBefore, peopleOf, peopleOfScene, type ScenePerson } from '@utils/dialogue/scenePlay';
+import { hasBattle, hasParty, isAround, leftBefore, onlyMapOf, peopleOf, peopleOfScene, type ScenePerson } from '@utils/dialogue/scenePlay';
 import type { Situation } from '@utils/lines/situation';
 import { placeOfStart, sceneStarts } from '@utils/memory/sceneStarts';
 import type { MemoryUse } from '@utils/quests/questUsage';
@@ -95,7 +95,7 @@ export const useScenePlay = (target: ScenePlayTarget, blocks: StudioConversation
   };
   /** @param at where, when that was just answered */
   const go = (from?: string, at: Where | undefined = where, checkpoint: StudioCheckpoint | undefined = chosen) => {
-    const before = from ? leftBefore(blocks, from, projectData.conversations ?? {}) : {};
+    const before = from ? leftBefore(blocks, from, projectData.conversations ?? {}, at && ('place' in at ? at.place.map : onlyMapOf(projectData, at.nextTo))) : {};
     if (!at && !before.goTo) return setAsking({ what: 'place', from });
     setAsking(undefined);
     const beside = at && 'nextTo' in at ? at.nextTo : '';

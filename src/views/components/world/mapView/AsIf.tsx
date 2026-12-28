@@ -13,7 +13,7 @@ const shown = (fact: Fact, value: unknown) => {
 };
 
 /** "As if": a made-up moment of the game. Only what this map, and the words of the picked person, depend on */
-export const AsIf = ({ view }: { view: MapView }) => {
+export const AsIf = ({ view, onStage }: { view: MapView; /** a scene is shown: a tile has no menu to play from */ onStage?: boolean }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
@@ -50,7 +50,7 @@ export const AsIf = ({ view }: { view: MapView }) => {
   }, [open]);
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <button type="button" aria-expanded={open} className={changed.length || chosen ? 'primary' : undefined} title="See the map as if it were another moment of the game, and play from there (right-click a tile). Nothing here changes the project." onClick={() => setOpen(!open)}>
+      <button type="button" aria-expanded={open} className={changed.length || chosen ? 'primary' : undefined} title={`See the map as if it were another moment of the game${onStage ? '' : ', and play from there (right-click a tile)'}. Nothing here changes the project.`} onClick={() => setOpen(!open)}>
         As if: {[...(chosen || !changed.length ? [start] : []), ...changed.slice(0, 3).map((fact) => shown(fact, value(fact)))].join(' · ') + (changed.length > 3 ? ' …' : '')} ▾
       </button>
       {open && (
@@ -94,7 +94,7 @@ export const AsIf = ({ view }: { view: MapView }) => {
             </button>
           </div>
           <div className="muted" style={{ marginTop: 6 }}>
-            Right-click a tile › Play from here starts the game there, like this.
+            {onStage ? '▶ Play at the side starts the game like this.' : 'Right-click a tile › Play from here starts the game there, like this.'}
           </div>
         </div>
       )}

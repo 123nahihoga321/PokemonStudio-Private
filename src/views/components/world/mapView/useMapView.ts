@@ -42,8 +42,11 @@ const personOf = (thing: MapThing, { events }: ProjectData): string | undefined 
 const PLACED_ID = 20000;
 const CHARACTER_ID = 40000;
 
-/** Everything the map view shows and does for one map */
-export const useMapView = (map: StudioMap) => {
+/**
+ * Everything the map view shows and does for one map
+ * @param moment what "As if" belongs to: this map, or a scene on the stage, which may go to other maps (H5.3)
+ */
+export const useMapView = (map: StudioMap, moment: string = map.dbSymbol) => {
   const [state, setState] = useGlobalState();
   const data = useWorldLogicData();
   const history = useMapHistory();
@@ -110,7 +113,7 @@ export const useMapView = (map: StudioMap) => {
     [data, map, projectData, things, current],
   );
   const base = useMemo(() => situationFor(chosen, facts.all, owners), [chosen, facts, owners]);
-  const changes = useMemo(() => situations[map.dbSymbol] ?? {}, [situations, map]);
+  const changes = useMemo(() => situations[moment] ?? {}, [situations, moment]);
   const situation = useMemo<Situation>(() => ({ ...base, map: String(map.id), ...changes }), [base, changes, map]);
   /** The game as "As if" shows it, on a tile of this map */
   const playFrom = (at: Omit<StudioCheckpointPlace, 'map'>) => checkpoints.play(startOf(chosen, settledFacts(changes, owners), { ...at, map: map.id }));
@@ -149,10 +152,14 @@ export const useMapView = (map: StudioMap) => {
     select: setSelected,
     showOld,
     setShowOld,
-    setFact: (id: string, value: FactValue) => setSituations((all) => ({ ...all, [map.dbSymbol]: withFact(all[map.dbSymbol] ?? {}, id, value, base) })),
-    setSituation: (next: Situation) => setSituations((all) => ({ ...all, [map.dbSymbol]: Object.fromEntries(Object.entries(next).filter(([id, value]) => id !== 'map' && value !== base[id])) })),
-    changedFacts: Object.keys(situations[map.dbSymbol] ?? {}).length > 0,
-    resetSituation: () => setSituations((all) => ({ ...all, [map.dbSymbol]: {} })),
+    /** Another moment begins like this, unless it was set before */
+    keepAs: (other: string, like: Situation) => setSituations((all) => (all[other] ? all : { ...all, [other]: like })),
+    /** what was changed, as it is kept */
+    asIf: changes,
+    setFact: (id: string, value: FactValue) => setSituations((all) => ({ ...all, [moment]: withFact(all[moment] ?? {}, id, value, base) })),
+    setSituation: (next: Situation) => setSituations((all) => ({ ...all, [moment]: Object.fromEntries(Object.entries(next).filter(([id, value]) => id !== 'map' && value !== base[id])) })),
+    changedFacts: Object.keys(situations[moment] ?? {}).length > 0,
+    resetSituation: () => setSituations((all) => ({ ...all, [moment]: {} })),
     openMap: (symbol: string) => setState((s) => ({ ...s, selectedDataIdentifier: { ...s.selectedDataIdentifier, map: symbol } })),
   };
 };

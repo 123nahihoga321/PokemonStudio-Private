@@ -1,0 +1,123 @@
+import type { StudioExtra } from '@modelEntities/conversation';
+import { isPlacedKey, placedKey, splitPlacedKey } from '@modelEntities/eventPlacements';
+import type { StudioMap } from '@modelEntities/map';
+import type { ProjectData } from '@src/GlobalStateProvider';
+import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
+import { answerIn, collectFacts, type Answer, type Fact, type Situation } from '@utils/lines/situation';
+import { activePlace, appearanceOf, isStanding, isThing, mapThings, presenceConditions, withPlayer, type Look, type MapThing } from '@utils/map/mapThings';
+import { mapById } from '@utils/map/mapJobs';
+import { withSpot } from '@utils/map/mapEdits';
+import { standBeside, type StagePerson, type StageStart } from './stageMoments';
+import type { Step } from '@utils/map/paths';
+
+// The people a scene on the stage begins with (Habitat H5.3): everyone as the map view shows them at a moment of the story, and the player
+// where "Play this scene" starts.
+
+/** Who someone on the map is for a scene: a character, or somebody placed there, and of which background type */
+const identity = (projectData: ProjectData, map: StudioMap, thing: MapThing): { key: string; type?: string } => {
+  if (thing.kind === 'character') return { key: thing.character.dbSymbol };
+  if (!('placement' in thing)) return { key: thing.id };
+  if (isThing(thing)) return { key: placedKey(map.dbSymbol, thing.placement.uid), ...(thing.kind === 'door' && { type: 'door' }) };
+  const event = projectData.events?.[thing.placement.event];
+  if (event && 'character' in event && event.character) return { key: event.character };
+  const type = thing.placement.who || (event && 'characterType' in event && event.characterType ? `@${event.characterType}` : '');
+  return { key: placedKey(map.dbSymbol, thing.placement.uid), ...(type && { type }) };
+};
+
+/** Everybody and everything that stands on a map, each once: a character with several places here is at the one that counts now */
+export const stagePeople = (projectData: ProjectData, map: StudioMap, things: MapThing[], looks: ReadonlyMap<string, { here: boolean; look: Look }>): StagePerson[] => {
+  const all = new Map<string, StagePerson>();
+  things.filter(isStanding).forEach((thing) => {
+    const { key, type } = identity(projectData, map, thing);
+    const { here = false, look = { sprite: '', tile: false } } = looks.get(thing.id) ?? {};
+    if (all.has(key) && !here) return;
+    const direction = ([2, 4, 6, 8] as const).find((side) => side === thing.direction) ?? 2;
+    all.set(key, { key, name: thing.name, sprite: look.sprite, ...(look.tile && { tile: true }), ...(type && { type }), kind: isThing(thing) || (!look.sprite && thing.kind === 'event') ? 'thing' : 'person', here, solid: !!look.sprite || look.tile, x: thing.x, y: thing.y, direction });
+  });
+  return [...all.values()];
+};
+
+/** What a moment of the story says about the people of any map */
+export type StoryMoment = {
+  projectData: ProjectData;
+  data: WorldLogicData;
+  eventName: (symbol: string) => string;
+  /** the value of each fact somebody asks for */
+  situation: (facts: Fact[]) => Situation;
+};
+const answersFor = ({ projectData, data, situation }: StoryMoment, things: MapThing[], map?: StudioMap): Answer => {
+  const facts = collectFacts(presenceConditions(projectData, things), data, projectData.quests ?? {});
+  return answerIn({ ...situation(facts), ...(map && { map: String(map.id) }) }, facts, data);
+};
+export const peopleOn = (moment: StoryMoment, map: StudioMap): StagePerson[] => {
+  const things = mapThings(moment.projectData, map, moment.data, moment.eventName);
+  const holds = answersFor(moment, things, map);
+  return stagePeople(moment.projectData, map, things, new Map(things.map((thing) => [thing.id, appearanceOf(moment.projectData, thing, holds)])));
+};
+
+/** Characters as the ones asked about here: all their places count, wherever they are */
+const asThing = (projectData: ProjectData, who: string): MapThing[] => {
+  const character = projectData.characters?.[who];
+  return character ? [{ kind: 'character', id: '', name: '', x: 0, y: 0, direction: 2, character, place: character.places[0], order: 0 }] : [];
+};
+/** Does somebody come along with the player at this moment? */
+export const comesAlong = (moment: StoryMoment, who: string) => {
+  const things = asThing(moment.projectData, who);
+  return things.length > 0 && answersFor(moment, things)(withPlayer({ dbSymbol: moment.projectData.characters[who].dbSymbol }));
+};
+/** Where somebody is at this moment, else their first place (World::ScenePlay.home_of) */
+export const homeOf = (moment: StoryMoment, who: string): (Step & { map: StudioMap }) | undefined => {
+  const { projectData } = moment;
+  if (isPlacedKey(who)) {
+    const [symbol, uid] = splitPlacedKey(who);
+    const placement = projectData.eventPlacements?.[symbol]?.placements.find((one) => one.uid === uid);
+    const map = projectData.maps?.[symbol];
+    return placement && map && { map, x: placement.x, y: placement.y, direction: placement.direction };
+  }
+  const things = asThing(projectData, who);
+  const character = projectData.characters?.[who];
+  const place = things.length ? activePlace(character, answersFor(moment, things)) ?? character.places[0] : undefined;
+  const map = place && mapById(projectData, place.map);
+  if (!place || !map) {
+    // someone who is on a map only as an event of older kind
+    const file = Object.values(projectData.eventPlacements ?? {}).find(({ placements }) => placements.some((one) => { const event = projectData.events?.[one.event]; return !!event && 'character' in event && event.character === who; }));
+    const other = file && projectData.maps?.[file.dbSymbol];
+    const one = other && peopleOn(moment, other).find(({ key }) => key === who);
+    return one && other && { map: other, x: one.x, y: one.y, direction: one.direction };
+  }
+  const { x, y, direction } = withSpot(place, projectData.eventPlacements?.[map.dbSymbol]);
+  return { map, x, y, direction };
+};
+
+/** Where the player begins: on a tile, or beside somebody, as "Play this scene" does it */
+export type StageWhere = { nextTo: string } | { place: { map: number; x: number; y: number; direction: number } };
+export const stageStart = (moment: StoryMoment, where: StageWhere, self: string, along: string[]): StageStart | undefined => {
+  const { projectData, data } = moment;
+  const known = new Map<StudioMap, StagePerson[]>();
+  const everyone = (map: StudioMap) => {
+    if (!known.has(map)) known.set(map, peopleOn(moment, map));
+    return known.get(map) as StagePerson[];
+  };
+  const home = 'nextTo' in where ? homeOf(moment, where.nextTo) : undefined;
+  const place = 'place' in where ? where.place : undefined;
+  const map = home?.map ?? (place && mapById(projectData, place.map));
+  if (!map) return undefined;
+  const beside = home && (everyone(map).find(({ key, here }) => here && 'nextTo' in where && key === where.nextTo) ?? home);
+  const direction = ([2, 4, 6, 8] as const).find((side) => side === place?.direction) ?? 2;
+  return {
+    map,
+    player: beside ? standBeside(map, everyone(map), beside) : { x: place?.x ?? 0, y: place?.y ?? 0, direction },
+    self,
+    along,
+    peopleOn: everyone,
+    nameOf: data.speakerName,
+    lookOf: (who) => projectData.characters?.[who]?.sprite,
+    extraLook: (extra) => extraPicture(projectData, extra),
+  };
+};
+const extraPicture = (projectData: ProjectData, { look }: StudioExtra) => {
+  if ('picture' in look) return look.picture;
+  if ('type' in look) return projectData.characterTypes?.[look.type]?.sprites.find(Boolean) ?? '';
+  const resources = projectData.pokemon?.[look.creature]?.forms[0]?.resources as { character?: string; characterShiny?: string } | undefined;
+  return (look.shiny && resources?.characterShiny) || resources?.character || '';
+};

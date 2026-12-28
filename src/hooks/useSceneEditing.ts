@@ -249,8 +249,8 @@ export const useSceneEditing = (source: SceneSource) => {
       return at && { list: at.list, after: at.items[at.index - 1]?.id ?? null };
     };
 
-    /** A step of the menu. `replaced`: the empty line it was asked for in; writing goes on behind the step then */
-    const insert = (place: Place, entry: MenuEntry, replaced?: string) => {
+    /** A step of the menu. `replaced`: the empty line it was asked for in; writing goes on behind the step then. `open`: show its settings below it */
+    const insert = (place: Place, entry: Pick<MenuEntry, 'special' | 'make'>, replaced?: string, open = true) => {
       if (entry.special === 'line') return writeAt(place);
       if (entry.special === 'answer') return answer(place, ['Yes', 'No'], replaced);
       const { source: from, draftId: empty } = now.current;
@@ -274,7 +274,7 @@ export const useSceneEditing = (source: SceneSource) => {
       // the same ids are handed out again when the scene changes
       const made = make(new ConversationIds(scene)).map(({ id }) => id);
       edit((all, ids) => insertAt(removeBlocks(all, gone), place, make(ids)));
-      choose({ ids: made, anchor: made[0], open: true });
+      choose({ ids: made, anchor: made[0], open });
       if (replaced) writeAt({ list: place.list, after: made[made.length - 1] }, { speaker });
       else {
         setDraft(undefined);
@@ -499,6 +499,7 @@ export const useSceneEditing = (source: SceneSource) => {
         choose(near && { ids: wholeSteps(from.conversation.blocks, [near.id]), anchor: near.id });
         focus(PAGE);
       },
+      chosenStep: () => now.current.chosen?.ids[0],
       /** the chosen steps, or everything, as text */
       copied: (all = false) => {
         flush();

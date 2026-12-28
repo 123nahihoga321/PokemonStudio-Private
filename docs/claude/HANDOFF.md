@@ -16,6 +16,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - One coherent milestone at a time, each tested and committed as a Git checkpoint. Architecture quality before speed.
 - Save the owner's Claude Pro usage: no re-reading the whole codebase, no repeating finished analysis, no regenerating unchanged
   files, no overlapping patches, keep conversations short (start a new one per milestone).
+- Before building anything, check whether a new chat is needed and tell the owner (his rule, 2026-12-28).
 - Do not add development-approach, model or effort recommendations to replies. Mention usage only when it matters
   (for example a task that needs a long chat or an expensive model).
 - Ecosystem: no RPG Maker XP for events. PSDK source: the owner's fork `DoranVale/pokemonsdk-verdia` (`origin`), official PSDK as
@@ -63,8 +64,11 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   The owner found Script + Outline redundant and the outline long and not intuitive: a scene has **one** editor, and how easily it is written comes first.
 - **H5.1, people walk and the camera moves: done, playtested OK 2026-12-28** (`docs/claude/milestones/H5_CUTSCENES.md`, section 18).
 - **H5.2, somebody comes along, poses, everyone in the picture: done, playtested OK 2026-12-28** (same file, section 19).
-- **H5.3a, scenes that start in an area, "The player is in …": built and tested 2026-12-28, waiting for the owner's playtest** (same file, section 20; its playtest list is near the end). **Next after the playtest: H5.3b**, the stage, "Try every start", and "Elsewhere"
+- **H5.3a, scenes that start in an area, "The player is in …": done, playtested OK 2026-12-28** (same file, section 20).
+- **H5.3b, the stage (the map view opened on a scene): built and tested 2026-12-28, waiting for the owner's playtest** (same file, section 21; "Playtest H5.3b" near the end). H5.3b was split: **next after the playtest, in a new chat: H5.3c**, "Try every start" and "Elsewhere"
   (another map without the player: asked for twice; the owner agreed to keep it in H5.3).
+- **The stage (H5.3b):** `src/utils/dialogue/stageMoments.ts` works out who stands where after each step, exactly as fork 818 does; **the rules exist twice, change both** (`moments_checks.rb` fails when they differ). A new step that moves somebody or changes what is seen needs a case in `step` there, in `lasts`
+  (`stageTimeline.ts`) and, when it is only told, nothing more. What the mouse writes goes through `add` / `update` of `SceneStage.tsx` as ordinary steps; the stage never writes places. `sceneMoments.ts` stays for what is certain without a moment. Open it with `useStage().open`.
 - **Where a scene starts (H5.3a):** an ordinary situation (Memory folder `scene_starts`); read and write it only through `src/utils/memory/sceneStarts.ts`.
 - **Somebody comes along (H5.2):** `World::Companions` (fork 819) is the only place that makes, moves or drops them. Anything that asks where a character is has to ask `$world.companions` / `event.companion` first (game), `companionsOf` / `withPlayer` (Studio): their places do not count meanwhile.
 - **H5 cutscenes.** Spec: `docs/claude/milestones/H5_CUTSCENES.md` (2026-12-28), answered by the owner (section 16). Four parts: walking and camera; somebody who comes along (Doran) and poses; the stage; at the same time and skipping. Read its "Facts that shape
@@ -128,7 +132,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   graphs in a real Chromium; `CHROMIUM` = path of the browser, `PLAYWRIGHT` = a file next to a global playwright's node_modules)
 - `node custom/tests/scenes/run.mjs [screenshot folder]` (the scene page in Chromium; before `custom/tests/world/run.sh`, which plays what it wrote)
 - `node custom/tests/scenes/stage.mjs [screenshot folder]` (people and camera in a scene, in Chromium; before `custom/tests/world/run.sh`, which plays what it wrote). Use a complete Chromium (`CHROMIUM`): the headless shell has no clipboard.
-- `node custom/tests/scenes/along.mjs`, `node custom/tests/scenes/starts.mjs [screenshot folder]` (coming along; scenes that start in an area; also before `run.sh`)
+- `node custom/tests/scenes/along.mjs`, `starts.mjs`, `arrange.mjs [screenshot folder]` (coming along; scenes that start in an area; the stage with the mouse; also before `run.sh`)
 - `npm i --no-save esbuild playwright && node custom/tests/map/run.mjs [screenshot folder]` (the map view in Chromium; run it before
   `custom/tests/world/run.sh`, which plays what it saved). Close other programs first: the speed checks are sensitive.
 - New screens can also be looked at for real: bundle the page with Vite against `custom/tests/render/world_stub.tsx` and drive it with

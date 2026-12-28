@@ -11,10 +11,12 @@ import { mapOfScene } from '@utils/memory/sceneStarts';
 import { companionsIn, companionsOf, joining } from '@utils/memory/companions';
 import type { Tile } from '@utils/map/mapEdits';
 import { withSpot } from '@utils/map/mapEdits';
-import { BY, findWay, groundOf, straight, type Ground, type Step } from '@utils/map/paths';
+import { BY, groundOf, straight, type Step } from '@utils/map/paths';
+import { secondsOf, wayThrough } from './walks';
 
 // Where people are at each step of a scene (Habitat H5.1), as far as that is certain without playing it: somebody with one place who is
-// always there, somebody who was put on a tile. Used to say how long a walk takes and what cannot work. The stage (H5.3) draws it.
+// always there, somebody who was put on a tile. Used to say how long a walk takes and what cannot work, whenever the scene is played. The
+// stage (H5.3) knows the moment and who is where: see stageMoments.ts.
 
 type Data = Partial<Pick<ProjectData, 'maps' | 'mapLinks' | 'characters' | 'characterTypes' | 'eventPlacements' | 'conversations' | 'events' | 'quests' | 'worldStates'>>;
 type Standing = Step & { map: StudioMap };
@@ -28,24 +30,9 @@ export type MomentNote = {
   hint?: string;
 };
 
-/** Frames per tile, as in the game (World::Stage::SPEEDS) */
-const FRAMES: Record<StudioWalkBlock['pace'], number> = { slow: 32, walk: 16, run: 8 };
 const known = (at: Whereabouts): at is Standing => !!at && at !== 'gone';
 const same = (a: Tile, b: Tile) => a.x === b.x && a.y === b.y;
 const tileText = ({ x, y }: Tile) => `(${x}, ${y})`;
-
-const ways = new WeakMap<Ground, Map<string, Step[] | null>>();
-/** Without people: they come and go. Kept, as a scene is looked at again after every word that is typed */
-const wayBetween = (ground: Ground, from: Step, goals: Tile[]) => {
-  if (!ways.has(ground)) ways.set(ground, new Map());
-  const cache = ways.get(ground) as Map<string, Step[] | null>;
-  const key = [from.x, from.y, from.direction, ...goals.flatMap(({ x, y }) => [x, y])].join();
-  if (!cache.has(key)) {
-    if (cache.size > 2000) cache.clear();
-    cache.set(key, findWay(ground, from, goals)?.steps ?? null);
-  }
-  return cache.get(key) ?? undefined;
-};
 
 /** What is to know about the steps of a scene, by block id */
 export const sceneMoments = (conversation: StudioConversation, data: Data, nameOf: (who: string) => string): Map<string, MomentNote> => {
@@ -113,7 +100,7 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
     const [byX, byY] = BY[other.direction];
     const front = { x: other.x + byX, y: other.y + byY };
     // in front of them; nobody is told when it has to be another side
-    if (to.side === 'front' && ground && wayBetween(ground, from, [front])) return { map: other.map, tiles: [front] };
+    if (to.side === 'front' && ground && wayThrough(ground, from, [], [front]).steps) return { map: other.map, tiles: [front] };
     return { map: other.map, tiles: sides };
   };
 
@@ -142,18 +129,20 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
       const end = { ...(tiles[done - 1] ?? from), direction: to.direction };
       if (done < to.count) note(block.id, { problem: `Only ${done} of ${to.count} steps: then there is something in the way.` });
       state.at.set(who, { ...end, map: from.map });
-      return void note(block.id, { walk: { tiles: done, seconds: (done * FRAMES[block.pace]) / 60 } });
+      return void note(block.id, { walk: { tiles: done, seconds: secondsOf(done, block.pace) } });
     }
     const goal = goals(state, to, from);
     if (!goal?.tiles.length || goal.map !== from.map) return;
-    const way = wayBetween(ground, from, goal.tiles);
+    // without people: they come and go
+    const { steps: way, missed } = wayThrough(ground, from, (block.via ?? []).filter(({ map }) => map === from.map.id), goal.tiles);
+    if (missed.length) note(block.id, { problem: `There is no way through ${missed.map(tileText).join(', ')}: the game leaves ${missed.length > 1 ? 'these tiles' : 'this tile'} out.` });
     if (!way) {
       if (!notes.get(block.id)?.problem) note(block.id, { problem: `There is no way from ${tileText(from)} to there: the game puts them there at once.` });
       return;
     }
     const last = way[way.length - 1] ?? from;
     state.at.set(who, { ...last, map: from.map });
-    note(block.id, { walk: { tiles: way.length, seconds: (way.length * FRAMES[block.pace]) / 60 } });
+    note(block.id, { walk: { tiles: way.length, seconds: secondsOf(way.length, block.pace) } });
   };
 
   /** Who comes along goes to the player by themselves; who stays behind is where they are */
@@ -214,8 +203,10 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
         }
         case 'go_to': {
           const at = block.to ? arrival(block.to) : undefined;
-          // everybody is where their places say again, and extras stay behind
-          state = { at: new Map(at ? [['player', at]] : []), unsure: false, map: at?.map };
+          const player = where(state, 'player');
+          const map = known(player) ? player.map : state.map ?? startMap;
+          // on another map everybody is where their places say again, and extras stay behind; on the same one they stay where they are
+          state = at && at.map === map ? { ...state, at: new Map(state.at).set('player', at), map } : { at: new Map(at ? [['player', at]] : []), unsure: false, map: at?.map };
           break;
         }
         case 'scene':

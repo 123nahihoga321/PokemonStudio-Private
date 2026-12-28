@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { useNavigate } from 'react-router-dom';
 import { MapEmptyState } from '@components/world/map';
@@ -10,12 +10,14 @@ import { DoorPicker } from '@components/world/mapView/DoorPicker';
 import { MapCanvas, type AreaTool } from '@components/world/mapView/MapCanvas';
 import { MapSidePanel } from '@components/world/mapView/MapSidePanel';
 import { useMapView } from '@components/world/mapView/useMapView';
+import { SceneStage } from '@components/world/stage/SceneStage';
 import { WorldBoundary, WorldShell } from '@components/worldLogic/WorldShell';
 import { useDialogsRef } from '@hooks/useDialogsRef';
 import { useMapPage, useOverviewPage } from '@hooks/usePage';
 import { useOpenTiled } from '@hooks/useOpenTiled';
 import { PlayedOnMap } from '@hooks/useScenePlay';
 import { useOpenRequest } from '@hooks/useProjectUsage';
+import { stageKey, useStage } from '@hooks/useStage';
 import { placedKey } from '@modelEntities/eventPlacements';
 import type { StudioMap } from '@modelEntities/map';
 import { useGlobalState } from '@src/GlobalStateProvider';
@@ -79,7 +81,9 @@ export const MapViewPage = ({ listShown, onToggleList }: Props) => {
 };
 
 const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) => {
-  const view = useMapView(map);
+  const { stage, close } = useStage();
+  const moment = stage && stageKey(stage.target);
+  const view = useMapView(map, moment);
   const overview = useOverviewPage();
   const { checkMapOverview } = overview;
   const navigate = useNavigate();
@@ -98,6 +102,26 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
   const { undo, redo, canUndo, canRedo } = view.history;
   const warnings = view.problems.filter((problem) => problem.level === 'warning').length;
 
+  // a scene is seen at the moment the map showed when its stage was opened
+  const { asIf, keepAs, select } = view;
+  const before = useRef(asIf);
+  useEffect(() => {
+    if (!moment) before.current = asIf;
+  }, [moment, asIf]);
+  const card = useRef<{ map: string; selected: string[] } | undefined>(undefined);
+  useEffect(() => {
+    if (!moment) return;
+    keepAs(moment, before.current);
+    card.current = { map: map.dbSymbol, selected: view.selected };
+    select([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moment]);
+  // back on the map: the card one came from is open again
+  useEffect(() => {
+    if (moment || card.current?.map !== map.dbSymbol) return;
+    select(card.current.selected);
+    card.current = undefined;
+  }, [moment, map.dbSymbol, select]);
   useOpenRequest(({ thing }) => thing !== undefined && view.select([placementId(map.dbSymbol, thing)]));
   useEffect(() => {
     checkMapOverview();
@@ -117,6 +141,7 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
     navigate('/world/events');
   };
 
+  if (stage) return <SceneStage view={view} stage={stage} ready={overview.state === 'available'} version={overview.version} onClose={close} />;
   return (
     <>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '8px 10px', borderBottom: '1px solid var(--line)' }}>

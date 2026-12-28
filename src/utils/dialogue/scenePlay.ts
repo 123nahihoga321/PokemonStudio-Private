@@ -77,11 +77,14 @@ export const peopleOfScene = (data: Data, names: WorldLogicData, scene: string, 
 // ---- from a step ---------------------------------------------------------------------------------------------------------------
 
 /** What one step leaves behind for those after it. A scene inside the scene: what its own steps leave (not inside its answers) */
-const leave = (left: SceneBefore, block: StudioConversationBlock, conversations: Conversations, inside: string[]): SceneBefore => {
+const leave = (left: SceneBefore, block: StudioConversationBlock, conversations: Conversations, inside: string[], map?: number): SceneBefore => {
   switch (block.kind) {
     case 'go_to':
-      // people are where their places say again; who came along is there too
-      return block.to ? { ...left, goTo: block.to, stage: left.stage?.filter(({ kind }) => kind === 'effects') } : left;
+      if (!block.to) return left;
+      // on the same map only the player goes somewhere else, and the camera with them
+      if ((left.goTo?.map ?? map) === block.to.map) return { ...left, goTo: block.to, stage: left.stage?.filter((one) => one.kind !== 'camera' && !('who' in one && one.who === 'player')) };
+      // on another one people are where their places say again; who came along is there too
+      return { ...left, goTo: block.to, stage: left.stage?.filter(({ kind }) => kind === 'effects') };
     case 'effects':
     case 'line': {
       const effects = block.effects.filter(({ kind }) => kind === 'companion');
@@ -104,17 +107,26 @@ const leave = (left: SceneBefore, block: StudioConversationBlock, conversations:
       if (block.channel !== 'bgm' || block.do === 'cry') return left;
       return block.do === 'stop' ? { ...left, music: { ...block, file: '' } } : block.file ? { ...left, music: block } : left;
     case 'scene':
-      return inside.includes(block.scene) ? left : (conversations[block.scene]?.blocks ?? []).reduce((now, inner) => leave(now, inner, conversations, [...inside, block.scene]), left);
+      return inside.includes(block.scene) ? left : (conversations[block.scene]?.blocks ?? []).reduce((now, inner) => leave(now, inner, conversations, [...inside, block.scene], map), left);
     default:
       return left;
   }
 };
 
-/** What the steps on the way to a block left: those in front of it, and in front of the question, "if" or battle it is inside of */
-export const leftBefore = (blocks: Blocks, id: string, conversations: Conversations): SceneBefore => {
+/** The map somebody is on, when there is only one it can be */
+export const onlyMapOf = (data: Pick<Data, 'characters' | 'eventPlacements'>, who: string): number | undefined => {
+  if (isPlacedKey(who)) return data.eventPlacements?.[splitPlacedKey(who)[0]]?.mapId;
+  const maps = new Set(data.characters?.[who]?.places.map((place) => place.map));
+  return maps.size === 1 ? [...maps][0] : undefined;
+};
+/**
+ * What the steps on the way to a block left: those in front of it, and in front of the question, "if" or battle it is inside of
+ * @param map the one the scene starts on, when that is known
+ */
+export const leftBefore = (blocks: Blocks, id: string, conversations: Conversations, map?: number): SceneBefore => {
   const way: Blocks[] = [];
   for (let at = locate(blocks, id); at; at = at.list ? locate(blocks, at.list.block) : undefined) way.unshift(at.items.slice(0, at.index));
-  const left = way.flat().reduce((now, block) => leave(now, block, conversations, []), {} as SceneBefore);
+  const left = way.flat().reduce((now, block) => leave(now, block, conversations, [], map), {} as SceneBefore);
   return Object.fromEntries(Object.entries(left).filter(([, value]) => value !== undefined && !(Array.isArray(value) && !value.length)));
 };
 

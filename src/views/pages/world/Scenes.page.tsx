@@ -9,6 +9,7 @@ import { useGraphKeys } from '@components/graph/graphKeys';
 import { useGraphMenu } from '@components/graph/GraphMenu';
 import type { SceneActions } from '@hooks/useSceneEditing';
 import { useScenePlay } from '@hooks/useScenePlay';
+import { useStage } from '@hooks/useStage';
 import { useNamedScene } from '@hooks/useSceneSource';
 import { useDialogueData } from '@hooks/useDialogueData';
 import { CommitInput, VirtualList, WorldBoundary, WorldShell } from '@components/worldLogic/WorldShell';
@@ -168,6 +169,7 @@ const SceneEditor = ({ conversation, characters, dialogue, uses, request, onDele
   const play = useScenePlay({ name: conversation.dbSymbol }, source.conversation.blocks, data, byScene);
   useGraphKeys(history);
   const actions = useRef<SceneActions | undefined>(undefined);
+  const stage = useStage();
   const { openMenu, menu } = useGraphMenu();
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -246,6 +248,9 @@ const SceneEditor = ({ conversation, characters, dialogue, uses, request, onDele
         </span>
         <div style={{ flexBasis: '100%', display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
           <PlayScene play={play} />
+          <button type="button" title="The map with everybody on it, at the step that is chosen here: walks, places and the camera are arranged there with the mouse" onClick={() => (actions.current?.flush(), stage.open({ scene: conversation.dbSymbol }, actions.current?.chosenStep(), { name: conversation.dbSymbol }))}>
+            ▦ Stage
+          </button>
           {(copied || outcomes.length > 0) && (
             <span className="muted" role="status" style={{ marginLeft: 'auto' }}>
               {copied ? 'The whole scene is copied: paste it anywhere.' : `Outcomes: ${outcomes.join(', ')}`}

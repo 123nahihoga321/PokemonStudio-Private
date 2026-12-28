@@ -121,6 +121,8 @@ if (new URLSearchParams(location.search).get('page') === 'play') {
   });
 }
 
+/** Room for the list of maps, which goes away on the stage */
+const ListOfMaps = () => ((useLocation().state as { stage?: unknown } | null)?.stage ? null : <div style={{ width: 320, flex: 'none' }} />);
 const Pages = () => {
   const [state] = useGlobalState();
   const { pathname } = useLocation();
@@ -128,7 +130,7 @@ const Pages = () => {
   return (
     <Routes>
       {/* as in World.Router.page: the list of maps on the left */}
-      <Route path="/world/view" element={<RouterPageStyle><div style={{ width: 320, flex: 'none' }} /><MapViewPage listShown onToggleList={() => {}} /></RouterPageStyle>} />
+      <Route path="/world/view" element={<RouterPageStyle><ListOfMaps /><MapViewPage listShown onToggleList={() => {}} /></RouterPageStyle>} />
       <Route path="/world/checkpoints" element={<RouterPageStyle><CheckpointsPage /></RouterPageStyle>} />
       <Route path="/world/characters" element={<RouterPageStyle><CharactersPage /></RouterPageStyle>} />
       <Route path="/world/scenes" element={<RouterPageStyle><WorldNavigation /><ScenesPage /></RouterPageStyle>} />
