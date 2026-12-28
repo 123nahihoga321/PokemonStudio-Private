@@ -36,6 +36,11 @@ Camera:
 - **Tried: the camera does not stay where it is put.** Four tiles ahead of a player who then walks 8, it moved on 4 more, because the player's own steps push it.
 - The view is 20 × 15 tiles. No zoom of the map was found in PSDK's source.
 
+Another map without the player (owner's question, 2026-12-28):
+- The game has one current map, and the player is always on it. "Go to" and back would *look* right with a hidden player (`transparent` exists), but the game would believe the visit: `Game_Map#setup` announces `map.entered`, which counts
+  as visited and completes the quest objective "reach a map"; PSDK adds the zone to the places one can fly to (`visited_zone`), shows its name and may take the player off the bicycle.
+- "Go to" cannot return to where the player stood: that tile differs each time.
+
 Studio:
 - A map's `tileMetadata` has passage, priority and system tag of every tile, bridges included. So Studio can work out the same way as the game. Today's `isWall` looks at whole walls only.
 - The map view already knows who stands where at a checkpoint or "As if". Its canvas can carry the stage.
@@ -52,6 +57,7 @@ Only these are built. Everything else a cutscene needs (words, sounds, colours, 
 | **Walk** | `Vex → the gate` | who · where to (below) · slowly / walks / runs · looks at … on arrival · "the scene goes on meanwhile" |
 | **Turn** | `player looks at Vex` | who · up, down, left, right, at someone, or away from someone · once, or "keeps looking" until they walk or the scene ends |
 | **Come in / leave** | `Vex appears`, `Vex is gone` | who · on which tile, facing · at once or faded |
+| **Elsewhere** (H5.2) | `◫ meanwhile: rebel camp`, `◫ back to the player` | place · through black (seconds) · show the place's name or not. Section 5b |
 | **Black bars** (H5.3) | `bars`, `bars away` | seconds. One more choice of "Screen"; gone by themselves at the end |
 | **Hop** | `Doran hops` | who · once or twice (joy, fright). Bubbles exist already |
 | **Camera** | `🎥 the gate`, `🎥 follows Vex`, `🎥 back` | a place, someone (once or following), back to the player · seconds · soft or even · "the scene goes on meanwhile" |
@@ -94,6 +100,16 @@ the map view otherwise, cannot be talked to, and disappear once out of sight aft
 - "Follows" keeps someone in the middle, also the player. "Back" goes to the player and lets go. If a scene ends without it, the camera returns by itself in half a second, as a dark screen does today.
 - After "Go to" it is at the player. At the edge of a map without neighbours it stops as PSDK's does.
 - Shaking exists (Screen). **No zoom:** PSDK has none for the map; it would be a change in its core for a rare effect.
+
+## 5b. Elsewhere: another map without the player (H5.2, asked for by the owner 2026-12-28)
+**Verdia:** while the player sleeps, the informer talks to the rebel leader in the camp. **A mystery game:** a gloved hand takes the key from the museum; the player only learns later that it is gone.
+- **"Meanwhile"** shows another map, or another part of this one, with the people who are there at that moment of the story. Everyone can be directed as usual, extras too. The player and whoever follows them are not there: not seen, in nobody's
+  way, not in the list of people while it lasts.
+- **It is not a visit.** Nothing is recorded, no quest moves on, no place becomes known for flying, no area is entered, no greeting starts again. What the *scene* changes with its own steps counts as always.
+- **"Back to the player"** returns to the very tile and facing, with bicycle, followers, weather and music as they were; people of the first map stand where the scene left them. Without that step it happens by itself at the end.
+- Several places one after another work without going back between them. Not while elsewhere: battles, and questions (the player isn't there to answer). "Go to" ends it: the player is then really there.
+- What the player gets to know is up to the author: seeing a scene records no fact. Add "learns a fact" if the player's character should know it.
+- Skipping passes over it and leaves the player where they were. On the stage the map changes with the step.
 
 ## 6. At the same time (H5.3)
 For most scenes "goes on meanwhile" is enough. This step is for exact timing.
@@ -149,8 +165,8 @@ Starts with everyone, the camera and the player where the steps before it left t
 
 ## 10. In the code
 **Data** (all optional or with defaults: existing scenes load and are saved unchanged). Blocks: `walk` (`who`, `to`, `via`, `pace`, `face`, `wait`), `turn` (`who`, `to`, `keep`), `person` (`do`: `appear` / `disappear`, `at`, `direction`, `seconds`),
-`hop`, `camera` (`do`: `go` / `follow` / `back`, `to`, `seconds`, `soft`, `wait`), `together` (`blocks`; each with `at` seconds and optionally `after` = the id of another one's end). Scene: `cast` (`key`, `name`, `look`), `skip`.
-Roles for skipping (`BLOCK_ROLES`): `walk`, `turn`, `person` are a new role **`place`** (their end is applied, the way there is not); `hop`, `camera` are `show`; `together` is `flow`.
+`hop`, `elsewhere` (`do`: `show` / `back`, `at`, `seconds`, `name`), `camera` (`do`: `go` / `follow` / `back`, `to`, `seconds`, `soft`, `wait`), `together` (`blocks`; each with `at` seconds and optionally `after` = the id of another one's end). Scene: `cast` (`key`, `name`, `look`), `skip`.
+Roles for skipping (`BLOCK_ROLES`): `walk`, `turn`, `person` are a new role **`place`** (their end is applied, the way there is not); `hop`, `camera`, `elsewhere` are `show`; `together` is `flow`.
 Condition `inside` with signals `place.entered` and a new `place.left` (not recorded in memory).
 
 **Game (fork), new files after 816, no PSDK core file changed:**
@@ -158,6 +174,7 @@ Condition `inside` with signals `place.entered` and a new `place.left` (not reco
   (reset in `Scene_Map#update`, not in the logic that runs several times to catch up). H3 uses it with "prefer roads" and stored ways.
 - `4_Systems_818_World_Stage.rb` — `World::Stage`: who is borrowed, the walker (its own list and counter, one `move_…` at a time; hook on `Game_Character#update` for borrowed ones only), extras (event and sprite), the camera (hook on
   `Game_Player#update_scroll_map`), the clock of "At the same time", skipping. Driven by the map's frame, not by the interpreter, because an open message stops the interpreter and people should walk on.
+- Elsewhere: the map change of "Go to", with its setup inside `World::Signals.quietly`, the visited zone and world map put back, and a note of where everything was (map, tile, facing, state, weather, music, borrowed people of the first map).
 - `World::Places.settle_all` leaves borrowed people alone, also in the dark. `World::SceneCompiler` gets the blocks.
 - Every kind of step has two methods: `play` and `finish`. Skipping, "too late" and "Play from here" all use `finish`; a block without one is an error in the tests.
 
@@ -185,18 +202,20 @@ the edge of a map without neighbours · an extra that is never used · an area s
 
 ## 13. Parts
 - **H5.1 Walk and look.** Paths, borrowing, extras, walk, turn, come in, leave, hop, camera, in the game and as chips with settings; places picked in the existing window; "Play from here". *The biggest risk (walking) is played first.*
-- **H5.2 The stage.** The map view on a scene, arranging, ▶, "Try every start", scenes that start in an area.
+- **H5.2 The stage.** The map view on a scene, arranging, ▶, "Try every start", scenes that start in an area, "Elsewhere".
 - **H5.3 Together and skipping.** "At the same time" with its timeline; skipping; black bars at top and bottom as one more "Screen" choice.
 - `finish` exists for every step from H5.1 on, so H5.3 adds the key and the ring, not new rules.
 Then the owner builds one or two real Act 1 scenes as a test, before H3.
 
 ## 14. Tests and targets
 - **Same way twice:** 400 random grounds with people: Studio and game find the same way. **Same moments twice:** for every test scene Studio's list of moments and the game's people agree at each step.
+- **Elsewhere is no visit:** everything saved before and after is compared; the only differences are what the scene's own steps changed.
 - **Watched = skipped** (section 8). **Never hangs:** the way walled up in mid-walk, the target taken, the person removed by a Then, a state change on every step.
 - PSDK's real classes (`engine_harness.rb`): borrowed in the dark, state changes while walking, the player runs, the player does not turn at a message, the camera stays while the player walks, stairs, linked maps.
 - In Chromium: the arrest written with the keyboard only, then arranged with the mouse only; the game's code plays what was saved.
 - Speed, on Claude's machine at the 2 ms budget: a way across a 100 × 100 map within 10 drawn frames, "there is no way" within a second (the scene waits for it; Studio has warned before); a borrowed walker under 0.02 ms a frame; no cost when no scene runs (one test per frame); the stage shows a clicked step of a 200-step scene in under 50 ms.
-- **Untested until the playtests** (Claude cannot run PSDK or Studio): sprites and depth of extras, how smooth the camera is on the target PC, bridges and slopes, the player on a bicycle or surfing, a Pokémon that follows, linked maps on screen, the feel of the timing.
+- **Untested until the playtests** (Claude cannot run PSDK or Studio): sprites and depth of extras, how smooth the camera is on the target PC, bridges and slopes, the player on a bicycle or surfing, a Pokémon that follows, linked maps on screen, the feel of the timing, weather, music and
+  followers after "Elsewhere".
 
 ## 15. Decided by Claude, easy to change
 1. In a scene people walk through each other rather than stand still for ever.
@@ -230,6 +249,7 @@ Schedules, crowds, walking between maps (H3); zoom; weather and light as steps (
 3. Drag someone on the stage, close it: is their place on the map unchanged?
 4. "Try every start" on a scene of a line. Then talk to them from all four sides in the game.
 5. An area with "A scene starts here", only at one stage of a quest. Walk in before that stage, then at it, then again.
+6. "Meanwhile" on a map you have never visited, with two people talking, then back. Are you on the same tile? Is the place still unknown to the fly map, and does a quest "reach that map" stay open?
 
 ## Playtest H5.3
 1. Vex walks and the camera follows while the guards go round Doran. Write it without the timeline first, then with it. Which was easier?
