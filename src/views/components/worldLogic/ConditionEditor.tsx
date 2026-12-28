@@ -38,6 +38,7 @@ export const CONDITION_KIND_LABELS: Record<StudioConditionLeafKind, string> = {
   time: 'Between two hours',
   weekday: 'Day of the week',
   weather: 'Weather',
+  inside: 'The player is in a spot or area',
   map: 'The player is on the map',
   chance: 'Random chance',
   script: 'Ruby script',
@@ -103,6 +104,7 @@ export const conditionProblems = (value: StudioCondition, where = 'condition'): 
   if (value.kind === 'happened' && memoryThing(value.signal)?.subject === 'line' && value.subject && !/\.-?\d+$/.test(value.subject)) problems.push(`${label}: pick a line`);
   if (value.kind === 'period' && !value.periods.length) problems.push(`${label}: pick at least one`);
   if (value.kind === 'weather' && !value.weathers.length) problems.push(`${label}: pick at least one`);
+  if (value.kind === 'inside' && !value.place) problems.push(`${label}: pick a spot or area`);
   if (value.kind === 'map' && !value.maps.length) problems.push(`${label}: pick a map`);
   return problems;
 };
@@ -374,6 +376,13 @@ const LeafFields = ({ value, onChange, data, without }: { value: StudioCondition
       return (
         <>
           <CharacterSelect value={value.who} onChange={(who) => onChange({ kind: 'with_player', who })} data={data} /> <span className="muted">comes along with the player now</span>
+        </>
+      );
+    case 'inside':
+      return (
+        <>
+          <PickSelect label="Spot or area" required options={data.places} value={value.place} onChange={(place) => onChange({ kind: 'inside', place })} />
+          <span className="muted">{data.places.length ? 'now, only while they are there' : 'none yet: draw one in the map view'}</span>
         </>
       );
     case 'period':

@@ -11,7 +11,7 @@ import { applyTexts } from './useDialogueData';
 /** What can be made on the Memory page and in every picker */
 export const MEMORY_KINDS = ['flag', 'number', 'meter', 'choice', 'text', 'situation', 'fact'] as const;
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
-export type NewMemory = { kind: MemoryKind; /** "Paid the collector", or with its folder: "oars_rest/Paid the collector" */ name: string; scope?: StudioWorldStateScope; when?: StudioCondition };
+export type NewMemory = { kind: MemoryKind; /** "Paid the collector", or with its folder: "oars_rest/Paid the collector" */ name: string; scope?: StudioWorldStateScope; when?: StudioCondition; /** a situation: what it plays */ scene?: string; /** instead of the folder in the name or the one used last; it is not remembered */ folder?: string };
 /** Everything with a When or a Then in it */
 const COLLECTIONS = ['events', 'conversations', 'characters', 'characterTypes', 'quests', 'eventPlacements', 'shops'] as const;
 
@@ -110,9 +110,10 @@ export const useMemoryEdits = () => {
   const latest = useRef(state);
   latest.current = state;
 
-  const create = ({ kind, name, scope = 'global', when }: NewMemory): StudioWorldStateEntry => {
-    const { label, folder } = splitMemoryName(name);
-    lastFolder = folder;
+  const create = ({ kind, name, scope = 'global', when, scene, folder: given }: NewMemory): StudioWorldStateEntry => {
+    const { label, folder: named } = splitMemoryName(name);
+    const folder = given ?? named;
+    if (!given) lastFolder = folder;
     const build = (current: State) => {
       const groups = current.projectData.worldStates ?? {};
       const group = groupFor(groups, folder);
@@ -120,7 +121,7 @@ export const useMemoryEdits = () => {
       const entry = createWorldStateEntry(allocator, uniqueKey(group, label), kind === 'meter' ? 'number' : kind, kind === 'situation' || kind === 'fact' ? 'global' : scope);
       entry.label = label;
       if (kind === 'meter') Object.assign(entry, { min: 0, max: 100, meter: NEW_METER });
-      if (kind === 'situation') Object.assign(entry, { when: when ?? { all: [] }, then: [], repeat: 'once' });
+      if (kind === 'situation') Object.assign(entry, { when: when ?? { all: [] }, then: [], repeat: 'once', ...(scene && { scene }) });
       if (kind === 'fact') Object.assign(entry, { fact: NEW_FACT, then: [] });
       return { entry, group: { ...group, entries: [...group.entries, entry] }, ids: allocator.ids };
     };

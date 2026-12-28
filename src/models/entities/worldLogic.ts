@@ -66,6 +66,8 @@ export const CONDITION_LEAF_VALIDATOR = z.discriminatedUnion('kind', [
   }),
   // somebody comes along with the player (H5.2); who: a character, "this" or nothing = whoever is asked
   z.object({ kind: z.literal('with_player'), who: z.string().optional() }),
+  // the player is in a spot or area now (H5.3); place: "map012.a1". "Visited" (happened) stays true for ever
+  z.object({ kind: z.literal('inside'), place: z.string() }),
   z.object({ kind: z.literal('period'), periods: z.array(z.enum(PERIODS)) }),
   z.object({ kind: z.literal('weather'), weathers: z.array(z.enum(WEATHERS)) }),
   z.object({ kind: z.literal('map'), maps: z.array(z.number().int().nonnegative()) }),
@@ -165,6 +167,8 @@ export const newConditionLeaf = (kind: StudioConditionLeafKind, firstUid = 1): S
       return { kind, signal: 'character.talked' };
     case 'with_player':
       return { kind };
+    case 'inside':
+      return { kind, place: '' };
     case 'period':
       return { kind, periods: ['night'] };
     case 'weather':

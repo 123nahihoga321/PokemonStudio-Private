@@ -3,6 +3,7 @@ import { askConfirm } from '@components/worldLogic/askConfirm';
 import type { StudioCharacter } from '@modelEntities/character';
 import { conversationOutcomes, walkConversationBlocks, type StudioConversation } from '@modelEntities/conversation';
 import { PlayScene } from '@components/dialogue/PlayScene';
+import { StartsOfScene } from '@components/dialogue/SceneStarts';
 import { ScenePage } from '@components/dialogue/ScenePage';
 import { useGraphKeys } from '@components/graph/graphKeys';
 import { useGraphMenu } from '@components/graph/GraphMenu';
@@ -216,7 +217,7 @@ const SceneEditor = ({ conversation, characters, dialogue, uses, request, onDele
             Write
           </button>
           <button className="tab" disabled={tab === 'used'} onClick={() => setTab('used')}>
-            Used by ({uses.length})
+            What starts it ({uses.length})
           </button>
           {/* as wide with a number as without: the row must not wrap differently while one writes, a click would miss */}
           <button className="tab" style={{ minWidth: 122 }} disabled={tab === 'problems'} onClick={() => setTab('problems')}>
@@ -257,7 +258,10 @@ const SceneEditor = ({ conversation, characters, dialogue, uses, request, onDele
       ) : (
         <div style={{ flex: 1, overflowY: 'auto', padding: 12 }}>
           {tab === 'used' ? (
-            <PlayedBy uses={uses} data={data} />
+            <>
+              <StartsOfScene scene={conversation.dbSymbol} data={data} />
+              <PlayedBy uses={uses.filter(({ source: from }) => from !== 'memory')} data={data} />
+            </>
           ) : (
             <ProblemsList
               problems={problems}
@@ -277,9 +281,10 @@ const SceneEditor = ({ conversation, characters, dialogue, uses, request, onDele
 const PlayedBy = ({ uses, data }: { uses: MemoryUse[]; data: WorldLogicData }) => {
   const open = useOpenUsage();
   const placeName = usePlaceNames(data);
-  if (!uses.length) return <div className="muted">Nothing plays it yet. A line can (“Then play”), another scene (“Play a scene”), or a situation in Memory.</div>;
+  if (!uses.length) return <div className="muted">No line or other scene plays it. A line can (“Then play”), and another scene (“Play a scene”).</div>;
   return (
     <>
+      <h3 style={{ margin: '0 0 4px' }}>Played by</h3>
       {uses.map((use) => (
         <div key={[use.source, use.name, use.line, use.node, use.thing, use.uid].join('|')} style={{ margin: '4px 0' }}>
           <button type="button" style={{ textAlign: 'left' }} onClick={() => open(use)}>

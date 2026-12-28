@@ -62,8 +62,10 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **H4.5b, "Play this scene": done, playtested OK 2026-12-28; H4.5 is done** (section 9 of that file; Studio and fork file 816). ▶ at a scene starts the game beside whoever plays it. The stage comes with H5 and is the map view opened on a scene.
   The owner found Script + Outline redundant and the outline long and not intuitive: a scene has **one** editor, and how easily it is written comes first.
 - **H5.1, people walk and the camera moves: done, playtested OK 2026-12-28** (`docs/claude/milestones/H5_CUTSCENES.md`, section 18).
-- **H5.2, somebody comes along, poses, everyone in the picture: built and tested 2026-12-28, waiting for the owner's playtest** (same file, section 19; its playtest list is near the end of that file). **Next after the playtest: H5.3**, the stage, with "Elsewhere"
+- **H5.2, somebody comes along, poses, everyone in the picture: done, playtested OK 2026-12-28** (same file, section 19).
+- **H5.3a, scenes that start in an area, "The player is in …": built and tested 2026-12-28, waiting for the owner's playtest** (same file, section 20; its playtest list is near the end). **Next after the playtest: H5.3b**, the stage, "Try every start", and "Elsewhere"
   (another map without the player: asked for twice; the owner agreed to keep it in H5.3).
+- **Where a scene starts (H5.3a):** an ordinary situation (Memory folder `scene_starts`); read and write it only through `src/utils/memory/sceneStarts.ts`.
 - **Somebody comes along (H5.2):** `World::Companions` (fork 819) is the only place that makes, moves or drops them. Anything that asks where a character is has to ask `$world.companions` / `event.companion` first (game), `companionsOf` / `withPlayer` (Studio): their places do not count meanwhile.
 - **H5 cutscenes.** Spec: `docs/claude/milestones/H5_CUTSCENES.md` (2026-12-28), answered by the owner (section 16). Four parts: walking and camera; somebody who comes along (Doran) and poses; the stage; at the same time and skipping. Read its "Facts that shape
   this milestone" before touching movement: PSDK's forced routes and its path slot both break when someone's state changes in mid-walk (tried).
@@ -110,6 +112,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   alias the same methods and alias + prepend loops forever. Test new hooks with `world_compat_test.rb`.
 - Story events is gone (H4.4). `src/backendTasks/retireStoryEvents.ts` moves its script and data of a project into `backup_story_events/` when the project opens.
   PSDK only loads project scripts named `NNNNN_name.rb`.
+- Instructions for the owner: Windows, **cmd** (not PowerShell); patches are in `C:\Users\Admin\Downloads`.
 - Claude cannot run PSDK or Studio. Each milestone ends with the owner playtesting in debug mode and sending console lines.
   PSDK source for audits: `git clone --depth 1 -b verdia/integration https://gitlab.com/DoranVale/pokemonsdk-verdia.git`.
 
@@ -125,6 +128,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   graphs in a real Chromium; `CHROMIUM` = path of the browser, `PLAYWRIGHT` = a file next to a global playwright's node_modules)
 - `node custom/tests/scenes/run.mjs [screenshot folder]` (the scene page in Chromium; before `custom/tests/world/run.sh`, which plays what it wrote)
 - `node custom/tests/scenes/stage.mjs [screenshot folder]` (people and camera in a scene, in Chromium; before `custom/tests/world/run.sh`, which plays what it wrote). Use a complete Chromium (`CHROMIUM`): the headless shell has no clipboard.
+- `node custom/tests/scenes/along.mjs`, `node custom/tests/scenes/starts.mjs [screenshot folder]` (coming along; scenes that start in an area; also before `run.sh`)
 - `npm i --no-save esbuild playwright && node custom/tests/map/run.mjs [screenshot folder]` (the map view in Chromium; run it before
   `custom/tests/world/run.sh`, which plays what it saved). Close other programs first: the speed checks are sensitive.
 - New screens can also be looked at for real: bundle the page with Vite against `custom/tests/render/world_stub.tsx` and drive it with

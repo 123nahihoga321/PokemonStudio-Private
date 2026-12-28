@@ -2,6 +2,7 @@ import { asPlacedPerson, peopleFile, thingKind, zoneSubject } from '@modelEntiti
 import type { StudioJob } from '@modelEntities/job';
 import type { StudioMap } from '@modelEntities/map';
 import type { StudioCondition } from '@modelEntities/worldLogic';
+import { isSituation } from '@modelEntities/worldState';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
@@ -112,7 +113,8 @@ const routeProblems = (route: string, add: (text: string) => void) => {
 export const zoneUsage = (projectData: ProjectData, data: WorldLogicData, map: StudioMap, key: string): string[] => {
   const subject = zoneSubject(map.dbSymbol, key);
   const about = (value: unknown) => {
-    const question = value as { signal?: string; subject?: string } | undefined;
+    const question = value as { kind?: string; place?: string; signal?: string; subject?: string } | undefined;
+    if (question?.kind === 'inside') return question.place === subject;
     return question?.signal === 'place.entered' && question.subject === subject;
   };
   const asks = (entity: unknown) => {
@@ -142,6 +144,8 @@ export const zoneUsage = (projectData: ProjectData, data: WorldLogicData, map: S
     ...people.flatMap((person) => person.behaviours.flatMap((job) => (guards(job) ? [`${data.speakerName(person.dbSymbol)} ${guards(job)}`] : []))),
     ...Object.values(projectData.events ?? {}).filter((event) => asks(event) || Object.values(event.commands).some((command) => command?.type === 'teleport_player' && command.spot === subject)).map((event) => `event ${event.dbSymbol}`),
     ...Object.values(projectData.quests ?? {}).filter(asks).map((quest) => `quest ${data.questName(quest.dbSymbol)}`),
+    // those with a scene are listed above it on the card (H5.3)
+    ...Object.values(projectData.worldStates ?? {}).flatMap(({ entries }) => entries.filter((entry) => !(isSituation(entry) && entry.scene) && asks(entry)).map((entry) => `“${entry.label || entry.key}” in Memory`)),
     ...Object.values(projectData.conversations ?? {}).filter(asks).map((conversation) => `conversation ${conversation.dbSymbol}`),
   ];
 };

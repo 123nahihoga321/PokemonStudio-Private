@@ -56,6 +56,8 @@ export const factId = (leaf: StudioConditionLeaf): string => {
       return `memory:${memoryKey(leaf)}${windowId(leaf)}`;
     case 'with_player':
       return `with:${leaf.who || 'this'}`;
+    case 'inside':
+      return `inside:${leaf.place}`;
     default:
       return leaf.kind; // money, time, period, weekday, weather, map: one value for the whole situation
   }
@@ -134,6 +136,8 @@ const describeFact = (leaf: StudioConditionLeaf, data: WorldLogicData, quests: R
       return { id, group: 'Now', label: 'weather', start: '', control: { type: 'pick', options: [['', 'clear'], ...WEATHERS.map((word): [string, string] => [word, word])] } };
     case 'map':
       return { id, group: 'Now', label: 'map', start: '', control: { type: 'pick', options: [['', 'another map'], ...data.maps.map((map): [string, string] => [String(map.id), map.label])] } };
+    case 'inside':
+      return { id, group: 'Now', label: describeCondition(leaf, data), start: false, control: yesNo };
     case 'chance':
       return { id, group: 'Luck and scripts', label: `the ${leaf.percent}% chance comes up`, start: false, control: yesNo };
     case 'script':

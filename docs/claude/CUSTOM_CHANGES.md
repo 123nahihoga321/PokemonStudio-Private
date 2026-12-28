@@ -67,6 +67,7 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_818_World_Stage.rb` (new, H5.1), `script_index.txt` (after 816) | `World::Stage`: people a scene borrows, extras, the camera. Aliases on `Game_Character#update`, `Game_Event#refresh_page`, `Game_Player#update`, `#look_to`, `#update_scroll_map`, `Game_Map#save_events`, `Scene_Map#update_map_logic` |
 | `scripts/4_Systems_819_World_Companions.rb` (new, H5.2), `script_index.txt` (after 818) | `World::Companions`: who comes along with the player. Alias on `Scene_Map#update_map_logic`; a task at `on_warp_end` (after PSDK's own followers). Uses PSDK's `set_follower` and works with `Yuki::FollowMe`; no core file changed |
 | 805, 806, 807, 810, 811, 812, 815, 816, 818 (H5.2) | Effect `companion`, question `with_player`, save version 7; `PlacedEvent#companion` (talk, depth); fewer barks; their places and jobs rest; checkpoint fact `with:`; blocks `pose` and "everyone"; `Stage::Pose`, `Stage.present`, `Stage.step` |
+| 805, 806, 810, 812, 813 (H5.3a) | Question `inside`; signal `place.left`; situations with a scene that ask for a place play when a game begins there, not after a test start |
 | 807, 809, 810, 815, 816 (H5.1) | Extras of a scene (`cast`); borrowed people stay where they are in the dark, and over a border; the new blocks and the end of a scene; people and camera of a start from a step |
 | `scripts/4_Systems_805_World.rb` (H4.1) | `Signals.quietly`, `quiet?`: nothing is announced or recorded inside |
 | `scripts/4_Systems_808_World_Quests.rb` (H4.1) | `Quests.place_of`, `put`, `mark`: read and set where a quest is, without effects |
@@ -366,6 +367,14 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 4b and 19.
 - `sceneMoments.ts`: the camera on another map is a problem; somebody who leaves the picture while they come along is a hint.
 - Tests: `world_companions_test.rb`, `stage_driver.rb` (new, shared with `world_stage_test.rb`), `scene_along.tsx`, `scenes/along.mjs`. The browser tests need `CHROMIUM=/path/to/chrome` here.
 
+## Z. Habitat H5.3a: scenes that start in an area (2026-12-28)
+Spec and how it was built: `milestones/H5_CUTSCENES.md`, section 20.
+- `src/utils/memory/sceneStarts.ts`, `src/views/components/dialogue/SceneStarts.tsx` (new): starts of a scene, on the card of a spot or area (`ThingCard.tsx`) and on the scene page ("What starts it", `Scenes.page.tsx`). `useMemoryEdits.ts`: `create` takes a scene and a folder.
+- `worldLogic.ts`: condition `inside`; editor in `ConditionEditor.tsx`; words, facts (`inside:<place>`) and problems beside the other conditions; `mapProblems.ts` counts it as a use of the area.
+- `scenePlay.ts`, `useScenePlay.ts`: ▶ in the area. `sceneMoments.ts`, `StageBlocks.tsx`: the map of the start.
+- `ScenePage.tsx`: letters typed while no line has the keyboard begin a new line (they were lost).
+- Tests: `world_starts_test.rb`, `scene_starts.tsx`, `scenes/starts.mjs`.
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -379,6 +388,7 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 4b and 19.
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
 - Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
+- H5.1 and H5.2 playtests passed 2026-12-28.
 - H4.5b playtest passed 2026-12-28.
 - H4.5a playtest passed 2026-12-28.
 - H4.4 playtest passed 2026-12-27.
@@ -391,4 +401,4 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 4b and 19.
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-The owner's playtest of H5.2, then H5.3 (the stage, scenes that start in an area, "Elsewhere"). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+The owner's playtest of H5.3a, then H5.3b (the stage, "Try every start", "Elsewhere"). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".

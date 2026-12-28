@@ -35,6 +35,8 @@ export const leafOf = (id: string): StudioConditionLeaf | undefined => {
       return { kind, badge: Number(second), region: Number(first) };
     case 'with':
       return { kind: 'with_player', ...(rest !== 'this' && { who: rest }) };
+    case 'inside':
+      return { kind, place: rest };
     case 'money':
       return { kind, op: 'ge', value: 0 };
     case 'time':
@@ -63,8 +65,8 @@ const THIS = /^(state:\d+|fact:\d+:\w+|with):this$/;
 /** Facts by id, described for people, in a steady order. Ids nobody can read are left out */
 export const describeFacts = (ids: string[], data: WorldLogicData, quests: Record<string, StudioQuest>): Fact[] => collectFacts(ids.flatMap((id) => leafOf(id) ?? []), data, quests);
 
-/** Can the game be put in a state where this holds? (not for luck, scripts and the map, which is where the player stands) */
-export const canBeSet = (id: string) => !/^(chance|script|map)(:|$)/.test(id);
+/** Can the game be put in a state where this holds? (not for luck, scripts, and where the player stands) */
+export const canBeSet = (id: string) => !/^(chance|script|map|inside)(:|$)/.test(id);
 
 // ---- hour and time of day go together ------------------------------------------------------------------------------------------
 

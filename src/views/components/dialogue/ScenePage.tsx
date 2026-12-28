@@ -156,6 +156,8 @@ export const ScenePage = ({ source, inline, request, actions, play }: Props) => 
         else return act.writeAt(placeNow());
         return act.choose(chosen && { ...chosen });
       });
+    // words: a new line begins, and the browser writes this first letter into it
+    if (key.length === 1 && key !== ' ' && !e.altKey) return act.writeAt(placeNow());
     if (key !== 'ArrowUp' && key !== 'ArrowDown') return undefined;
     const by = key === 'ArrowUp' ? -1 : 1;
     if (e.altKey) return take(() => act.move(by));

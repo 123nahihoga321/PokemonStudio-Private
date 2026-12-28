@@ -8,6 +8,7 @@ import { useGlobalState } from '@src/GlobalStateProvider';
 import { checkpointTitle, startOf } from '@utils/checkpoints/checkpointFacts';
 import { hasBattle, hasParty, isAround, leftBefore, peopleOf, peopleOfScene, type ScenePerson } from '@utils/dialogue/scenePlay';
 import type { Situation } from '@utils/lines/situation';
+import { placeOfStart, sceneStarts } from '@utils/memory/sceneStarts';
 import type { MemoryUse } from '@utils/quests/questUsage';
 import { useCheckpoints } from './useCheckpoints';
 
@@ -56,13 +57,21 @@ export const useScenePlay = (target: ScenePlayTarget, blocks: StudioConversation
   const subject = 'name' in target ? target.name : target.speaker;
   const people = useMemo(() => ('name' in target ? peopleOfScene(projectData, data, subject, byScene) : peopleOf(projectData, data, subject)), [projectData, data, key, byScene]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** A scene that starts where the player walks is tried there (H5.3) */
+  const startsAt = useMemo((): (Where & { name?: string }) | undefined => {
+    const start = 'name' in target ? sceneStarts(projectData.worldStates).find((one) => one.scene === target.name && one.where?.kind === 'inside') : undefined;
+    const place = start?.where && placeOfStart(projectData, start.where);
+    return place && start?.where?.kind === 'inside' ? { place, name: data.places.find(({ id }) => id === (start.where as { place: string }).place)?.label } : undefined;
+  }, [key, projectData.worldStates, projectData.eventPlacements, projectData.maps, data]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const where = useMemo((): Where | undefined => {
     const maps = new Set(Object.values(projectData.maps ?? {}).map(({ id }) => id));
     const onMap = people.some(({ who }) => who === pickedOnMap) && pickedOnMap ? { nextTo: pickedOnMap } : undefined;
     const now = picked?.key === key ? picked.where : onMap ?? readWhere(project, key, people, maps);
     if (now && (!('nextTo' in now) || people.some(({ who }) => who === now.nextTo))) return now;
+    if (startsAt) return startsAt;
     return people[0] && { nextTo: people[0].who };
-  }, [picked, key, project, people, projectData.maps, pickedOnMap]);
+  }, [picked, key, project, people, projectData.maps, pickedOnMap, startsAt]);
   const nextTo = where && 'nextTo' in where ? where.nextTo : '';
   const person = people.find(({ who }) => who === nextTo);
 
@@ -102,7 +111,7 @@ export const useScenePlay = (target: ScenePlayTarget, blocks: StudioConversation
     where,
     nextTo,
     /** "next to Lyra", "on Verdale Harbour (12, 7)" */
-    place: person ? `next to ${people.length > 1 && nextTo !== pickedOnMap ? person.label : person.name}` : where && 'place' in where ? `on ${data.mapName(where.place.map)} (${where.place.x}, ${where.place.y})` : 'where?',
+    place: person ? `next to ${people.length > 1 && nextTo !== pickedOnMap ? person.label : person.name}` : where && where === startsAt && startsAt.name ? `in ${startsAt.name}` : where && 'place' in where ? `on ${data.mapName(where.place.map)} (${where.place.x}, ${where.place.y})` : 'where?',
     when,
     checkpoints: list,
     chosen,

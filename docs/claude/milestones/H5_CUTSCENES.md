@@ -1,6 +1,6 @@
 # Habitat H5 — Cutscenes
 
-Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 done, playtested OK 2026-12-28 (section 18). H5.2 built and tested 2026-12-28, waiting for the owner's playtest (section 19)**; both sections say how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
+Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 done, playtested OK 2026-12-28 (section 18). H5.2 done, playtested OK 2026-12-28 (section 19). H5.3a, scenes that start in an area, built and tested 2026-12-28, waiting for the owner's playtest (section 20)**; these sections say how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
 opened on a scene) and scenes that start in an area; H5.4 things at the same time, and skipping.
 Follows H4.4 (`H4_MEMORY_AND_CONSOLIDATION.md`, sections 8 and 19) and H4.5 (`H4_5_SCENE_PAGE.md`, section 4). H3 (schedules) comes next and uses the same walking.
 
@@ -328,11 +328,30 @@ frames), "no way" there about 110 drawn frames; a borrowed walker 0.01 ms a fram
 - The pose is not a picture for one step with an end inside it, but two entries: "takes a pose" and "ends the pose" (as for the screen).
 - "Everyone" leaves out the player, signs, doors, items and extras that are things (a picture of their own), and whoever is walking.
 - **Also here: Studio warns when the camera is told to look at another map** (missing in H5.1, found by the owner). It says so when it knows which map the scene is on.
-- "The player is in …" (playtest 3) comes with H5.3; "the player is on the map" exists.
+- "The player is in …" (playtest 3) came with H5.3a (section 20).
 
 **Tests:** `custom/tests/world/world_companions_test.rb` (PSDK's real followers, characters, player and `Yuki::FollowMe`; 150 random journeys with joining, leaving, doors, bikes, scenes), six in `scene_play_checks.rb`, `custom/tests/render/scene_along.tsx` (23), `custom/tests/scenes/along.mjs`
 ("Morning at home" written with keyboard and mouse, then played by the game's code). Shared driver of both stage tests: `stage_driver.rb`. Speed: 0.00007 ms a frame with nobody along, 0.002 ms with two.
 **Untested until the playtest:** pictures on the screen (who is drawn in front of whom on one tile, shadows, the first moment after a door), real slopes, stairs, ice and bridges, real linked maps, getting on and off a real bike, a battle and what follows a lost one.
+
+## 20. H5.3a as built: scenes that start in an area (2026-12-28)
+H5.3 is delivered in two parts, because the owner needed this one first ("how do I make Doran walk up to the player without talking to him?"). **H5.3b** is the rest: the stage, "Try every start", "Elsewhere".
+
+**In Studio**
+- Map view, card of a spot or area: **Scenes that start here › ＋ A scene starts here** (a scene that exists, or a new one), "only when …", only the first time / every time. Scene page, tab **What starts it**: the same from the other side ("It starts by itself", ＋ When the player walks somewhere…).
+- **When: "The player is in a spot or area"** (`inside`, `place: "map012.a1"`), everywhere questions are asked. "Visited" stays true for ever; this is true only while they stand there.
+- A start is nothing new in the data: an ordinary situation with a scene, in the Memory folder `scene_starts`, which can be opened and changed on World › Memory. `src/utils/memory/sceneStarts.ts` reads and writes them (`readStart`, `startWhen`); a situation written by hand is recognised when its When is the place, or "all of" with exactly one place in it.
+- ▶ Play this scene begins in the middle of the area when nobody and nothing else says where. The camera on another map is noticed from the first step, since the map of the start is known.
+- Fixed on the way: words typed right after a step was put into an emptied scene were lost; they begin a new line now (`ScenePage.tsx`, `keyDown`).
+
+**In the game**
+- `place.left` (810), the opposite of `place.entered`; not remembered. `$world.inside` holds strings. People, looks and lines that ask it are looked at again when the player walks in or out.
+- The situation runs when its When *becomes* true: on walking in, or while standing there when the rest becomes true. The scene starts between two steps.
+- **An opening scene:** a new game that begins in the area, or on the map, plays it (before, nothing that was true from the start ran). Only for situations with a scene, only when they ask for a place. The same happens on loading a save that is older than the situation while the player stands there.
+- A test start (▶, a checkpoint) inside the area does not start it: the player is there, they did not come there. Walk out and in.
+
+**Tests:** `custom/tests/world/world_starts_test.rb`, `custom/tests/render/scene_starts.tsx` (11), `custom/tests/scenes/starts.mjs` (13; "Money is short again" made with mouse and keyboard, then played by the game's code: the player walks into the yard, Doran comes, speaks and comes along).
+**Untested until the playtest:** the real game window; an area across the border of two linked maps; walking in on a bicycle or while sliding.
 
 ## Not in H5
 A partner in battles; schedules, crowds, walking between maps (H3); zoom; weather and light as steps (world kit); several pictures at once; recorded voices; scenes during battles; using the timeline for screens (screen editor).
@@ -357,13 +376,18 @@ A partner in battles; schedules, crowds, walking between maps (H3); zoom; weathe
 6. A battle, then a Pokémon Center after a loss: is he still with you?
 7. Pose: kneel, two lines, get up.
 
-## Playtest H5.3
+## Playtest H5.3a
+1. Draw an area, "＋ A scene starts here", a new scene: Doran walks to the player and says something. Start the game outside, walk in. Does he come?
+2. Out and in again: nothing (only the first time). Set "every time": does it come each time?
+3. "Only when" a stage of a quest: walk in before that stage, then at it.
+4. A line of somebody with "The player is in a spot or area". Is it said only there?
+
+## Playtest H5.3b
 1. Without reading anything: open your scene on the stage and make Vex take another way. Where did you stop or look for something?
 2. Go through the steps with ◀ ▶. Then ▶ Play this scene: is it the same in the game?
 3. Drag someone on the stage, close it: is their place on the map unchanged?
 4. "Try every start" on a scene of a line. Then talk to them from all four sides in the game.
-5. An area with "A scene starts here", only at one stage of a quest. Walk in before that stage, then at it, then again.
-6. "Meanwhile" on a map you have never visited, with two people talking, then back. Are you on the same tile? Is the place still unknown to the fly map, and does a quest "reach that map" stay open?
+5. "Meanwhile" on a map you have never visited, with two people talking, then back. Are you on the same tile? Is the place still unknown to the fly map, and does a quest "reach that map" stay open?
 
 ## Playtest H5.4
 1. Vex walks and the camera follows while the guards go round Doran. Write it without the timeline first, then with it. Which was easier?

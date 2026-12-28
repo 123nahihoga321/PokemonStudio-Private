@@ -7,6 +7,7 @@ import type { ProjectData } from '@src/GlobalStateProvider';
 import type { StudioEffect } from '@modelEntities/worldLogic';
 import { arrivalOf, mapById } from '@utils/map/mapJobs';
 import { neighbours } from '@utils/map/mapThings';
+import { mapOfScene } from '@utils/memory/sceneStarts';
 import { companionsIn, companionsOf, joining } from '@utils/memory/companions';
 import type { Tile } from '@utils/map/mapEdits';
 import { withSpot } from '@utils/map/mapEdits';
@@ -57,6 +58,10 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
 
   /** Whoever comes along with the player at some time may be anywhere (H5.2) */
   const along = new Set([...companionsOf(data), ...companionsIn(conversation, conversation.character)]);
+
+  /** Where the player walks for it to start (H5.3) */
+  const startId = conversation.dbSymbol ? mapOfScene(data, conversation.dbSymbol) : undefined;
+  const startMap = startId === undefined ? undefined : mapById(project, startId);
 
   /** The first place of somebody, when it has no When: they are always there */
   const place = (who: string): Standing | undefined => {
@@ -157,7 +162,7 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
   /** The game has one map at a time, and those linked to it: the camera cannot look at another (H5.1; "Elsewhere" is H5.3) */
   const camera = (state: State, { id, do: action, to }: StudioCameraBlock) => {
     const player = where(state, 'player');
-    const map = known(player) ? player.map : state.map ?? home(conversation.character)?.map;
+    const map = known(player) ? player.map : state.map ?? startMap ?? home(conversation.character)?.map;
     const at = to?.kind === 'place' && action !== 'back' ? arrival(to.at) : undefined;
     if (!at || !map || at.map === map || !data.mapLinks) return;
     if ([map, at.map].some((one, i, both) => neighbours(project, one).some((next) => next.map === both[1 - i]))) return;

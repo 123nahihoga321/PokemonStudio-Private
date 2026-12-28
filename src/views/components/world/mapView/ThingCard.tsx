@@ -25,6 +25,9 @@ import { MARKS } from './MapNodes';
 import { Sprite } from './Sprite';
 import { goThrough, speakersOf, type MapView } from './useMapView';
 import { useTalk } from './useTalk';
+import { ScenesOfPlace } from '@components/dialogue/SceneStarts';
+import { toSceneName } from '@components/dialogue/ScenePick';
+import { zoneSubject } from '@modelEntities/eventPlacements';
 
 type Props<T extends MapThing = MapThing> = { view: MapView; thing: T; onOpenEditor: (id: string) => void; setTool: (tool: AreaTool) => void; onPickTarget: (id: string) => void };
 
@@ -391,10 +394,17 @@ const Usage = ({ view, zone }: { view: MapView; zone: string }) => {
   const used = useMemo(() => zoneUsage(view.projectData, view.data, view.map, zone), [view.projectData, view.data, view.map, zone]);
   return (
     <Part title="Used by">
-      {used.length ? used.map((entry) => <div key={entry}>{entry}</div>) : <span className="muted">Nothing yet. Memory can ask “Visited the spot or area”; events can start and quest goals can be done when the player walks in.</span>}
+      {used.length ? used.map((entry) => <div key={entry}>{entry}</div>) : <span className="muted">Nothing else. A When can ask “The player is in a spot or area” or “Visited…”; quest goals can be done when the player walks in.</span>}
     </Part>
   );
 };
+
+/** Scenes that start when the player walks in (H5.3) */
+const StartsHere = ({ view, zone, name }: { view: MapView; zone: string; name: string }) => (
+  <Part title="Scenes that start here">
+    <ScenesOfPlace key={zone} place={zoneSubject(view.map.dbSymbol, zone)} suggested={toSceneName(name)} data={view.data} />
+  </Part>
+);
 
 const SpotCard = ({ view, thing }: Props<SpotThing>) => {
   const { spot } = thing;
@@ -405,6 +415,7 @@ const SpotCard = ({ view, thing }: Props<SpotThing>) => {
         <NameField key={spot.key} value={spot.name} onChange={(name) => set({ name })} />
         <div className="muted">Moving the spot moves everyone who stands on it.</div>
       </Part>
+      <StartsHere view={view} zone={spot.key} name={spot.name} />
       <Usage view={view} zone={spot.key} />
     </>
   );
@@ -434,6 +445,7 @@ const AreaCard = ({ view, thing, setTool }: Props<AreaThing>) => {
         </button>
         <div className="muted" style={{ marginTop: 4 }}>Drag it to move it, drag its corners to change its size.</div>
       </Part>
+      <StartsHere view={view} zone={area.key} name={area.name} />
       <Usage view={view} zone={area.key} />
     </>
   );

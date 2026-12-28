@@ -70,6 +70,8 @@ export const describeCondition = (condition: StudioCondition, data: WorldLogicDa
       return describeMemory(condition, data);
     case 'with_player':
       return `${personOr(condition.who, data)} is with the player`;
+    case 'inside':
+      return `the player is in ${data.places.find(({ id }) => id === condition.place)?.label ?? (condition.place || '?')}`;
     case 'period':
       return `it is ${condition.periods.map((period) => periodWords(period).replace(/^(in|during) the |^at /, '')).join(' or ') || '?'}`;
     case 'weather':

@@ -9,6 +9,7 @@ import { questReferenceProblems } from '@utils/quests/questProblems';
 import type { MemoryUse, QuestUsageIndex } from '@utils/quests/questUsage';
 import { worldStateProblems } from '@utils/worldState/worldStateUtils';
 import { canBe } from './reachable';
+import { readStart } from './sceneStarts';
 import { leadsTo, situationProblem } from './situations';
 
 export type MemoryProblem = { /** absent: about several entries */ uid?: number; text: string; level: 'warning' | 'info' };
@@ -103,7 +104,7 @@ const situationProblems = (entry: StudioWorldStateEntry, { data, quests }: Memor
   if (!answers.possible) return add('It can never be true: its questions exclude each other.');
   if (answers.certain) return add('It is always true.');
   if (entry.scene && !data.conversations.includes(entry.scene)) add(`It plays the scene ${entry.scene}, which does not exist.`);
-  if (answers.atStart && (entry.then?.length || entry.scene)) add('It is already true in a new game. Its Then runs when it becomes true again after having been false.', 'info');
+  if (answers.atStart && !(entry.scene && readStart(when).where) && (entry.then?.length || entry.scene)) add('It is already true in a new game. Its Then runs when it becomes true again after having been false.', 'info');
   return undefined;
 };
 

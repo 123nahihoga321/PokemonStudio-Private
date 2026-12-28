@@ -4,6 +4,7 @@ import { EVERYONE, walkConversationBlocks } from '@modelEntities/conversation';
 import type { StudioDirection } from '@modelEntities/eventPlacements';
 import type { StudioDoorTarget } from '@modelEntities/job';
 import { NumberField } from '@components/worldLogic/fields';
+import { mapOfScene } from '@utils/memory/sceneStarts';
 import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
 import { Sprite } from '@components/world/mapView/Sprite';
 import { useOpenUsage } from '@hooks/useProjectUsage';
@@ -35,11 +36,11 @@ const Meanwhile = ({ value, onChange }: { value: boolean; onChange: (wait: boole
   </label>
 );
 
-/** The map to begin with: where the last steps before this one happened, else where the main character stands */
+/** The map to begin with: where the last steps before this one happened, else where the scene starts, else where the main character stands */
 const useStartMap = (id: string) => {
   const [{ projectData }] = useGlobalState();
   const { conversation } = useScene().scene.source;
-  let map: number | undefined = projectData.characters?.[conversation.character]?.places[0]?.map;
+  let map: number | undefined = mapOfScene(projectData, conversation.dbSymbol) ?? projectData.characters?.[conversation.character]?.places[0]?.map;
   let over = false;
   walkConversationBlocks(conversation.blocks, (block) => {
     over ||= block.id === id;

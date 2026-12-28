@@ -284,7 +284,7 @@ Narrator: [wait 1]`;
     await key(wanted, 'Enter');
     expect('a new scene is made where it is needed', !!getTestState().projectData.conversations.after_the_bridge && last().scene === 'after_the_bridge');
     await click([...document.querySelectorAll('[role="button"]')].find((x) => x.textContent?.startsWith('after_the_bridge')) as HTMLElement);
-    await click(button('Used by (1)'));
+    await click(button('What starts it (1)'));
     expect('used by: the scene that plays it, one click away', !!button('lyra_bridge') && !text().includes('after_the_bridge · unused') && text().includes('lyra_bridge · unused'));
     expect('scenes with the new blocks pass the load validator', CONVERSATION_VALIDATOR.safeParse(scene()).success);
     await act(async () => root2.unmount());

@@ -602,8 +602,8 @@ try {
   const comes = await entry('The letter comes'); await shot('35-situation-scene');
   expect('a situation plays a scene, made on the spot', comes.scene === 'the_letter_comes' && (await data()).conversations.the_letter_comes.blocks.length === 1 && (await detail().getByLabel('How often').count()) === 1);
   await detail().getByRole('button', { name: 'Open', exact: true }).click(); await settle(150); await page.getByLabel('Line text').first().fill('A letter for you.'); await page.getByLabel('Line text').first().blur(); await settle(60);
-  await page.getByRole('button', { name: 'Used by (1)' }).click(); await settle(60);
-  expect('the scene knows the situation that plays it', (await page.getByRole('button', { name: 'The letter comes' }).count()) === 1); await shot('36-scene-used');
+  await page.getByRole('button', { name: 'What starts it (1)' }).click(); await settle(60);
+  expect('the scene knows the situation that plays it', /When this becomes true: money/.test(await page.getByRole('region', { name: 'It starts by itself' }).textContent())); await shot('36-scene-used');
 
   d = await data();
   const sceneFolder = `${process.env.VERDIA_EXPORT ?? '/tmp/verdia-studio-export'}-scenes`;

@@ -71,6 +71,7 @@ export const memoryReferenceProblems = (entity: unknown, data: WorldLogicData): 
       if (Number(node.uid) !== NO_ENTRY && !data.row(Number(node.uid))) problems.add(`${'do' in node ? 'Changes' : 'Asks about'} a fact that does not exist: ${'do' in node ? 'nothing happens' : 'it is false'}.`);
       if (typeof node.who === 'string' && node.who !== 'this' && !speakers.has(node.who)) problems.add(`A fact is about ${node.who}, who does not exist.`);
     }
+    if (node.kind === 'inside' && typeof node.place === 'string' && node.place && !data.places.some(({ id }) => id === node.place)) missing(`the spot or area ${node.place}`);
     if ((node.kind === 'with_player' || node.kind === 'companion') && typeof node.who === 'string' && node.who !== 'this' && !speakers.has(node.who))
       problems.add(`${node.kind === 'companion' ? 'Lets' : 'Asks whether'} ${node.who} ${node.kind === 'companion' ? 'come along or stay behind' : 'is with the player'}, who does not exist.`);
     if (node.kind === 'state' && typeof node.op === 'string' && isBandOp(node.op)) {
