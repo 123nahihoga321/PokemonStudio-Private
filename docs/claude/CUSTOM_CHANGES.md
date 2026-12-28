@@ -352,6 +352,7 @@ Spec, how it was built, playtest: `docs/claude/milestones/H4_5_SCENE_PAGE.md` (s
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
 - Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
+- H4.5b playtest passed 2026-12-28.
 - H4.5a playtest passed 2026-12-28.
 - H4.4 playtest passed 2026-12-27.
 - H4.3 playtest passed 2026-12-27.
@@ -363,4 +364,4 @@ Spec, how it was built, playtest: `docs/claude/milestones/H4_5_SCENE_PAGE.md` (s
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-The playtest of H4.5b, "Play this scene" (`docs/claude/milestones/H4_5_SCENE_PAGE.md`, section 9), then the spec of the toolkit (`claude/verdia-direction.md`).
+H5 cutscenes: the spec is written (`docs/claude/milestones/H5_CUTSCENES.md`), nothing is built yet. Order after it: HANDOFF.md, "Order agreed 2026-12-28".

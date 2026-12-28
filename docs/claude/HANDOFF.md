@@ -49,9 +49,9 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **Direction and order (agreed 2026-12-27): `claude/verdia-direction.md` in the Claude project.** Read it before any spec.
   Rules: the engine stays general (Verdia is the first game, not its shape); every spec has a Verdia example and one from a
   different game; **for every feature first ask what it needs that quests and events can't do yet**, and build only that piece.
-  Order: speed check → H4 with Memory 2.0 (meters, facts, story checkpoints, Play from here) → toolkit (Later, Notices, Stashes,
-  Pokémon in events and quests, job boards, simple level caps) → H5 cutscenes → the owner builds the first act → H3 schedules
-  and walking → world kit → H6/H7.
+  **Order agreed 2026-12-28** (reasons: `claude/habitat-plan.md`, "New order"): H5 cutscenes → the owner builds one or two Act 1 scenes as a
+  test → H3 schedules (same walking) → small missing pieces (Later, Stashes, choosing and changing a Pokémon in a scene, Notices, level
+  caps; the rest of the old toolkit are templates) → screen editor, while the owner builds Act 1 → a few battle mechanics → world kit, H6/H7.
 - **Speed check: done 2026-12-27** (`docs/claude/milestones/SPEED_CHECK.md`, section "Results"). F8 in debug mode, fork
   `4_Systems_890_Speed_Check.rb`. 200 walkers are fine; PSDK's pathfinding is not usable for several people at once, so the first
   milestone that needs walking to a place (H5 or H3) brings its own pathfinder.
@@ -59,8 +59,10 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   H4.4 = scenes that do more than talk, line cards with several wordings and three priorities, clearing out. How it was
   built: section 19 of that file.
 - **H4.5a, one page to write scenes on: done, playtested OK 2026-12-28** (`docs/claude/milestones/H4_5_SCENE_PAGE.md`, section 8; Studio only).
-- **H4.5b, "Play this scene": built and tested 2026-12-28, waiting for the owner's playtest** (section 9 of that file; Studio and fork file 816). ▶ at a scene starts the game beside whoever plays it. The stage comes with H5 and is the map view opened on a scene.
-  **Next: the playtest of H4.5b, then the spec of the toolkit** (`claude/verdia-direction.md`). The owner found Script + Outline redundant and the outline long and not intuitive: a scene has **one** editor, and how easily it is written comes first.
+- **H4.5b, "Play this scene": done, playtested OK 2026-12-28; H4.5 is done** (section 9 of that file; Studio and fork file 816). ▶ at a scene starts the game beside whoever plays it. The stage comes with H5 and is the map view opened on a scene.
+  The owner found Script + Outline redundant and the outline long and not intuitive: a scene has **one** editor, and how easily it is written comes first.
+- **Next: H5 cutscenes.** Spec: `docs/claude/milestones/H5_CUTSCENES.md` (2026-12-28), waiting for the owner's answers to its section 16; then build H5.1. Read its "Facts that shape
+  this milestone" before touching movement: PSDK's forced routes and its path slot both break when someone's state changes in mid-walk (tried).
 - **Scenes (H4.4):** World › Scenes; in the data and the code they are still `conversation(s)` (files stay where they are). A new kind of block needs: its validator and
   `BLOCK_ROLES` (`src/models/entities/conversation.ts`), `stepLabels.ts` (icon, chip, entries of the "/" menu), a form in `SceneBlocks.tsx` + `StepSettings.tsx`, `sceneScript.ts` (as text), `innerLists` and `pathsOf` (`sceneRows.ts`) if it holds other blocks, and
   `World::SceneCompiler` + a `world_scene_…` method in fork `4_Systems_815_World_Scenes.rb`. What a scene leaves on the screen is put away at the end of the

@@ -203,8 +203,8 @@ Extend PSDK's own quest system (`PFM::Quests`, Studio quest database) in the for
 A cutscene is a scene (section 1C) with actors, camera and audio, written on the scene page; what overlaps is
 arranged on a timeline inside one step ("At the same time"). There is no separate cutscene database:
 - **Actors**: roles bound to characters, the player, the follower Pokémon, or temporary actors spawned for the scene.
-  Move (path-found or exact), face, run/walk, jump, animate, emote, change sprite, appear/disappear.
-- **Camera**: pan to tile/actor, follow actor, hold, return to player; easing; shake. Zoom only if it holds 60 FPS on the target PC.
+  Move (path-found or exact), face, run/walk, jump, emote, appear/disappear. A scene borrows them until it ends.
+- **Camera**: pan to tile/actor, follow actor, hold, return to player; easing; shake. No zoom (H5 spec, section 5).
 - **Screen**: fade, tone, flash, letterbox bars, weather, dynamic light, pictures and overlays, particles.
 - **Audio**: music cross-fade, sound effects, Pokémon cries, ambience, music ducking under dialogue.
 - **Dialogue**: lines and choices are steps of the same scene, with portraits and emotions.
@@ -308,6 +308,9 @@ Milestones 1 to 4 are finished and playtested. **Habitat**, the living-world sys
 - **H7 Storylets, factions, Pokémon reactivity**, then the remaining event commands and templates.
 Old events keep working throughout: nothing is removed before its replacement and a conversion work.
 Then: UI editor, trainer and NPC AI.
+
+**Order changed again 2026-12-28** (agreed with the owner): H5 (`milestones/H5_CUTSCENES.md`) → H3 → small missing pieces → screen editor → a few battle mechanics → world kit, H6/H7.
+What follows is the older order; its rules still hold.
 
 **Order and rules changed 2026-12-27** (`claude/verdia-direction.md` in the Claude project; H0 to H2 done): speed check (the
 speed check part of H3, moved first) → H4 with Memory 2.0 (meters: Memory numbers with named bands, drift, shown to the player

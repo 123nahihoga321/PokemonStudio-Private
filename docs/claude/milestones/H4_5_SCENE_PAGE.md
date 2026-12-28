@@ -1,6 +1,6 @@
 # Habitat H4.5 — One page to write scenes on
 
-Status: **H4.5a playtested OK by the owner 2026-12-28 (everything works)**; section 8 says how it was built and what differs. **H4.5b, "Play this scene"** (section 3, changed with the owner 2026-12-28), **built and tested 2026-12-28, waiting for the owner's playtest**; section 9 says how it was built, what differs, and the playtest steps. Comes before the toolkit. Two parts, each a patch and a playtest: H4.5a the page, H4.5b "Play this scene".
+Status: **H4.5a playtested OK by the owner 2026-12-28 (everything works)**; section 8 says how it was built and what differs. **H4.5b, "Play this scene"** (section 3, changed with the owner 2026-12-28), **playtested OK by the owner 2026-12-28 (everything works)**; section 9 says how it was built, what differs, and the playtest steps. H4.5 is done; next is H5 (`H5_CUTSCENES.md`). Two parts, each a patch and a playtest: H4.5a the page, H4.5b "Play this scene".
 H4.5a is Studio only; H4.5b needs a small fork patch. No change to the files or to scenes that exist. Follows H4.4 (`H4_MEMORY_AND_CONSOLIDATION.md`, sections 8 and 19).
 
 ## Why (owner, after the playtest of H4.4)
