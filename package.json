@@ -137,7 +137,7 @@
     "react-select": "^5.10.2",
     "react-textarea-autosize": "^8.5.9",
     "react-tracked": "^2.0.1",
-    "react-virtualized": "^9.22.6",
+    "react-virtualized": "^10.0.2",
     "run-script-os": "^1.1.6",
     "styled-components": "^5.3.11",
     "ts-marshal": "^0.0.11",
