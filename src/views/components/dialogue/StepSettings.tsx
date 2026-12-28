@@ -9,6 +9,7 @@ import { StatePicker } from '@components/worldLogic/StatePicker';
 import { CommitInput } from '@components/worldLogic/WorldShell';
 import { nameOf } from '@hooks/useSceneEditing';
 import { conversationLabels, findBlock, locate } from '@utils/dialogue/blockTree';
+import { firstOf } from '@utils/dialogue/scenePlay';
 import { headingWords, stepsOf } from '@utils/dialogue/sceneRows';
 import { chipOf, STEP_LABELS } from '@utils/dialogue/stepLabels';
 import { TextMarkers } from './MarkerTextArea';
@@ -17,7 +18,7 @@ import { useScene } from './sceneContext';
 
 /** The settings of the chosen step: at the side, or below its row where there is no side */
 export const StepSettings = () => {
-  const { scene, names, problems, side } = useScene();
+  const { scene, names, problems, side, play } = useScene();
   const { act, chosen, source } = scene;
   const blocks = source.conversation.blocks;
   const block = chosen && findBlock(blocks, chosen.ids[0]);
@@ -26,6 +27,7 @@ export const StepSettings = () => {
   const step = at && stepsOf(at.items).find(({ ids }) => ids.includes(block.id));
   const several = !!at && stepsOf(at.items).filter(({ ids }) => ids.some((id) => chosen.ids.includes(id))).length;
   if (!step) return null;
+  const first = firstOf(blocks, chosen);
   const answer = chosen.path !== undefined && block.kind === 'choice' ? block.options[chosen.path] : undefined;
   const { icon, name } = STEP_LABELS[step.block.kind];
   const wrong = answer ? [] : step.ids.flatMap((id) => problems.get(id) ?? []);
@@ -66,6 +68,14 @@ export const StepSettings = () => {
         <AnswerSettings key={`${block.id}${answer.text}`} block={block.id} path={chosen.path} option={answer} />
       ) : (
         <Form key={block.id} block={step.block} through={step.through} ids={step.ids} />
+      )}
+      {play && first && (
+        <div className="play-from">
+          <button type="button" onClick={() => play.start(first)}>
+            ▶ Play from here
+          </button>{' '}
+          <span className="muted">What comes before is not played: only the last place, the colour of the screen, the picture and the music are kept.</span>
+        </div>
       )}
     </div>
   );

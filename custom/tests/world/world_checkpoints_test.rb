@@ -164,10 +164,11 @@ end
 module Yuki; module MapLinker; def self.linked = nil; end; end
 Kernel.load(File.join(HARNESS_DIR, '4_Systems_808_World_Quests.rb')) # with the scene
 Kernel.load(File.join(HARNESS_DIR, '4_Systems_812_World_Checkpoints.rb'))
+Kernel.load(File.join(HARNESS_DIR, '4_Systems_816_World_Scene_Play.rb'))
 
 # ---- Studio data ------------------------------------------------------------------------------------------------------------
 Dir.chdir(ARGV[1])
-%w[quests worldStates characters events eventPlacements].each { |f| FileUtils.mkdir_p("Data/Studio/#{f}") }
+%w[quests worldStates characters conversations events eventPlacements].each { |f| FileUtils.mkdir_p("Data/Studio/#{f}") }
 put = ->(path, hash) { File.write("Data/Studio/#{path}.json", JSON.generate(hash)) }
 put.('worldStates/verdale', klass: 'StateGroup', id: 1, dbSymbol: 'verdale', path: '', description: '', entries: [
        { uid: 1, key: 'attack_over', type: 'flag', scope: 'global', switchId: 201, default: false },
@@ -211,7 +212,7 @@ put.('characterTypes/sailor', klass: 'CharacterType', id: 1, dbSymbol: 'sailor',
 compile = lambda do
   World::Memory.begin_scan
   Studio2PSDK.instance_variable_set(:@data, {})
-  %w[quests worldStates characters characterTypes events eventPlacements].each do |folder|
+  %w[quests worldStates characters characterTypes conversations events eventPlacements].each do |folder|
     if Studio2PSDK::WORLD_FOLDERS.key?(folder) then Studio2PSDK.convert_world_folder(folder)
     else
       list = Dir["Data/Studio/#{folder}/*.json"].map { |f| Studio2PSDK.json_to_psdk_studio_object(JSON.parse(File.read(f))) }
@@ -453,6 +454,8 @@ puts $log unless World::Checkpoints.problems.empty?
 again = World::Checkpoints.describe('x')[:taken][:facts]
 puts again.to_a - played.to_a, played.to_a - again.to_a unless again == played
 check('a state reached by playing, set as facts, is the same state', World::Checkpoints.problems.empty? && again == played && played['quest:rod'] == 'stage:find' && played['quest:after'] == 'stage:one')
+
+eval(File.read(File.join(__dir__, 'scene_play_checks.rb'), encoding: 'utf-8'), binding, 'scene_play_checks.rb') # "Play this scene" (H4.5b), with the helpers above
 
 # ---- what Studio's map view showed (custom/tests/map/run.mjs) ------------------------------------------------------------------------------------
 studio = "#{ENV['VERDIA_EXPORT'] || '/tmp/verdia-studio-export'}-checkpoints"

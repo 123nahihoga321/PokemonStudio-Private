@@ -180,6 +180,70 @@ try {
   const box = await mapCard.locator('[data-scene]').boundingBox(); expect(`on the map (${Math.round(box.width)} px): fits, name above the words`, (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) && (await mapCard.locator('.narrow').count()) > 0); await shot('15-map-card');
   await k.press('Control+z'); await settle(); expect('the map has one undo: the same one', (await page.locator('textarea[data-words]').count()) < 3 || !/Hm\./.test(await mapCard.textContent()));
 
+  // ---- ▶ Play this scene (H4.5b) --------------------------------------------------------------------------------------------------------------------------------------
+  await open();
+  const night = { kind: 'period', periods: ['night'] };
+  await page.evaluate((when) => {
+    const s = window.getTestState(); const p = s.projectData; const t = p.characters.tomas; const place = (key, map, x, y, direction, w = null) => ({ key, map, x, y, direction, spot: '', event: '', when: w, activity: undefined });
+    const say = (id, text) => ({ id, kind: 'line', speaker: { type: 'narrator' }, emotion: '', text, side: '', effects: [] });
+    const c = (id, dbSymbol, blocks, texts, character = '') => { rows[600500 + id] = [['en', 'fr'], ...texts.map((x) => [x, ''])]; return { klass: 'Conversation', id: 90 + id, dbSymbol, csvFileId: 600500 + id, path: '', tags: [], character, notes: '', blocks, nextTextId: texts.length, nextBlockId: 50 }; };
+    const rows = {};
+    const scenes = [
+      c(1, 'pp_quay', [say('b1', 0), { id: 'b2', kind: 'screen', do: 'dark', seconds: 0.5, wait: true }, { id: 'b3', kind: 'go_to', to: { map: 13, x: 4, y: 6, direction: 8, door: 0, spot: '' } }, say('b4', 1), { id: 'b5', kind: 'screen', do: 'normal', seconds: 0.5, wait: true }, say('b6', 2)], ['Look at the quay.', 'It is dark.', 'Light again.']),
+      c(2, 'pp_alone', [say('b1', 0)], ['Nobody plays me.']),
+      c(3, 'pp_fight', [say('b1', 0), { id: 'b2', kind: 'battle', with: 'trainer', trainer: 'trainer_1', creature: '', level: 5, canLose: true, canFlee: true, win: [], lose: [], flee: [] }], ['Fight!'], 'tomas'),
+    ];
+    const lines = [{ ...t.lines[0], key: 1, scene: { conversation: 'pp_quay' } }];
+    window.setTestState({ ...s, projectText: { ...s.projectText, ...rows }, projectData: { ...p, conversations: { ...p.conversations, ...Object.fromEntries(scenes.map((x) => [x.dbSymbol, x])) }, characters: { ...p.characters, tomas: { ...t, lines, places: [place('p1', 13, 5, 5, 2, when), place('p2', 12, 10, 12, 2)] } } } });
+  }, night);
+  const started = async () => { await settle(250); return page.evaluate(() => window.started?.at(-1)); };
+  const count = () => page.evaluate(() => window.started?.length ?? 0);
+  const toPlay = page.getByRole('button', { name: '▶ Play', exact: true }); const about = page.getByRole('button', { name: 'Where and when it is played' });
+  const starts = [];
+  await go('/world/scenes'); await openScene('pp_quay');
+  expect('the button says where and when: next to who plays it, a new game', (await about.textContent()).trim() === 'next to Tomas · a new game ▾', await about.textContent()); await shot('17-play');
+  await (await line('Look at')).click(); await k.press('End'); await k.type(' Now!'); await toPlay.click();
+  let start = await started();
+  expect('▶ Play: the game is told the scene and who it is about', JSON.stringify(start.scene) === JSON.stringify({ name: 'pp_quay', who: 'tomas', nextTo: 'tomas' }) && start.facts.time === '12:00', start);
+  expect('... after the words typed just before are saved', await page.evaluate(() => { const at = window.api.order; return at.lastIndexOf('saveProjectTexts') >= 0 && at.lastIndexOf('saveProjectTexts') < at.lastIndexOf('start'); }) && (await data()).text[600501][1][0] === 'Look at the quay. Now!' && (await data()).saving.length === 0, await data().then((x) => x.saving));
+  starts.push({ start, at: [12, 10, 13], said: ['Look at the quay. Now!', 'It is dark.', 'Light again.'] });
+  await (await row('It is dark')).hover(); await (await row('It is dark')).locator('.handle').click(); await settle(); await settings().getByRole('button', { name: '▶ Play from here' }).click(); start = await started(); await shot('18-from-here');
+  expect('▶ from a step: the place and the dark screen before it, nobody to stand next to', start.scene.from === 'b4' && start.scene.nextTo === '' && start.scene.who === 'tomas' && start.scene.before.goTo.map === 13 && start.scene.before.screen.do === 'dark' && Object.keys(start.scene.before).length === 2, start.scene);
+  starts.push({ start, at: [13, 4, 6], said: ['It is dark.', 'Light again.'], dark: true });
+  await openScene('pp_alone'); let n = await count(); await toPlay.click(); await settle(300);
+  const ask = page.getByRole('dialog', { name: 'Where is the scene played?' }); expect('nobody plays it: asks where, once', (await ask.count()) === 1 && (await count()) === n); await shot('19-where');
+  await ask.locator('[data-map="map013"]').click(); await settle(300); const ground = await ask.locator('[data-target-map]').boundingBox(); await page.mouse.click(ground.x + ground.width / 2, ground.y + ground.height / 2); start = await started();
+  expect('... then starts on that tile', start.place?.map === 13 && start.scene.nextTo === '' && (await ask.count()) === 0, start); starts.push({ start, at: [13, start.place?.x, start.place?.y], said: ['Nobody plays me.'] });
+  await openScene('pp_quay'); await openScene('pp_alone'); n = await count(); await toPlay.click(); await started(); expect('... and remembers it', (await count()) === n + 1 && /^on /.test(await about.textContent()));
+  await openScene('pp_fight'); n = await count(); await toPlay.click(); await settle(300); const warned = page.getByRole('alertdialog', { name: 'Before it is played' });
+  expect('a battle and no Pokémon: says so first', (await count()) === n && /the battle counts as lost/.test(await warned.textContent()) && /Checkpoints/.test(await warned.textContent())); await shot('20-no-party');
+  await page.evaluate(() => { const checkpoint = (dbSymbol, name, party, facts = {}) => JSON.stringify({ klass: 'Checkpoint', dbSymbol, name, party, facts }); const a = window.api; a.files.checkpoint_1 = checkpoint('checkpoint_1', 'Act 1', [{ specie: 'pikachu', form: 0, shinySetup: { kind: 'automatic', rate: -1 }, levelSetup: { kind: 'fixed', level: 9 }, randomEncounterChance: 1, expandPokemonSetup: [] }]); a.files.checkpoint_2 = checkpoint('checkpoint_2', 'At night', null, { time: '23:00', period: 'night' }); window.dispatchEvent(new Event('focus')); }); await settle(200);
+  await warned.getByRole('button', { name: '▶ From “Act 1”' }).click(); start = await started(); expect('... and offers the checkpoints that have one', start.name === 'Act 1' && start.party.length === 1 && start.scene.nextTo === 'tomas' && /Act 1/.test(await about.textContent()) && (await warned.count()) === 0, start);
+  await about.click(); await settle(); await page.getByRole('group', { name: 'Where and when' }).getByLabel('When it is played').click(); await settle(); await page.getByRole('option', { name: 'At night' }).click().catch(() => page.getByRole('group', { name: 'Where and when' }).getByLabel('When it is played').selectOption({ label: 'At night' })); await settle(); await shot('21-choices');
+  expect('another moment: no party again, which is said below the choices', /At night/.test(await about.textContent()) && /⚠ There is a battle in it, and in “At night”/.test(await page.getByRole('group', { name: 'Where and when' }).textContent())); await toPlay.click(); await settle(); await page.getByRole('button', { name: 'Play anyway' }).click(); start = await started(); n = await count(); await toPlay.click(); await started();
+  expect('"Play anyway" is asked once', start.facts.time === '23:00' && (await count()) === n + 1); starts.push({ start: { ...start, scene: { ...start.scene, from: undefined, name: 'pp_quay' } }, at: [13, 5, 6], said: ['Look at the quay. Now!', 'It is dark.', 'Light again.'] });
+  await page.getByLabel('Where it is played').selectOption('a place'); await settle(300); await ask.locator('[data-map="map012"]').click(); await settle(300); n = await count(); const other = await ask.locator('[data-target-map]').boundingBox(); await page.mouse.click(other.x + other.width / 2, other.y + other.height / 2); await settle(300);
+  expect('another place is only remembered, not started', (await count()) === n && /on Verdale Harbour/.test(await about.textContent()));
+  await go('/world/characters'); await page.locator('[role="button"]', { hasText: 'Tomas' }).first().click(); await page.locator('button.tab', { hasText: 'Lines' }).click(); await settle(); await page.locator('[data-line="1"] [role="button"]').first().click(); await settle(); await toPlay.click(); start = await started();
+  expect('at a line that plays a scene: the line first', start.scene.speaker === 'tomas' && start.scene.line === 1 && start.scene.nextTo === 'tomas' && !start.scene.name, start.scene); await shot('22-line');
+  starts.push({ start: { ...start, facts: { time: '12:00' } }, at: [12, 10, 13], said: [(await data()).text[700000][3][0], 'Look at the quay. Now!', 'It is dark.', 'Light again.'] });
+  await page.getByLabel('Then play').selectOption('inline'); await settle(); await k.type('Come with me.'); await k.press('Enter'); await k.type('Hurry.'); await k.press('Enter'); await settle(650); await toPlay.click(); start = await started();
+  expect('... also written there', start.scene.line === 1 && !start.scene.from); await page.locator('.line').nth(1).hover(); await page.locator('.gear').nth(1).click(); await settle(); await page.getByRole('button', { name: '▶ Play from here' }).click(); start = await started(); expect('... from one of its steps', start.scene.from === 'b2' && start.scene.speaker === 'tomas', start.scene); await shot('23-inline');
+  await go('/world/view'); await settle(500); await page.locator('[data-row^="p:map012"]').first().click(); await settle(300); await page.getByLabel(/^Add a line/).last().click(); await settle(200);
+  const own = page.locator('[data-line]').filter({ has: page.getByLabel('Then play') }).last(); await own.getByLabel('Then play').selectOption('inline'); await settle(); await k.type('My own words.'); await settle(650); n = await count(); await own.getByRole('button', { name: '▶ Play', exact: true }).click(); await settle(300);
+  expect('someone who is not on the map yet: says so first', (await count()) === n && /Old villager is not there at that moment/.test(await own.getByRole('alertdialog').textContent())); await shot('24-map'); await own.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: /^As if:/ }).click(); await settle(); const rod = page.getByLabel(/^old.rod$/i); await rod.selectOption('stage:find'); await settle(); await page.keyboard.press('Escape'); await settle();
+  await own.getByRole('button', { name: '▶ Play', exact: true }).click(); start = await started(); await shot('26-as-if-after'); expect('what "As if" shows on the map is what is played', (await count()) === n + 1 && start.facts['quest:old_rod'] === 'stage:find' && /as if/.test(await own.getByRole('button', { name: 'Where and when it is played' }).textContent()), start);
+  expect('a line all villagers have, on the map: beside the one that is picked there', start.scene.who === 'map012#1' && start.scene.nextTo === 'map012#1' && start.scene.speaker === '@old_villager', start.scene); await shot('25-as-if');
+  const placed = (await data()).eventPlacements.map012.placements.find((x) => `map012#${x.uid}` === start.scene.who); starts.push({ start, beside: [12, placed.x, placed.y], said: ['My own words.'] });
+  {
+    const all2 = await data(); const out = `${process.env.VERDIA_EXPORT ?? '/tmp/verdia-studio-export'}-play`; await fs.rm(out, { recursive: true, force: true });
+    for (const name of ['eventPlacements', 'characters', 'characterTypes', 'events', 'worldStates', 'quests', 'conversations']) { await fs.mkdir(`${out}/Data/Studio/${name}`, { recursive: true }); for (const [id, one] of Object.entries(all2[name] ?? {})) await fs.writeFile(`${out}/Data/Studio/${name}/${id}.json`, JSON.stringify(one, null, 2)); }
+    // the line of Tomas as it was when it named a scene
+    const tomas2 = { ...all2.characters.tomas, lines: all2.characters.tomas.lines.map((l) => ({ ...l, scene: { conversation: 'pp_quay' } })) }; await fs.writeFile(`${out}/Data/Studio/characters/tomas.json`, JSON.stringify(tomas2));
+    await fs.writeFile(`${out}/starts.json`, JSON.stringify(starts)); await fs.writeFile(`${out}/texts.json`, JSON.stringify(Object.fromEntries(Object.entries(all2.text).map(([id, rows]) => [id, rows.slice(1).map((r) => r[0])]))));
+  }
+
   // ---- a long scene ------------------------------------------------------------------------------------------------------------------------------------------------
   await page.evaluate(() => {
     const s = window.getTestState(); const rows = [['en', 'fr']]; const text = (words) => rows.push([words, '']) - 2; let n = 0; const id = () => `b${++n}`;
@@ -188,7 +252,7 @@ try {
     const long = { klass: 'Conversation', id: 99, dbSymbol: 'zz_long', csvFileId: 609999, path: '', tags: [], character: '', notes: '', blocks, nextTextId: rows.length - 1, nextBlockId: n + 1 };
     window.long = n; window.setTestState({ ...s, projectData: { ...s.projectData, conversations: { ...s.projectData.conversations, zz_long: long } }, projectText: { ...s.projectText, 609999: rows } });
   });
-  await go('/world/scenes'); await openScene('ten'); await settle(300);
+  await go('/world/scenes'); await openScene('pp_alone'); await settle(300);
   /** until the page has been drawn: the work of an input and what follows it */
   const timed = (run) => page.evaluate(async (what) => { const start = performance.now(); await new Function(`return (async () => { ${what} })()`)(); document.body.getBoundingClientRect(); const work = performance.now() - start; await new Promise((ok) => requestAnimationFrame(() => setTimeout(ok))); return work; }, run);
   const middle = async (run, times = 9) => { const all2 = []; for (let i = 0; i < times; i++) { all2.push(await timed(run)); await settle(40); } return all2.sort((a, b) => a - b)[Math.floor(times / 2)]; };

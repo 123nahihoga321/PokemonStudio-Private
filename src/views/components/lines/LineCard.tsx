@@ -3,6 +3,7 @@ import { askConfirm } from '@components/worldLogic/askConfirm';
 import { SUGGESTED_EMOTIONS } from '@modelEntities/character';
 import { lineWordings, withWordings, type StudioLine, type StudioLineKind, type StudioLineOwner, type StudioLinePriority, type StudioLineRepeat, type StudioLineWording } from '@modelEntities/line';
 import { MarkerTextArea } from '@components/dialogue/MarkerTextArea';
+import { PlayScene } from '@components/dialogue/PlayScene';
 import { ScenePage } from '@components/dialogue/ScenePage';
 import { EffectsFold, OptionalCondition, Row } from '@components/database/quest/design/designFields';
 import { NumberField } from '@components/worldLogic/fields';
@@ -10,7 +11,9 @@ import { PickSelect } from '@components/worldLogic/PickSelect';
 import { ScenePick } from '@components/dialogue/ScenePick';
 import { describeCondition, describeEffect } from '@components/world/event/commands/world/worldCommandSummary';
 import type { LineApi } from '@hooks/useLineApi';
+import { useScenePlay } from '@hooks/useScenePlay';
 import { useInlineScene } from '@hooks/useSceneSource';
+import type { StudioConversationBlock } from '@modelEntities/conversation';
 import { ConversationIds, createBlock } from '@utils/dialogue/blockTree';
 import { lineFacts } from '@utils/lines/chooseLine';
 import { QUEST_LINE, sceneAsConversation, withScene } from '@utils/lines/lineEdits';
@@ -286,19 +289,36 @@ const SceneField = ({ api, line }: { api: LineApi; line: StudioLine }) => {
           <ScenePick value={scene.conversation} options={api.data.conversations} suggested={`${api.speaker.dbSymbol}_scene_${line.key}`} character={api.speaker.klass === 'Character' ? api.speaker.dbSymbol : ''} onChange={(conversation) => api.update(line.key, { scene: { conversation } })} />
         )}
       </Row>
+      {scene && 'conversation' in scene && api.conversations[scene.conversation] && line.kind !== 'bark' && <NamedScene api={api} line={line} blocks={api.conversations[scene.conversation].blocks} />}
       {kind === 'inline' && <InlineScene api={api} line={line} />}
     </>
   );
 };
 
+/** ▶ for the scene of a line: beside whoever says it, the line first */
+const useLinePlay = ({ data, key }: LineApi, line: StudioLine, blocks: StudioConversationBlock[]) => useScenePlay({ speaker: key, line: line.key }, blocks, data);
+const PLAY_ROW: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', margin: '4px 0' };
+
+const NamedScene = ({ api, line, blocks }: { api: LineApi; line: StudioLine; blocks: StudioConversationBlock[] }) => (
+  <div style={PLAY_ROW}>
+    <PlayScene play={useLinePlay(api, line, blocks)} />
+  </div>
+);
+
 const InlineScene = ({ api, line }: { api: LineApi; line: StudioLine }) => {
   const [name, setName] = useState<string | undefined>();
   const source = useInlineScene(api, line);
+  const play = useLinePlay(api, line, source.conversation.blocks);
   const symbol = (name ?? '').trim().toLowerCase();
   const problem = !/^[a-z_][a-z0-9_]+$/.test(symbol) ? 'Two or more lowercase letters, digits or _.' : api.conversations[symbol] ? `${symbol} already exists.` : undefined;
   return (
     <div style={{ borderLeft: '3px solid var(--primary)', paddingLeft: 8, margin: '4px 0 8px' }}>
-      <ScenePage source={source} inline />
+      {line.kind !== 'bark' && (
+        <div style={PLAY_ROW}>
+          <PlayScene play={play} />
+        </div>
+      )}
+      <ScenePage source={source} inline play={line.kind === 'bark' ? undefined : play} />
       {name === undefined ? (
         <button type="button" title="Moves the scene to World › Scenes, so other lines, scenes and situations can play it too" onClick={() => setName(`${api.speaker.dbSymbol}_scene_${line.key}`)}>
           Make reusable…

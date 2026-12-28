@@ -59,13 +59,16 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   H4.4 = scenes that do more than talk, line cards with several wordings and three priorities, clearing out. How it was
   built: section 19 of that file.
 - **H4.5a, one page to write scenes on: done, playtested OK 2026-12-28** (`docs/claude/milestones/H4_5_SCENE_PAGE.md`, section 8; Studio only).
-  **Next: build H4.5b, "Play this scene"** (section 3 of that file, changed with the owner 2026-12-28: no picture beside the scene; the stage comes with H5 and is the map view opened on a scene). Then the spec of the toolkit. The owner found Script + Outline redundant and the outline long and not intuitive: a scene has **one** editor, and how easily it is written comes first.
+- **H4.5b, "Play this scene": built and tested 2026-12-28, waiting for the owner's playtest** (section 9 of that file; Studio and fork file 816). ▶ at a scene starts the game beside whoever plays it. The stage comes with H5 and is the map view opened on a scene.
+  **Next: the playtest of H4.5b, then the spec of the toolkit** (`claude/verdia-direction.md`). The owner found Script + Outline redundant and the outline long and not intuitive: a scene has **one** editor, and how easily it is written comes first.
 - **Scenes (H4.4):** World › Scenes; in the data and the code they are still `conversation(s)` (files stay where they are). A new kind of block needs: its validator and
   `BLOCK_ROLES` (`src/models/entities/conversation.ts`), `stepLabels.ts` (icon, chip, entries of the "/" menu), a form in `SceneBlocks.tsx` + `StepSettings.tsx`, `sceneScript.ts` (as text), `innerLists` and `pathsOf` (`sceneRows.ts`) if it holds other blocks, and
   `World::SceneCompiler` + a `world_scene_…` method in fork `4_Systems_815_World_Scenes.rb`. What a scene leaves on the screen is put away at the end of the
   outermost one. A scene that nobody starts (a situation's) waits for `World::Scenes.quiet?`.
 - **Scene page (H4.5a):** `ScenePage.tsx` is the only editor of a scene, also inside line cards (`inline`). Every edit goes through `act` of `useSceneEditing`; never keep words of a scene in a component except with
   `useWords`. Anything that writes while one types is tested with `custom/tests/render/tracked_stub.tsx` (Studio's kind of state), not only with `world_stub.tsx`.
+- **Play this scene (H4.5b):** `useScenePlay` + `PlayScene`; a scene page gets it as `play`. A new kind of block that leaves something behind (H5: camera, who stands where) needs a case in `leave` (`src/utils/dialogue/scenePlay.ts`) and in
+  `World::ScenePlay.set_stage` (fork 816), or "from here" starts without it. Nothing in a row above the words may change its size while one types: a click then misses.
 - **Lines (H4.4):** `priority` (`first`, `turns`, `last`) replaces `role`; old lines convert on load in Studio (`withPriority`) *and* in the game (`priority_and_repeat`).
   `text` / `emotion` are the first wording, `wordings` the others.
 - **Memory (H4.2):** World › Memory replaces World state. `data.rows` has no situations (`data.situations` has them); look entries up with

@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ScenePlay } from '@hooks/useScenePlay';
 import { DRAFT, headingField, PAGE, useSceneEditing, type SceneActions, type SceneSource } from '@hooks/useSceneEditing';
 import { findBlock, listAt, locate, type ListRef, type Place } from '@utils/dialogue/blockTree';
 import { wholeSteps } from '@utils/dialogue/sceneRows';
@@ -16,6 +17,8 @@ type Props = {
   request?: { step: string };
   /** for buttons around the page: undo, copy */
   actions?: React.RefObject<SceneActions | undefined>;
+  /** the button around the page that plays the scene: steps can be the start too */
+  play?: ScenePlay;
 };
 
 const SIDE = 272;
@@ -23,7 +26,7 @@ const SIDE = 272;
 const SIDE_FROM = 680;
 
 /** The one page a scene is written on (H4.5): World › Scenes, and small inside a line card */
-export const ScenePage = ({ source, inline, request, actions }: Props) => {
+export const ScenePage = ({ source, inline, request, actions, play }: Props) => {
   const scene = useSceneEditing(source);
   const { act, wish, shown, draftId, chosen, unread } = scene;
   if (actions) actions.current = act;
@@ -207,7 +210,7 @@ export const ScenePage = ({ source, inline, request, actions }: Props) => {
   };
   const sameMark = (a: DropMark | undefined, b: DropMark | undefined) => JSON.stringify(a) === JSON.stringify(b);
 
-  const view: SceneView = { scene, names, side, problems, menu, openMenu, drop };
+  const view: SceneView = { scene, names, side, problems, menu, openMenu, drop, play };
   const writing = side ? width - SIDE - 16 : width;
   return (
     <SceneProvider value={view}>

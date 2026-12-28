@@ -1,0 +1,137 @@
+import type { SceneBefore, StudioCheckpoint } from '@modelEntities/checkpoint';
+import { walkConversationBlocks, type StudioConversation, type StudioConversationBlock } from '@modelEntities/conversation';
+import { isPlacedKey, placedKey, splitPlacedKey, type StudioEventPlacement, type StudioEventPlacements } from '@modelEntities/eventPlacements';
+import type { ProjectData } from '@src/GlobalStateProvider';
+import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
+import { situationFor, situationOf } from '@utils/checkpoints/checkpointFacts';
+import { answerIn, collectFacts, type Situation } from '@utils/lines/situation';
+import { activePlace, presenceConditions, type MapThing } from '@utils/map/mapThings';
+import type { MemoryUse } from '@utils/quests/questUsage';
+import { listAt, locate } from './blockTree';
+
+// "Play this scene" (H4.5b): who the scene is about, what steps before the first one left behind, and what the author should know
+// before the game starts. The game finds the tile itself (World::ScenePlay): only it knows for sure where someone stands.
+
+type Data = Pick<ProjectData, 'characters' | 'conversations' | 'eventPlacements' | 'events' | 'maps'>;
+type Conversations = Record<string, StudioConversation>;
+type Blocks = StudioConversationBlock[];
+
+/** Someone the player can stand next to. who: "lyra" or "map012#7"; label: the name, and where they stand when it may not be enough */
+export type ScenePerson = { who: string; name: string; label: string };
+
+/** What a placed one is called in lines and scenes: a character, a background type, or nobody (a sign, a door, an event) */
+const roleOf = (data: Data, placement: StudioEventPlacement) => {
+  if (placement.who) return placement.who;
+  const event = data.events?.[placement.event];
+  if (event && 'character' in event && event.character) return event.character;
+  return event && 'characterType' in event && event.characterType ? `@${event.characterType}` : '';
+};
+const everyPlacement = (data: Data) => Object.values(data.eventPlacements ?? {}).flatMap((file) => file.placements.map((placement) => ({ file, placement })));
+
+/** Everyone on a map who is this speaker: a character once, a background type once for each of them */
+export const peopleOf = (data: Data, names: WorldLogicData, key: string): ScenePerson[] => {
+  const placed = (file: StudioEventPlacements, { uid, x, y, who }: StudioEventPlacement): ScenePerson => {
+    const name = who ? names.speakerName(who) : 'the sign';
+    return { who: placedKey(file.dbSymbol, uid), name, label: `${name}, ${names.mapName(file.mapId)} (${x}, ${y})` };
+  };
+  if (isPlacedKey(key)) {
+    const [symbol, uid] = splitPlacedKey(key);
+    const file = data.eventPlacements?.[symbol];
+    const placement = file?.placements.find((one) => one.uid === uid);
+    return file && placement ? [placed(file, placement)] : [];
+  }
+  if (!key.startsWith('@')) {
+    const stands = !!data.characters?.[key]?.places.length || everyPlacement(data).some(({ placement }) => roleOf(data, placement) === key);
+    return stands ? [{ who: key, name: names.speakerName(key), label: names.speakerName(key) }] : [];
+  }
+  // made with an event: it has no name of its own, so it cannot be told from the others
+  return everyPlacement(data).flatMap(({ file, placement }) => (placement.who === key ? [placed(file, placement)] : []));
+};
+
+/** Who plays a scene of World › Scenes, through other scenes too; its main character last */
+export const peopleOfScene = (data: Data, names: WorldLogicData, scene: string, byScene: Map<string, MemoryUse[]>): ScenePerson[] => {
+  const keys: string[] = [];
+  const seen = new Set<string>();
+  const visit = (name: string) => {
+    if (seen.has(name)) return;
+    seen.add(name);
+    const uses = byScene.get(name) ?? [];
+    uses.forEach((use) => {
+      if (use.source === 'character') keys.push(use.name);
+      if (use.source === 'type') keys.push(`@${use.name}`);
+      if (use.source === 'map' && use.thing !== undefined) keys.push(placedKey(use.name, use.thing));
+      if (use.source === 'event') {
+        const event = data.events?.[use.name];
+        if (event && 'character' in event && event.character) keys.push(event.character);
+      }
+    });
+    uses.forEach((use) => use.source === 'conversation' && visit(use.name));
+  };
+  visit(scene);
+  const main = data.conversations?.[scene]?.character;
+  const people = [...new Set([...keys, ...(main ? [main] : [])])].flatMap((key) => peopleOf(data, names, key));
+  return people.filter(({ who }, i) => people.findIndex((other) => other.who === who) === i);
+};
+
+// ---- from a step ---------------------------------------------------------------------------------------------------------------
+
+/** What one step leaves behind for those after it. A scene inside the scene: what its own steps leave (not inside its answers) */
+const leave = (left: SceneBefore, block: StudioConversationBlock, conversations: Conversations, inside: string[]): SceneBefore => {
+  switch (block.kind) {
+    case 'go_to':
+      return block.to ? { ...left, goTo: block.to } : left;
+    case 'screen':
+      if (block.do === 'dark' || block.do === 'tone') return { ...left, screen: block };
+      return block.do === 'normal' ? { ...left, screen: undefined } : left;
+    case 'picture':
+      return { ...left, picture: block.do === 'show' && block.file ? block : undefined };
+    case 'sound':
+      if (block.do === 'map_music') return { ...left, music: undefined };
+      if (block.channel !== 'bgm' || block.do === 'cry') return left;
+      return block.do === 'stop' ? { ...left, music: { ...block, file: '' } } : block.file ? { ...left, music: block } : left;
+    case 'scene':
+      return inside.includes(block.scene) ? left : (conversations[block.scene]?.blocks ?? []).reduce((now, inner) => leave(now, inner, conversations, [...inside, block.scene]), left);
+    default:
+      return left;
+  }
+};
+
+/** What the steps on the way to a block left: those in front of it, and in front of the question, "if" or battle it is inside of */
+export const leftBefore = (blocks: Blocks, id: string, conversations: Conversations): SceneBefore => {
+  const way: Blocks[] = [];
+  for (let at = locate(blocks, id); at; at = at.list ? locate(blocks, at.list.block) : undefined) way.unshift(at.items.slice(0, at.index));
+  const left = way.flat().reduce((now, block) => leave(now, block, conversations, []), {} as SceneBefore);
+  return Object.fromEntries(Object.entries(left).filter(([, value]) => value !== undefined));
+};
+
+/** The block "from here" begins with: the first of the chosen steps, or the first behind the chosen answer */
+export const firstOf = (blocks: Blocks, chosen: { ids: string[]; path?: number }): string | undefined =>
+  chosen.path === undefined ? chosen.ids[0] : listAt(blocks, { block: chosen.ids[0], path: chosen.path })?.[0]?.id;
+
+// ---- what to know before it starts -----------------------------------------------------------------------------------------------
+
+/** Is there a battle in it, or in a scene it plays? */
+export const hasBattle = (blocks: Blocks, conversations: Conversations, inside: string[] = []): boolean => {
+  let found = false;
+  walkConversationBlocks(blocks, (block) => {
+    found ||= block.kind === 'battle' || (block.kind === 'scene' && !inside.includes(block.scene) && hasBattle(conversations[block.scene]?.blocks ?? [], conversations, [...inside, block.scene]));
+  });
+  return found;
+};
+
+/** Has the player a Pokémon at that moment? */
+export const hasParty = (checkpoint: StudioCheckpoint | undefined, changes: Situation = {}) =>
+  !!(checkpoint?.party ?? checkpoint?.taken?.party)?.length || Object.entries({ ...situationOf(checkpoint), ...changes }).some(([id, value]) => id.startsWith('pokemon:') && !!value);
+
+/** Is someone on a map at that moment? undefined: that is up to luck or a script */
+export const isAround = (data: ProjectData, names: WorldLogicData, who: string, checkpoint: StudioCheckpoint | undefined, changes: Situation = {}): boolean | undefined => {
+  const character = isPlacedKey(who) ? undefined : data.characters?.[who];
+  const [symbol, uid] = isPlacedKey(who) ? splitPlacedKey(who) : ['', 0];
+  const placement = data.eventPlacements?.[symbol]?.placements.find((one) => one.uid === uid);
+  if (!character?.places.length && !placement) return undefined;
+  const thing = { id: '', name: '', x: 0, y: 0, direction: 2, ...(character ? { kind: 'character', character, place: character.places[0], order: 0 } : { kind: 'person', placement }) } as MapThing;
+  const facts = collectFacts(presenceConditions(data, [thing]), names, data.quests ?? {}, who);
+  if (facts.some(({ id }) => /^(chance|script|map)(:|$)/.test(id))) return undefined;
+  const holds = answerIn({ ...situationFor(checkpoint, facts, () => [who]), ...changes }, facts, names);
+  return character ? !!activePlace(character, holds) : holds(placement?.here ?? null);
+};

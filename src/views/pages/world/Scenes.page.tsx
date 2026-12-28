@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { askConfirm } from '@components/worldLogic/askConfirm';
 import type { StudioCharacter } from '@modelEntities/character';
 import { conversationOutcomes, walkConversationBlocks, type StudioConversation } from '@modelEntities/conversation';
+import { PlayScene } from '@components/dialogue/PlayScene';
 import { ScenePage } from '@components/dialogue/ScenePage';
 import { useGraphKeys } from '@components/graph/graphKeys';
 import { useGraphMenu } from '@components/graph/GraphMenu';
 import type { SceneActions } from '@hooks/useSceneEditing';
+import { useScenePlay } from '@hooks/useScenePlay';
 import { useNamedScene } from '@hooks/useSceneSource';
 import { useDialogueData } from '@hooks/useDialogueData';
 import { CommitInput, VirtualList, WorldBoundary, WorldShell } from '@components/worldLogic/WorldShell';
@@ -161,6 +163,8 @@ const SceneEditor = ({ conversation, characters, dialogue, uses, request, onDele
   const data = useWorldLogicData();
   const source = useNamedScene(conversation, data);
   const { problems, history } = source;
+  const { byScene } = useProjectUsage();
+  const play = useScenePlay({ name: conversation.dbSymbol }, source.conversation.blocks, data, byScene);
   useGraphKeys(history);
   const actions = useRef<SceneActions | undefined>(undefined);
   const { openMenu, menu } = useGraphMenu();
@@ -214,7 +218,8 @@ const SceneEditor = ({ conversation, characters, dialogue, uses, request, onDele
           <button className="tab" disabled={tab === 'used'} onClick={() => setTab('used')}>
             Used by ({uses.length})
           </button>
-          <button className="tab" disabled={tab === 'problems'} onClick={() => setTab('problems')}>
+          {/* as wide with a number as without: the row must not wrap differently while one writes, a click would miss */}
+          <button className="tab" style={{ minWidth: 122 }} disabled={tab === 'problems'} onClick={() => setTab('problems')}>
             {problems.length ? `⚠ Problems (${problems.length})` : 'Problems'}
           </button>
         </span>
@@ -238,14 +243,17 @@ const SceneEditor = ({ conversation, characters, dialogue, uses, request, onDele
           </button>
           {menu}
         </span>
-        {(copied || outcomes.length > 0) && (
-          <span className="muted" role="status" style={{ flexBasis: '100%' }}>
-            {copied ? 'The whole scene is copied: paste it anywhere.' : `Outcomes: ${outcomes.join(', ')}`}
-          </span>
-        )}
+        <div style={{ flexBasis: '100%', display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+          <PlayScene play={play} />
+          {(copied || outcomes.length > 0) && (
+            <span className="muted" role="status" style={{ marginLeft: 'auto' }}>
+              {copied ? 'The whole scene is copied: paste it anywhere.' : `Outcomes: ${outcomes.join(', ')}`}
+            </span>
+          )}
+        </div>
       </div>
       {tab === 'write' ? (
-        <ScenePage source={source} request={step} actions={actions} />
+        <ScenePage source={source} request={step} actions={actions} play={play} />
       ) : (
         <div style={{ flex: 1, overflowY: 'auto', padding: 12 }}>
           {tab === 'used' ? (

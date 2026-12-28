@@ -14,7 +14,9 @@ import { WorldBoundary, WorldShell } from '@components/worldLogic/WorldShell';
 import { useDialogsRef } from '@hooks/useDialogsRef';
 import { useMapPage, useOverviewPage } from '@hooks/usePage';
 import { useOpenTiled } from '@hooks/useOpenTiled';
+import { PlayedOnMap } from '@hooks/useScenePlay';
 import { useOpenRequest } from '@hooks/useProjectUsage';
+import { placedKey } from '@modelEntities/eventPlacements';
 import type { StudioMap } from '@modelEntities/map';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { giveEvent, placementId, thingRef } from '@utils/map/mapEdits';
@@ -165,7 +167,9 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
         <MapCanvas view={view} ready={overview.state === 'available'} version={overview.version} tool={tool} setTool={setTool} showNeighbours={showNeighbours} focus={focus} onOpenEditor={openEditor} onPickTarget={pickTarget}>
           {pickedDoor && <DoorPicker key={pickedDoor.uid} view={view} uid={pickedDoor.uid} onClose={() => setPicking(undefined)} />}
         </MapCanvas>
-        <MapSidePanel view={view} tab={tab} setTab={setTab} onFocus={(id) => setFocus({ id, at: Date.now() })} onOpenEditor={openEditor} setTool={setTool} onPickTarget={pickTarget} />
+        <PlayedOnMap.Provider value={{ changes: view.changedFacts ? view.changes() : undefined, who: view.current && 'placement' in view.current ? placedKey(map.dbSymbol, view.current.placement.uid) : undefined }}>
+          <MapSidePanel view={view} tab={tab} setTab={setTab} onFocus={(id) => setFocus({ id, at: Date.now() })} onOpenEditor={openEditor} setTool={setTool} onPickTarget={pickTarget} />
+        </PlayedOnMap.Provider>
       </div>
       <MapEditorOverlay ref={dialogsRef} />
     </>

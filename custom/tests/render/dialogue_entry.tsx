@@ -15,6 +15,7 @@ for (const name of ['HTMLInputElement', 'HTMLSelectElement', 'HTMLTextAreaElemen
 (globalThis as any).__SKIP_SELECT_OPTIONS__ = true;
 (window as any).confirm = () => true;
 (window as any).api = {
+  checkpoints: (_input: any, done: any) => done({ files: [], saves: [] }),
   isDev: false,
   platform: 'linux',
   fileExists: (_: unknown, ok: (r: { result: boolean }) => void) => (ok({ result: true }), () => {}),

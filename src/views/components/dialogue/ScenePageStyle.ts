@@ -407,6 +407,12 @@ export const ScenePageStyle = styled.div<{ $side: number }>`
     gap: 6px;
     margin-bottom: 8px;
   }
+  .settings .play-from {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+  }
   .settings .form {
     display: flex;
     flex-wrap: wrap;

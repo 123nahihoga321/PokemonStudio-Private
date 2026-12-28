@@ -1,6 +1,6 @@
 # Habitat H4.5 — One page to write scenes on
 
-Status: **H4.5a playtested OK by the owner 2026-12-28 (everything works)**; section 8 says how it was built and what differs. **H4.5b is now "Play this scene"** (section 3, changed with the owner 2026-12-28), not built yet. Comes before the toolkit. Two parts, each a patch and a playtest: H4.5a the page, H4.5b "Play this scene".
+Status: **H4.5a playtested OK by the owner 2026-12-28 (everything works)**; section 8 says how it was built and what differs. **H4.5b, "Play this scene"** (section 3, changed with the owner 2026-12-28), **built and tested 2026-12-28, waiting for the owner's playtest**; section 9 says how it was built, what differs, and the playtest steps. Comes before the toolkit. Two parts, each a patch and a playtest: H4.5a the page, H4.5b "Play this scene".
 H4.5a is Studio only; H4.5b needs a small fork patch. No change to the files or to scenes that exist. Follows H4.4 (`H4_MEMORY_AND_CONSOLIDATION.md`, sections 8 and 19).
 
 ## Why (owner, after the playtest of H4.4)
@@ -155,6 +155,30 @@ screen, picture, bubble, words), steps back and forward and plays; effects never
 text), and what was written there is played by the game's code (`scenes_studio.rb`). On Claude's machine a scene of 500 steps opens in about 80 ms, a letter takes 2 ms, a changed step 20 ms.
 **The playtest (2026-12-28) covered** what the tests could not: all of it in the real Studio window on Windows: Ctrl+C / X / V, dragging, the look with Studio's own font, the speed on the target PC, and the list of sound files.
 
+## 9. H4.5b as built (2026-12-28)
+**How it works.** Studio names the scene and the person; the game finds the tile. Only the game knows for sure where someone stands at a moment of the story.
+- `_start.json` has an optional `scene` (`SceneStart`, `checkpoint.ts`): `name`, or `speaker` + `line`; `who` ("this person"); `nextTo`; `from` (a block); `before` (what earlier steps left, as blocks of the scene).
+- Game: `4_Systems_816_World_Scene_Play.rb` (`World::ScenePlay`), a file of its own instead of more in 812. 812 calls `ask`, `place`, `approach`, `set_stage`; `Scene_Map#update` calls `frame`. The interpreter runs it as command
+  9303 with the person's event id, so "this person" is right and they look at the player (`lock`).
+- Studio: `scenePlay.ts` (pure: who plays it, what is left before a step, battle, party, is someone there), `useScenePlay` (where, when, warnings, start), `PlayScene.tsx` (the row with ▶), "▶ Play from here" in `StepSettings`.
+
+**What it does in detail**
+- **The tile:** in front of the person, else the nearest free one; across a counter when they stand behind one. The scene starts after 20 quiet frames, so the map is seen first and what starts by itself goes first.
+- **A line** is played whole: its words, its Then, its scene. Its When is not asked. It counts as a talk (quests, memory), as in the game.
+- **From a step:** only what follows. The last place, the colour of the screen, the picture **and the music** before it are set at once; answers above that are closed do not count (nobody knows which was taken). A scene inside the scene counts.
+- **Someone who is not there** at that moment: Studio says so before it starts; the game plays the scene where they would be, without them.
+- **On the map view:** next to whoever is picked, and with what "As if" changes, like Play from here.
+- **What could not be done** (deleted scene, step or line; an event that never ends) is told in the console with `[Checkpoint]`.
+
+**Different from section 3**
+- With several people the button does not ask: it says who ("next to Lyra") and ▾ beside it changes that. It asks only when nobody plays the scene.
+- The checkpoint is the one chosen anywhere in Studio (As if, Checkpoints, or ▾ here), not "in the Play menu", which only starts.
+- The warnings (no Pokémon for a battle; not there) come when ▶ is pressed, once per scene opened, and below ▾; the button itself has no ⚠, which would look like a mistake in the scene.
+- ▶ has a row of its own: in the row of the tabs it made that row wrap differently while one writes, and a click missed its button.
+
+**Tests:** `scene_play_checks.rb` (loaded by `world_checkpoints_test.rb`: 35 checks with PSDK's own walking and interpreter, and what ▶ wrote in Chromium is played), `custom/tests/render/scene_play.tsx` (16), 18 in `custom/tests/scenes/run.mjs`.
+**Untested until the playtest:** all of it in a real PSDK window: the start from Windows, a dark screen from the first frame, the music, followers, a start beside someone who walks about.
+
 ## Not in H4.5
 Walking, camera, things at the same time, skipping, the stage (H5); writing scenes together; translation.
 
@@ -168,3 +192,13 @@ Walking, camera, things at the same time, skipping, the stage (H5); writing scen
 7. Shift and click over several steps, Ctrl+C, open another scene, Ctrl+V. Drag a chip into an answer and out again.
 8. Three answers: can you read them side by side in your window?
 9. Save, close Studio, open it again: is the scene as you left it?
+
+## Playtest H4.5b
+1. World › Scenes, a scene that somebody plays: ▶ Play. Are you beside the right person, and does the scene start by itself?
+2. A line with a scene written inside it: ▶ there. Do its words come first?
+3. Click a step in the middle (after a change of place, or while it is dark): ▶ Play from here. Is it dark, and are you at the right place?
+4. A scene with a battle, from a new game: does Studio warn? Then start from a checkpoint with a party and fight.
+5. A scene nobody plays: pick a place once. Press ▶ again: does it remember?
+6. ▾ beside ▶: another checkpoint, another person. On the map view: As if night, then ▶ at a line.
+7. Change a word and press ▶ at once: is the new word in the game?
+8. Close the game, start your ordinary game: is your save as before?

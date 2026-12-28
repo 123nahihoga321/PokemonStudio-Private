@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import type { StudioConversationBlock } from './conversation';
 import { ENCOUNTER_VALIDATOR, type StudioGroupEncounter } from './groupEncounter';
+import type { StudioDoorTarget } from './job';
 
 // A saved start of the game (Habitat H4.1): Data/checkpoints/<dbSymbol>.json. Used for testing only: not part of the game's
 // data (not in Data/Studio, so the game does not compile it), written at once and not with "Save project".
@@ -57,7 +59,20 @@ export const newCheckpoint = (taken: string[], from: Partial<StudioCheckpoint> =
 };
 
 /** What the game reads when it starts (Data/checkpoints/_start.json) */
-export type CheckpointStart = Pick<StudioCheckpoint, 'name' | 'place' | 'player' | 'party' | 'facts' | 'save'>;
+export type CheckpointStart = Pick<StudioCheckpoint, 'name' | 'place' | 'player' | 'party' | 'facts' | 'save'> & { scene?: SceneStart };
+
+/** A scene the game plays as soon as it is there (H4.5b), read by World::ScenePlay in the PSDK fork (4_Systems_816_World_Scene_Play.rb) */
+export type SceneStart = (/** a scene of World › Scenes */ { name: string } | /** a line, and the scene that follows it */ { speaker: string; line: number }) & {
+  /** whoever "this person" is: "lyra", "map012#7", "@sailor"; empty: nobody */
+  who: string;
+  /** the player starts beside them, wherever they are at that moment; empty: at the start's place */
+  nextTo: string;
+  /** block to begin with */
+  from?: string;
+  /** what steps before it left, as blocks of the scene: where the player was taken, the colour of the screen, a picture, the music */
+  before?: SceneBefore;
+};
+export type SceneBefore = { goTo?: StudioDoorTarget; screen?: StudioConversationBlock; picture?: StudioConversationBlock; music?: StudioConversationBlock };
 
 export const newPartyMember = (specie: string, level = 5): StudioGroupEncounter =>
   ENCOUNTER_VALIDATOR.parse({ specie, form: 0, shinySetup: { kind: 'automatic', rate: -1 }, levelSetup: { kind: 'fixed', level }, randomEncounterChance: 1, expandPokemonSetup: [] });

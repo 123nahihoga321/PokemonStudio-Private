@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { SceneEditing } from '@hooks/useSceneEditing';
+import type { ScenePlay } from '@hooks/useScenePlay';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import type { Place } from '@utils/dialogue/blockTree';
 import { CHANNELS, type SoundFiles, type StepNames } from '@utils/dialogue/stepLabels';
@@ -17,6 +18,8 @@ export type SceneView = {
   menu: Place | undefined;
   openMenu: (place: Place | undefined) => void;
   drop: DropMark | undefined;
+  /** plays the scene in the game, also from the chosen step (H4.5b) */
+  play: ScenePlay | undefined;
 };
 const SceneContext = createContext<SceneView | undefined>(undefined);
 export const SceneProvider = SceneContext.Provider;
