@@ -54,7 +54,7 @@ export const useNamedScene = (conversation: StudioConversation, data: WorldLogic
   const text = (id: number) => project.text(csvFileId, id);
   const history = useGraphHistory({ collection: 'conversations', entities: useMemo(() => ({ [dbSymbol]: scene }), [dbSymbol, scene]), scope: dbSymbol, textFile: csvFileId, normalize: keepCounters });
   const problems = useMemo(
-    () => conversationProblems(scene, names.characters, text, projectData),
+    () => conversationProblems(scene, names.characters, text, { ...projectData, nameOf: data.speakerName }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [scene, projectData, projectText],
   );
@@ -90,7 +90,7 @@ export const useInlineScene = (api: LineApi, source: StudioLine): SceneSource =>
     [scene, nextTextId, key],
   );
   const problems = useMemo(
-    () => conversationProblems(conversation, names.characters, text, projectData),
+    () => conversationProblems(conversation, names.characters, text, { ...projectData, nameOf: api.data.speakerName }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [conversation, projectData, projectText],
   );
@@ -101,7 +101,7 @@ export const useInlineScene = (api: LineApi, source: StudioLine): SceneSource =>
         const now = current.lines.find((one) => one.key === line.key);
         const result = now && edit(sceneAsConversation(current, now));
         if (!result) return undefined;
-        return { speaker: result.conversation.blocks === (now.scene && 'blocks' in now.scene ? now.scene.blocks : undefined) && result.conversation.nextTextId === current.nextTextId ? current : withScene(current, line.key, result.conversation), texts: result.texts };
+        return { speaker: result.conversation.blocks === (now.scene && 'blocks' in now.scene ? now.scene.blocks : undefined) && result.conversation.cast === (now.scene && 'blocks' in now.scene ? now.scene.cast : undefined) && result.conversation.nextTextId === current.nextTextId ? current : withScene(current, line.key, result.conversation), texts: result.texts };
       }),
     text,
     data: api.data,

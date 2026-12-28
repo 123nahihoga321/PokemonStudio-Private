@@ -186,3 +186,6 @@ Kernel.load(File.join(dir, '4_Systems_811_World_Jobs.rb'))
 Kernel.load(File.join(dir, '4_Systems_813_World_Meters.rb'))
 Kernel.load(File.join(dir, '4_Systems_814_World_Facts.rb'))
 Kernel.load(File.join(dir, '4_Systems_815_World_Scenes.rb'))
+Kernel.load(File.join(dir, '4_Systems_816_World_Scene_Play.rb')) # all files together: one must not take what is another's
+Kernel.load(File.join(dir, '4_Systems_817_World_Paths.rb'))
+Kernel.load(File.join(dir, '4_Systems_818_World_Stage.rb'))

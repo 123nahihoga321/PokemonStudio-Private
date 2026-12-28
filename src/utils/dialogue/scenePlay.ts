@@ -1,5 +1,5 @@
 import type { SceneBefore, StudioCheckpoint } from '@modelEntities/checkpoint';
-import { walkConversationBlocks, type StudioConversation, type StudioConversationBlock } from '@modelEntities/conversation';
+import { peopleIn, walkConversationBlocks, type StudioConversation, type StudioConversationBlock } from '@modelEntities/conversation';
 import { isPlacedKey, placedKey, splitPlacedKey, type StudioEventPlacement, type StudioEventPlacements } from '@modelEntities/eventPlacements';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
@@ -79,7 +79,13 @@ export const peopleOfScene = (data: Data, names: WorldLogicData, scene: string, 
 const leave = (left: SceneBefore, block: StudioConversationBlock, conversations: Conversations, inside: string[]): SceneBefore => {
   switch (block.kind) {
     case 'go_to':
-      return block.to ? { ...left, goTo: block.to } : left;
+      return block.to ? { ...left, goTo: block.to, stage: undefined } : left;
+    case 'walk':
+    case 'turn':
+    case 'person':
+    case 'camera':
+      // done at once when the game starts. Extras belong to the scene they are in: those of a scene inside this one are not known out here
+      return inside.length && peopleIn(block).some((who) => who.startsWith('+')) ? left : { ...left, stage: [...(left.stage ?? []), block] };
     case 'screen':
       if (block.do === 'dark' || block.do === 'tone') return { ...left, screen: block };
       return block.do === 'normal' ? { ...left, screen: undefined } : left;

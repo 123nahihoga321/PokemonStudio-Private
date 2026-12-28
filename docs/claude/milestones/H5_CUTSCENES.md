@@ -1,6 +1,6 @@
 # Habitat H5 — Cutscenes
 
-Status: **spec answered by the owner 2026-12-28 (section 16).** Nothing is built; next: build H5.1. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
+Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 built and tested 2026-12-28, waiting for the owner's playtest**; section 18 says how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
 opened on a scene) and scenes that start in an area; H5.4 things at the same time, and skipping.
 Follows H4.4 (`H4_MEMORY_AND_CONSOLIDATION.md`, sections 8 and 19) and H4.5 (`H4_5_SCENE_PAGE.md`, section 4). H3 (schedules) comes next and uses the same walking.
 
@@ -275,6 +275,40 @@ Also asked for: scenes on another map without the player (section 5b).
 8. The player can walk again, **and nobody walks behind them.** That is the scene; no line has to say it. Doran's bed is empty, the town talks. *(stays behind, places, lines)*
 
 A smaller one to begin with, for H5.1 and H5.2: **morning at home.** Doran waits at the door, walks over, two lines about money, "come on", comes along. About ten steps, and it makes number 8 work.
+
+## 18. H5.1 as built (2026-12-28)
+**The steps:** Walk, Look (Turn), Come in / leave (Appears, Is gone), Hop, Camera; extras; "Play from here" with everybody in place. All of section 13's H5.1.
+
+**Found while building**
+- **A bug of H4.5b, fixed here: doors, items on the ground, trainers who see the player and guarded areas did nothing in the game.** `4_Systems_816` used interpreter command 9303, which `4_Systems_811` (jobs) has; the later file won. It is 9304 now.
+  No test had loaded both files. The harness loads everything now, and a test compares the command numbers of all files. The next free number is 9305.
+- **PSDK's `no_slide` also stops someone from going up and down:** with it a step never looks at the height tags, so nobody could walk onto a bridge. Our walker stops the slide after the step instead.
+- PSDK's message turns the player before each line; a camera step alone does not count as "the scene has said where they look".
+- In PSDK the scene goes on behind a "Go to" *before* the next frame of the map: the stage asks for the current map before it borrows anybody.
+
+**How it works**
+- `World::Paths` (817): A* over PSDK's own `passable?`, asked by a scout, never by the person (the player's own starts surfing). 3 ms per drawn frame for all searches; a search that takes more than 0.25 s is "no way". A wall as the goal is
+  told at once. Fewest steps, then a straighter one of equal length. Studio's copy is `src/utils/map/paths.ts`; 1,200 random grounds with stairs, slopes, bridges, half walls and people give the same way, and PSDK's own steps lead along each.
+- `World::Stage` (818): `Actor` = somebody borrowed, with one task (`Walk`, `Follow`, `Fade`, `Hop`); `Target` = where to; `Camera`. Driven by the map's frame. A borrowed person's own update does the task, then PSDK's with `@wait_count` set, so PSDK
+  moves them but decides nothing. `finish` of each task is used when a way is missing, takes too long or the scene breaks off, and by "Play from here".
+- After the scene, whoever was moved gets a place of their own in `World::Places` (`Standing#now`), so the existing "go home when nobody looks" takes over. Saves do not keep such positions.
+- Studio: `sceneMoments.ts` (where people are at each step, as far as it is certain: distances, walls, missing ways), `StageBlocks.tsx` and `WhoField.tsx` (forms, extras), `directedEntries` in `stepLabels.ts` ("/vex gate", "/player looks vex").
+
+**Different from the spec**
+- **"Play from here"** does not take positions from Studio's list of moments (section 9): Studio sends the earlier steps (`before.stage`) and the game does each at once with `finish`. Only the game knows who stands where, and it is the same code as the
+  scene itself. Tested: 80 random scenes, done at once and watched, leave the same.
+- `sceneMoments.ts` therefore only says what is certain; the stage (H5.3) will need more of it (camera, screen, words).
+- **"Out of the picture" in a room that is all in the picture** goes to a door, else to the edge of the map.
+- "Behind someone": if that one leaves the picture, whoever walks behind leaves too (the guards who lead Doran away).
+- A tile, spot or door can be picked; in front of a door. "Some steps" go straight and stop at what is in the way.
+- "Vex's place still holds" is a hint at the step, not a problem, with a button to the character. Only for a first place without a When; otherwise nobody can know.
+- Extras are listed on the scene page ("Only in this scene"). Copying steps into another scene does not copy them: the page says so.
+- `via` (bending a way) comes with the stage, which is where it can be drawn. "Everyone in the picture" comes with H5.2.
+
+**Tests:** `custom/tests/world/world_stage_test.rb` with `paths_checks.rb` and `stage_studio.rb` (59 checks: 150 random scenes that must end and leave nobody behind, a state change in mid-walk, a map change, a battle that ends everything), three in
+`scene_play_checks.rb`; `custom/tests/render/scene_ways.tsx` and `scene_stage.tsx` (34); `custom/tests/scenes/stage.mjs` (the arrest written with keyboard and mouse, then played by the game's code). Speed: a way across 100 x 100 tiles 7 ms (2 drawn
+frames), "no way" there about 110 drawn frames; a borrowed walker 0.01 ms a frame.
+**Untested until the playtest:** everything on the screen (extras' pictures and shadows, how smooth the camera is, what is in front of what), linked maps, a Pokémon that follows, a player on a bicycle or surfing, the feel of the pace.
 
 ## Not in H5
 A partner in battles; schedules, crowds, walking between maps (H3); zoom; weather and light as steps (world kit); several pictures at once; recorded voices; scenes during battles; using the timeline for screens (screen editor).

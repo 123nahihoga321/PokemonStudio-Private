@@ -1,4 +1,6 @@
-import type { BUBBLES, StudioBubbleBlock, StudioConversationBlock, StudioConversationBlockKind, StudioScreenBlock, StudioSoundChannel } from '@modelEntities/conversation';
+import type {
+  BUBBLES, StudioBubbleBlock, StudioCameraBlock, StudioConversationBlock, StudioConversationBlockKind, StudioExtra, StudioLook, StudioPersonBlock, StudioScreenBlock, StudioSoundChannel, StudioWalkBlock,
+} from '@modelEntities/conversation';
 import type { StudioDoorTarget } from '@modelEntities/job';
 import { describeCondition, describeEffect } from '@components/world/event/commands/world/worldCommandSummary';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
@@ -26,7 +28,13 @@ export const STEP_LABELS: Record<StudioConversationBlockKind, { icon: string; na
   scene: { icon: '▶', name: 'Another scene' },
   jump: { icon: '↩', name: 'Back to' },
   end: { icon: '■', name: 'End' },
+  walk: { icon: '🚶', name: 'Walk' },
+  turn: { icon: '👀', name: 'Look' },
+  person: { icon: '👤', name: 'Come in / leave' },
+  hop: { icon: '⤴', name: 'Hop' },
+  camera: { icon: '🎥', name: 'Camera' },
 };
+export const SIDES: Record<number, string> = { 2: 'down', 4: 'left', 6: 'right', 8: 'up' };
 
 /** Colours the screen can take; all can be changed afterwards */
 export const TONES: Record<string, { label: string; color: number[] }> = {
@@ -53,9 +61,34 @@ export const CHANNELS: Record<StudioSoundChannel, { label: string; folder: strin
 const toneName = (color: number[] | undefined) => Object.values(TONES).find((tone) => tone.color.every((part, i) => part === color?.[i]))?.label.replace(/ \(.*/, '');
 
 /** What chips and the menu need to know about the project */
-export type StepNames = { data: WorldLogicData; /** short name of a place; undefined: it does not exist */ place: (to: StudioDoorTarget) => string | undefined };
+export type StepNames = {
+  data: WorldLogicData;
+  /** short name of a place; undefined: it does not exist */
+  place: (to: StudioDoorTarget) => string | undefined;
+  /** people and things only this scene has */
+  extras?: StudioExtra[];
+  /** named spots of the project's maps */
+  spots?: { name: string; at: StudioDoorTarget }[];
+};
 
-const who = (key: string, { data }: StepNames) => (key === 'player' ? 'player' : key === 'this' || !key ? '' : data.speakerName(key));
+/** What a chip calls somebody */
+export const personName = (key: string, { data, extras }: Pick<StepNames, 'data' | 'extras'>) => {
+  if (key === 'player') return 'player';
+  if (key === 'this' || !key) return 'this person';
+  if (key.startsWith('+')) return extras?.find((extra) => `+${extra.key}` === key)?.name ?? key.slice(1);
+  return data.speakerName(key);
+};
+const targetName = (to: StudioWalkBlock['to'] | StudioCameraBlock['to'], names: StepNames) => {
+  if (!to) return '?';
+  if (to.kind === 'place') {
+    const name = names.place(to.at);
+    if (!name || to.at.spot) return name ?? '?';
+    return to.at.door ? 'a door' : `${to.at.x}, ${to.at.y}`; // the name of the map would say nothing: it is the one the scene is on
+  }
+  return 'who' in to ? personName(to.who, names) : '';
+};
+const looks = (look: StudioLook, names: StepNames) => ('direction' in look ? SIDES[look.direction] : `${look.away ? 'away from' : 'at'} ${personName(look.who, names)}`);
+const who = (key: string, names: StepNames) => (key === 'this' || !key ? '' : personName(key, names));
 
 /** The shortest words that say what a step does */
 export const chipOf = ({ block, through }: Step, names: StepNames): { icon: string; text: string } => {
@@ -96,13 +129,36 @@ export const chipOf = ({ block, through }: Step, names: StepNames): { icon: stri
       return say(`back to ${block.target ? headingWords(block.target) : '?'}`);
     case 'end':
       return say(block.outcome ? `end: ${block.outcome}` : 'end');
+    case 'walk':
+      return say(walkText(block, names));
+    case 'turn':
+      return say(`${personName(block.who, names)} ${block.keep ? 'keeps looking' : 'looks'} ${looks(block.look, names)}`);
+    case 'person':
+      return say(`${personName(block.who, names)} ${block.do === 'disappear' ? 'is gone' : `appears${block.to ? '' : ' ?'}`}`);
+    case 'hop':
+      return say(`${personName(block.who, names)} hops${block.times > 1 ? ` ${block.times} ×` : ''}`);
+    case 'camera':
+      if (block.do === 'back') return say('back');
+      return say(`${block.do === 'follow' ? 'follows ' : ''}${targetName(block.to, names)}${block.wait ? '' : ' …'}`);
     case 'line':
     case 'choice':
       return say(STEP_LABELS[block.kind].name);
   }
 };
 
-export type MenuGroup = 'Say' | 'Show' | 'Change the world' | 'Order';
+/** "Vex → the gate", "Vex runs → Doran …": the dots say that the scene goes on meanwhile */
+const walkText = ({ who: key, to, pace, wait }: StudioWalkBlock, names: StepNames) => {
+  const name = `${personName(key, names)}${{ slow: ' slowly', walk: '', run: ' runs' }[pace]}`;
+  const where = () => {
+    if (to?.kind === 'out') return `${name}${pace === 'run' ? ' out of the picture' : ' leaves the picture'}`;
+    if (to?.kind === 'behind') return `${name} behind ${personName(to.who, names)}`;
+    if (to?.kind === 'steps') return `${name} ${to.count} ${{ 2: '↓', 4: '←', 6: '→', 8: '↑' }[to.direction]}`;
+    return `${name} → ${targetName(to, names)}`;
+  };
+  return `${where()}${wait ? '' : ' …'}`;
+};
+
+export type MenuGroup = 'Say' | 'People' | 'Show' | 'Change the world' | 'Order';
 /** `special`: things that are written on the page and not a block of their own */
 export type MenuEntry = {
   id: string;
@@ -121,6 +177,17 @@ const screen = (action: StudioScreenBlock['do'], patch: Partial<StudioScreenBloc
 export const STEP_MENU: MenuEntry[] = [
   { id: 'line', group: 'Say', icon: '❝', name: 'Words', words: 'line say text talk speak', special: 'line' },
   { id: 'answer', group: 'Say', icon: '❯', name: 'Question with answers', words: 'choice answer option ask >', special: 'answer' },
+
+  { id: 'walk', group: 'People', icon: '🚶', name: 'Somebody walks', words: 'walk move go run come', make: block('walk') },
+  { id: 'behind', group: 'People', icon: '🚶', name: 'Somebody walks behind another', words: 'follow lead heels', make: block('walk', { to: { kind: 'behind', who: 'player' }, wait: false }) },
+  { id: 'out', group: 'People', icon: '🚶', name: 'Somebody leaves the picture', words: 'walk exit away out', make: block('walk', { to: { kind: 'out' } }) },
+  { id: 'turn', group: 'People', icon: '👀', name: 'Somebody looks somewhere', words: 'turn face direction', make: block('turn') },
+  { id: 'appear', group: 'People', icon: '👤', name: 'Somebody appears', words: 'come in enter show extra guard', make: block('person') },
+  { id: 'gone', group: 'People', icon: '👤', name: 'Somebody is gone', words: 'disappear vanish leave hide', make: block('person', { do: 'disappear' }) },
+  { id: 'hop', group: 'People', icon: '⤴', name: 'Somebody hops', words: 'jump joy fright', make: block('hop') },
+  { id: 'camera', group: 'Show', icon: '🎥', name: 'Camera looks at a place', words: 'scroll pan view', make: block('camera') },
+  { id: 'camera_follow', group: 'Show', icon: '🎥', name: 'Camera follows somebody', words: 'scroll view', make: block('camera', { do: 'follow' }) },
+  { id: 'camera_back', group: 'Show', icon: '🎥', name: 'Camera back to the player', words: 'scroll view', make: block('camera', { do: 'back' }) },
 
   { id: 'dark', group: 'Show', icon: '◼', name: 'Screen goes dark', words: 'black fade out', make: screen('dark') },
   { id: 'normal', group: 'Show', icon: '◻', name: 'Screen back to normal', words: 'light fade in', make: screen('normal') },
@@ -159,16 +226,16 @@ export const STEP_MENU: MenuEntry[] = [
 export type SoundFiles = Partial<Record<StudioSoundChannel, string[]>>;
 
 /** Entries that already say with whom, which file, over whom: "battle vex", "knock", "bubble player angry" */
-export const namedEntries = ({ data }: StepNames, sounds: SoundFiles, headings: string[]): MenuEntry[] => [
+export const namedEntries = ({ data, extras }: StepNames, sounds: SoundFiles, headings: string[]): MenuEntry[] => [
   ...headings.map((label): MenuEntry => ({ id: `jump:${label}`, group: 'Order', icon: '↩', name: `Back to “${headingWords(label)}”`, words: 'jump', make: block('jump', { target: label }) })),
   ...(Object.keys(CHANNELS) as StudioSoundChannel[]).flatMap((channel) =>
     (sounds[channel] ?? []).map((file): MenuEntry => ({ id: `${channel}:${file}`, group: 'Show', icon: '♪', name: `${{ se: 'Sound', me: 'Jingle', bgm: 'Music', bgs: 'Noise' }[channel]} ${file}`, words: channel, make: block('sound', { channel, file }) })),
   ),
   ...data.trainerOptions.map(({ id, label }): MenuEntry => ({ id: `trainer:${id}`, group: 'Change the world', icon: '⚔', name: `Battle with ${label}`, words: `fight trainer ${id}`, make: block('battle', { trainer: id }) })),
-  ...(['this', 'player', ...data.speakers.map(({ key }) => key)] as string[]).flatMap((key) =>
+  ...(['this', 'player', ...(extras ?? []).map(({ key }) => `+${key}`), ...data.speakers.map(({ key }) => key)] as string[]).flatMap((key) =>
     (Object.keys(BUBBLE_LABELS) as StudioBubbleBlock['emotion'][]).map((emotion): MenuEntry => {
       const [icon, ...words] = BUBBLE_LABELS[emotion].split(' ');
-      return { id: `bubble:${key}:${emotion}`, group: 'Show', icon, name: `Bubble over ${key === 'this' ? 'this person' : key === 'player' ? 'the player' : data.speakerName(key)}: ${words.join(' ')}`, words: emotion, make: block('bubble', { who: key, emotion }) };
+      return { id: `bubble:${key}:${emotion}`, group: 'Show', icon, name: `Bubble over ${key === 'this' ? 'this person' : key === 'player' ? 'the player' : personName(key, { data, extras })}: ${words.join(' ')}`, words: emotion, make: block('bubble', { who: key, emotion }) };
     }),
   ),
   ...data.conversations.map((scene): MenuEntry => ({ id: `scene:${scene}`, group: 'Order', icon: '▶', name: `Play ${scene}`, words: 'scene', make: block('scene', { scene }) })),
@@ -178,6 +245,48 @@ export const namedEntries = ({ data }: StepNames, sounds: SoundFiles, headings: 
   ]),
 ];
 
+/** How the menu calls somebody at the start of an entry */
+const subject = (key: string, names: StepNames) => (key === 'this' ? 'This person' : key === 'player' ? 'The player' : personName(key, names));
+
+/**
+ * Who does what, where: "vex gate", "vex runs doran", "camera gate". Everybody times every place would be too many to search, so only
+ * those are made whose names begin with a word that was typed
+ */
+export const directedEntries = (query: string, names: StepNames): MenuEntry[] => {
+  const typed = plain(query).split(/\s+/).filter(Boolean);
+  /** position of the first typed word that begins a word of the name; -1: none does */
+  const heard = (name: string) => {
+    const parts = plain(name).split(/[^\p{L}\p{N}]+/u);
+    return typed.findIndex((word) => parts.some((part) => part.startsWith(word)));
+  };
+  const everybody = ['this', 'player', ...(names.extras ?? []).map(({ key }) => `+${key}`), ...names.data.speakers.map(({ key }) => key)];
+  // who was named first does it
+  const people = everybody.map((key) => ({ key, at: heard(subject(key, names)) })).filter(({ at }) => at >= 0).sort((a, b) => a.at - b.at).slice(0, 12).map(({ key }) => key);
+  const places = (names.spots ?? []).filter(({ name }) => heard(name) >= 0).slice(0, 12);
+  const person = (key: string, id: string, icon: string, text: string, words: string, make: MenuEntry['make']): MenuEntry => ({ id: `${id}:${key}`, group: 'People', icon, name: `${subject(key, names)} ${text}`, words, make });
+  const camera = (id: string, text: string, words: string, patch: Partial<StudioCameraBlock>): MenuEntry => ({ id: `camera:${id}`, group: 'Show', icon: '🎥', name: `Camera ${text}`, words, make: block('camera', patch) });
+  const appears = (key: string, patch: Partial<StudioPersonBlock> = {}) => block('person', { who: key, ...patch });
+  return [
+    ...people.flatMap((key) => [
+      person(key, 'walk', '🚶', 'walks …', 'move go come', block('walk', { who: key })),
+      person(key, 'run', '🚶', 'runs …', 'move go walk', block('walk', { who: key, pace: 'run' })),
+      ...places.map(({ name, at }) => person(key, `walk:${at.map}:${at.spot}`, '🚶', `walks to ${name}`, 'move go runs', block('walk', { who: key, to: { kind: 'place', at } }))),
+      ...people.filter((other) => other !== key).map((other) => person(key, `walk:${other}`, '🚶', `walks to ${personName(other, names)}`, 'move go runs', block('walk', { who: key, to: { kind: 'person', who: other, side: 'any' } }))),
+      ...people.filter((other) => other !== key).map((other) => person(key, `turn:${other}`, '👀', `looks at ${personName(other, names)}`, 'turn face', block('turn', { who: key, look: { who: other, away: false } }))),
+      ...people.filter((other) => other !== key).map((other) => person(key, `behind:${other}`, '🚶', `walks behind ${personName(other, names)}`, 'follow', block('walk', { who: key, to: { kind: 'behind', who: other }, wait: false }))),
+      ...(key === 'player' ? [] : [person(key, 'out', '🚶', 'leaves the picture', 'walks out exit', block('walk', { who: key, to: { kind: 'out' } }))]),
+      person(key, 'turn', '👀', 'looks …', 'turn face', block('turn', { who: key, look: key === 'player' ? { direction: 2 } : { who: 'player', away: false } })),
+      ...places.map(({ name, at }) => person(key, `appear:${at.map}:${at.spot}`, '👤', `appears at ${name}`, 'come in enter', appears(key, { to: { kind: 'place', at } }))),
+      person(key, 'appear', '👤', 'appears', 'come in enter', appears(key)),
+      person(key, 'gone', '👤', 'is gone', 'disappear vanish', appears(key, { do: 'disappear' })),
+      person(key, 'hop', '⤴', 'hops', 'jump', block('hop', { who: key })),
+      camera(`follow:${key}`, `follows ${personName(key, names)}`, 'scroll', { do: 'follow', to: { kind: 'person', who: key, side: 'any' } }),
+      camera(`go:${key}`, `looks at ${personName(key, names)}`, 'scroll', { to: { kind: 'person', who: key, side: 'any' } }),
+    ]),
+    ...places.map(({ name, at }) => camera(`${at.map}:${at.spot}`, `looks at ${name}`, 'scroll', { to: { kind: 'place', at } })),
+  ];
+};
+
 const plain = (words: string) => words.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 /** Every typed word begins a word of the entry; those named so come before those only found by other words */
 export const findEntries = (query: string, entries: MenuEntry[], limit = 12): MenuEntry[] => {
@@ -185,7 +294,7 @@ export const findEntries = (query: string, entries: MenuEntry[], limit = 12): Me
   const begins = (words: string, word: string) => ` ${words}`.includes(` ${word}`) || words.includes(`_${word}`);
   const found: [number, MenuEntry][] = [];
   entries.forEach((entry) => {
-    const name = plain(entry.name).replace(/[“”:,]/g, '');
+    const name = plain(entry.name).replace(/[“”:,]/g, '').replace(/ …$/, '');
     const all = `${name} ${plain(entry.words ?? '')}`;
     if (!typed.every((word) => begins(all, word))) return;
     const full = name.split(' ');

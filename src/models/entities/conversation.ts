@@ -4,6 +4,7 @@ import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
 import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR, type StudioCondition, type StudioEffect } from './worldLogic';
 import { EMOTION_VALIDATOR } from './emotion';
 import { DOOR_TARGET_VALIDATOR, type StudioDoorTarget } from './job';
+import type { StudioDirection } from './eventPlacements';
 
 // Scenes ("conversations" until H4.4; files and names in the data kept that word): Data/Studio/conversations/<dbSymbol>.json. The JSON
 // holds the structure and text ids; every line lives in the scene's dialog file (csvFileId, from 600000 up), so it is translatable.
@@ -106,23 +107,89 @@ export type StudioBattleBlock = BlockBase & {
 };
 export type StudioSceneBlock = BlockBase & { kind: 'scene'; /** a scene of World › Scenes; its "end" ends only that one */ scene: string };
 
+
+// People and the camera (H5.1). Game: World::Stage (4_Systems_818_World_Stage.rb). "who" as in bubbles, and "+guard": an extra of this scene
+/** Which way someone looks: a side, someone, or away from them */
+export type StudioLook = { direction: StudioDirection } | { who: string; away: boolean };
+export type StudioPlaceTarget = { kind: 'place'; at: StudioDoorTarget };
+/** Next to someone; front: only in front of them */
+export type StudioPersonTarget = { kind: 'person'; who: string; side: 'any' | 'front' };
+export type StudioWalkTarget =
+  | StudioPlaceTarget
+  | StudioPersonTarget
+  /** on their heels, for as long as they walk */
+  | { kind: 'behind'; who: string }
+  | { kind: 'steps'; direction: StudioDirection; count: number }
+  /** out of the picture; they are gone when they get there */
+  | { kind: 'out' };
+export const PACES = ['slow', 'walk', 'run'] as const;
+export type StudioWalkBlock = BlockBase & {
+  kind: 'walk';
+  who: string;
+  to: StudioWalkTarget | null;
+  pace: (typeof PACES)[number];
+  /** when they are there; null: the way they came, next to someone: at them */
+  look: StudioLook | null;
+  /** false: the scene goes on meanwhile */
+  wait: boolean;
+};
+export type StudioTurnBlock = BlockBase & { kind: 'turn'; who: string; look: StudioLook; /** again and again, until they walk or the scene ends */ keep: boolean };
+export type StudioPersonBlock = BlockBase & {
+  kind: 'person';
+  do: 'appear' | 'disappear';
+  who: string;
+  /** appear: where */
+  to: StudioPlaceTarget | StudioPersonTarget | null;
+  /** appear: 0 = as the place says, else down */
+  direction: 0 | StudioDirection;
+  /** 0: at once */
+  seconds: number;
+};
+export type StudioHopBlock = BlockBase & { kind: 'hop'; who: string; times: number; wait: boolean };
+export type StudioCameraBlock = BlockBase & {
+  kind: 'camera';
+  /** go: looks at a place, or where someone is now; follow: keeps someone in the middle; back: to the player */
+  do: 'go' | 'follow' | 'back';
+  to: StudioPlaceTarget | StudioPersonTarget | null;
+  seconds: number;
+  /** begins and ends slowly */
+  soft: boolean;
+  wait: boolean;
+};
+
 export type StudioConversationBlock =
   | StudioLineBlock | StudioChoiceBlock | StudioBranchBlock | StudioEffectsBlock | StudioJumpBlock | StudioEndBlock | StudioWaitBlock | StudioSoundBlock
-  | StudioScreenBlock | StudioBubbleBlock | StudioPictureBlock | StudioGoToBlock | StudioBattleBlock | StudioSceneBlock;
+  | StudioScreenBlock | StudioBubbleBlock | StudioPictureBlock | StudioGoToBlock | StudioBattleBlock | StudioSceneBlock
+  | StudioWalkBlock | StudioTurnBlock | StudioPersonBlock | StudioHopBlock | StudioCameraBlock;
 export type StudioConversationBlockKind = StudioConversationBlock['kind'];
 
 /**
  * What a kind of block is for. Skipping a scene (H5) jumps over what is only shown and still does what changes the world, once
- * (ARCHITECTURE.md 1C); flow decides which blocks come next. The editor groups its buttons the same way.
+ * (ARCHITECTURE.md 1C); of `place` only the end counts (where someone stands then), not the way there; flow decides which blocks come next.
+ * The editor groups its buttons the same way.
  */
-export const BLOCK_ROLES: Record<StudioConversationBlockKind, 'say' | 'show' | 'change' | 'flow'> = {
+export const BLOCK_ROLES: Record<StudioConversationBlockKind, 'say' | 'show' | 'place' | 'change' | 'flow'> = {
   line: 'say', choice: 'say',
-  wait: 'show', bubble: 'show', sound: 'show', screen: 'show', picture: 'show',
+  wait: 'show', bubble: 'show', sound: 'show', screen: 'show', picture: 'show', hop: 'show', camera: 'show',
+  walk: 'place', turn: 'place', person: 'place',
   effects: 'change', go_to: 'change', battle: 'change',
   branch: 'flow', scene: 'flow', jump: 'flow', end: 'flow',
 };
 
 const SECONDS = z.number().min(0).max(60);
+const DIRECTION = z.union([z.literal(2), z.literal(4), z.literal(6), z.literal(8)]);
+const WHO = z.string().default('this');
+const LOOK_VALIDATOR = z.union([z.object({ direction: DIRECTION }).strict(), z.object({ who: z.string(), away: z.boolean().default(false) }).strict()]);
+const PLACE_TARGET = z.object({ kind: z.literal('place'), at: DOOR_TARGET_VALIDATOR });
+const PERSON_TARGET = z.object({ kind: z.literal('person'), who: z.string(), side: z.enum(['any', 'front']).default('any') });
+const SPOT_TARGET_VALIDATOR = z.discriminatedUnion('kind', [PLACE_TARGET, PERSON_TARGET]);
+const WALK_TARGET_VALIDATOR = z.discriminatedUnion('kind', [
+  PLACE_TARGET,
+  PERSON_TARGET,
+  z.object({ kind: z.literal('behind'), who: z.string() }),
+  z.object({ kind: z.literal('steps'), direction: DIRECTION, count: z.number().int().min(1).max(100).default(1) }),
+  z.object({ kind: z.literal('out') }),
+]);
 const BASE = { id: z.string().min(1), label: LABEL_VALIDATOR.optional() };
 export const CONVERSATION_BLOCK_VALIDATOR: z.ZodType<StudioConversationBlock, z.ZodTypeDef, unknown> = z.lazy(() =>
   z.discriminatedUnion('kind', [
@@ -197,8 +264,43 @@ export const CONVERSATION_BLOCK_VALIDATOR: z.ZodType<StudioConversationBlock, z.
       flee: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]),
     }),
     z.object({ ...BASE, kind: z.literal('scene'), scene: z.string().default('') }),
+    z.object({ ...BASE, kind: z.literal('walk'), who: WHO, to: WALK_TARGET_VALIDATOR.nullable().default(null), pace: z.enum(PACES).default('walk'), look: LOOK_VALIDATOR.nullable().default(null), wait: z.boolean().default(true) }),
+    z.object({ ...BASE, kind: z.literal('turn'), who: WHO, look: LOOK_VALIDATOR.default({ direction: 2 }), keep: z.boolean().default(false) }),
+    z.object({
+      ...BASE,
+      kind: z.literal('person'),
+      do: z.enum(['appear', 'disappear']).default('appear'),
+      who: WHO,
+      to: SPOT_TARGET_VALIDATOR.nullable().default(null),
+      direction: z.union([z.literal(0), DIRECTION]).default(0),
+      seconds: SECONDS.default(0),
+    }),
+    z.object({ ...BASE, kind: z.literal('hop'), who: WHO, times: z.number().int().min(1).max(5).default(1), wait: z.boolean().default(true) }),
+    z.object({
+      ...BASE,
+      kind: z.literal('camera'),
+      do: z.enum(['go', 'follow', 'back']).default('go'),
+      to: SPOT_TARGET_VALIDATOR.nullable().default(null),
+      seconds: SECONDS.default(1),
+      soft: z.boolean().default(true),
+      wait: z.boolean().default(true),
+    }),
   ]),
 );
+
+/** Someone or something only one scene has (H5.1): on no map, gone after it. In steps they are "+key" */
+export const EXTRA_VALIDATOR = z.object({
+  key: z.string().regex(/^[a-z][a-z0-9_]*$/),
+  name: z.string(),
+  look: z.union([
+    /** a background type */
+    z.object({ type: z.string() }).strict(),
+    /** in graphics/characters */
+    z.object({ picture: z.string() }).strict(),
+    z.object({ creature: z.string(), shiny: z.boolean().default(false) }).strict(),
+  ]),
+});
+export type StudioExtra = z.infer<typeof EXTRA_VALIDATOR>;
 
 export const CONVERSATION_VALIDATOR = z.object({
   klass: z.literal('Conversation'),
@@ -212,6 +314,8 @@ export const CONVERSATION_VALIDATOR = z.object({
   character: z.string().default(''),
   notes: z.string().default(''),
   blocks: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]),
+  /** extras; absent: none */
+  cast: z.array(EXTRA_VALIDATOR).optional(),
   /** next free text id in the dialog file (never reused) */
   nextTextId: POSITIVE_OR_ZERO_INT.default(0),
   /** next free block id number */
@@ -262,4 +366,24 @@ export const conversationOutcomes = (conversation: StudioConversation | undefine
     if (block.kind === 'end' && block.outcome && !outcomes.includes(block.outcome)) outcomes.push(block.outcome);
   });
   return outcomes;
+};
+
+/** Every place in a step that names somebody: whose step it is, whom they walk to, look at, whom the camera shows */
+export const peopleIn = (block: StudioConversationBlock): string[] => {
+  const target = (to: StudioWalkTarget | null) => (to && 'who' in to ? [to.who] : []);
+  switch (block.kind) {
+    case 'bubble':
+    case 'hop':
+      return [block.who];
+    case 'walk':
+      return [block.who, ...target(block.to), ...(block.look && 'who' in block.look ? [block.look.who] : [])];
+    case 'turn':
+      return [block.who, ...('who' in block.look ? [block.look.who] : [])];
+    case 'person':
+      return [block.who, ...(block.do === 'appear' ? target(block.to) : [])];
+    case 'camera':
+      return block.do === 'back' ? [] : target(block.to);
+    default:
+      return [];
+  }
 };

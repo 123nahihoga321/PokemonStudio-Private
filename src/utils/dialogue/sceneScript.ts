@@ -1,4 +1,4 @@
-import { BUBBLES, CONVERSATION_BLOCK_VALIDATOR, SCREEN_ACTIONS, type StudioConversationBlock, type StudioScreenBlock, type StudioSoundBlock, type StudioSoundChannel } from '@modelEntities/conversation';
+import { BUBBLES, CONVERSATION_BLOCK_VALIDATOR, SCREEN_ACTIONS, type StudioConversationBlock, type StudioLook, type StudioWalkTarget, type StudioScreenBlock, type StudioSoundBlock, type StudioSoundChannel } from '@modelEntities/conversation';
 import type { StudioDoorTarget } from '@modelEntities/job';
 
 // What a scene does besides talking, as short commands in a scene's text (H4.4). In brackets, so no sentence is read as one:
@@ -14,10 +14,18 @@ import type { StudioDoorTarget } from '@modelEntities/job';
 //   [battle vex, may lose]                    then, at the same indent, "won", "lost", "away" with their blocks indented below
 //   [battle wild gastly 12, may lose, no escape]
 //
+//   [walk vex to 12 7 8, runs]                map number, x, y
+//   [walk vex next to lyra, go on]  [walk vex in front of player, looks down]  [walk +guard behind vex, go on]
+//   [walk player 3 left, slowly]  [walk vex out]
+//   [turn player left]  [turn lyra to vex, keeps]  [turn vex away from player]
+//   [appear vex 12 7 8 down, 0.5 s]  [appear +guard next to vex]  [gone vex, 0.5 s]
+//   [hop lyra 2]
+//   [camera 12 7 8, 2 s, evenly]  [camera on vex]  [camera follows vex, go on]  [camera back, 0.5 s]
+//
 // "go on" = the scene does not wait for it. What the short form cannot say is written as [block {json}].
 
-type Short = Extract<StudioConversationBlock, { kind: 'wait' | 'sound' | 'screen' | 'bubble' | 'picture' | 'go_to' | 'battle' | 'scene' }>;
-const SHORT_KINDS = ['wait', 'sound', 'screen', 'bubble', 'picture', 'go_to', 'battle', 'scene'];
+type Short = Extract<StudioConversationBlock, { kind: 'wait' | 'sound' | 'screen' | 'bubble' | 'picture' | 'go_to' | 'battle' | 'scene' | 'walk' | 'turn' | 'person' | 'hop' | 'camera' }>;
+const SHORT_KINDS = ['wait', 'sound', 'screen', 'bubble', 'picture', 'go_to', 'battle', 'scene', 'walk', 'turn', 'person', 'hop', 'camera'];
 export const isSceneBlock = (block: StudioConversationBlock): block is Short => SHORT_KINDS.includes(block.kind);
 
 const CHANNEL_WORDS: Record<StudioSoundChannel, string> = { se: 'sound', me: 'jingle', bgm: 'music', bgs: 'noise' };
@@ -28,7 +36,7 @@ export const BATTLE_WORDS = { won: 'win', lost: 'lose', away: 'flee' } as const;
 export type BattleWord = keyof typeof BATTLE_WORDS;
 export const isBattleWord = (text: string): text is BattleWord => text in BATTLE_WORDS;
 
-const COMMAND = /^\[(wait|sound|jingle|music|noise|stop|map music|cry|screen|bubble|picture|go to|play|battle|block)\b\s*([\s\S]*)\]$/;
+const COMMAND = /^\[(wait|sound|jingle|music|noise|stop|map music|cry|screen|bubble|picture|go to|play|battle|block|walk|turn|appear|gone|hop|camera)\b\s*([\s\S]*)\]$/;
 /** Is this whole line one of the commands above? */
 export const looksLikeCommand = (text: string) => COMMAND.test(text);
 
@@ -60,6 +68,10 @@ export const readCommand = (line: string): { block: Omit<Short, 'id'> } | { prob
     if (seconds) more.seconds = Number(seconds[1]);
     else if (amount) more[amount[1]] = Number(amount[2]);
     else if (option === 'go on') more.wait = false;
+    else if (word === 'walk' && option in PACE_WORDS) more.pace = PACE_WORDS[option];
+    else if (word === 'walk' && readLook(option.replace(/^looks /, ''), option.startsWith('looks '))) more.look = readLook(option.replace(/^looks /, ''), true);
+    else if (word === 'turn' && option === 'keeps') more.keep = true;
+    else if (word === 'camera' && option === 'evenly') more.soft = false;
     else if (option === 'may lose') more.canLose = true;
     else if (option === 'no escape') more.canFlee = false;
     else if (option) bad = option;
@@ -70,6 +82,31 @@ export const readCommand = (line: string): { block: Omit<Short, 'id'> } | { prob
   return block ? withoutId(block) : { problem: `cannot read [${word}${rest ? ` ${rest}` : ''}]` };
 };
 const withoutId = ({ id: _, ...block }: Short) => ({ block });
+
+const PACE_WORDS: Record<string, string> = { runs: 'run', slowly: 'slow' };
+/** "left", "to vex", "at vex", "away from vex" */
+const readLook = (words: string, asked = true): Record<string, unknown> | undefined => {
+  if (!asked) return undefined;
+  const direction = FACINGS[words];
+  if (direction) return { direction };
+  const [, away, who] = /^(?:(away from)|to|at) (\S+)$/.exec(words) ?? [];
+  return who ? { who, away: !!away } : undefined;
+};
+/** "12 7 8", "12 7 8 down", "next to vex", "in front of vex" */
+const readTarget = (words: string) => {
+  const [, map, x, y] = /^(\d+) (\d+) (\d+)$/.exec(words) ?? [];
+  if (map) return { kind: 'place', at: { map: Number(map), x: Number(x), y: Number(y) } };
+  const [, side, who] = /^(next to|in front of) (\S+)$/.exec(words) ?? [];
+  return who ? { kind: 'person', who, side: side === 'next to' ? 'any' : 'front' } : undefined;
+};
+const readWalk = (words: string) => {
+  const [, behind] = /^behind (\S+)$/.exec(words) ?? [];
+  const [, count, side] = /^(\d+) (down|left|right|up)$/.exec(words) ?? [];
+  if (words === 'out') return { kind: 'out' };
+  if (behind) return { kind: 'behind', who: behind };
+  if (count) return { kind: 'steps', direction: FACINGS[side], count: Number(count) };
+  return readTarget(words.replace(/^to /, ''));
+};
 
 const make = (word: string, main: string, words: string[]): Record<string, unknown> | undefined => {
   const numbers = words.slice(1).map(Number);
@@ -100,6 +137,30 @@ const make = (word: string, main: string, words: string[]): Record<string, unkno
     }
     case 'play':
       return { kind: 'scene', scene: main };
+    case 'walk': {
+      const to = readWalk(words.slice(1).join(' '));
+      return to && { kind: 'walk', who: words[0], to };
+    }
+    case 'turn': {
+      const look = readLook(words.slice(1).join(' '));
+      return look && { kind: 'turn', who: words[0], look };
+    }
+    case 'appear': {
+      const facing = FACINGS[words[words.length - 1]] ?? 0;
+      const to = readTarget(words.slice(1, facing ? -1 : undefined).join(' '));
+      return to && { kind: 'person', do: 'appear', who: words[0], to, direction: facing };
+    }
+    case 'gone':
+      return words.length === 1 ? { kind: 'person', do: 'disappear', who: words[0] } : undefined;
+    case 'hop':
+      return words[0] ? { kind: 'hop', who: words[0], times: Number(words[1] ?? 1) } : undefined;
+    case 'camera': {
+      if (main === 'back') return { kind: 'camera', do: 'back' };
+      const [, how, who] = /^(on|follows) (\S+)$/.exec(main) ?? [];
+      if (who) return { kind: 'camera', do: how === 'on' ? 'go' : 'follow', to: { kind: 'person', who, side: 'any' } };
+      const to = readTarget(main);
+      return to?.kind === 'place' ? { kind: 'camera', do: 'go', to } : undefined;
+    }
     case 'battle':
       return words[0] === 'wild' ? { kind: 'battle', with: 'wild', creature: words[1] ?? '', level: Number(words[2] ?? 5) } : { kind: 'battle', with: 'trainer', trainer: main };
     default:
@@ -142,9 +203,33 @@ const shortForm = (block: Short): string | undefined => {
     }
     case 'scene':
       return line(`play ${block.scene}`);
+    case 'walk':
+      return block.to ? line(`walk ${block.who} ${walkWords(block.to)}`, block.pace !== 'walk' && (block.pace === 'run' ? 'runs' : 'slowly'), !!block.look && `looks ${lookWords(block.look, 'at')}`, !block.wait && 'go on') : undefined;
+    case 'turn':
+      return line(`turn ${block.who} ${lookWords(block.look, 'to')}`, block.keep && 'keeps');
+    case 'person': {
+      const fade = !!block.seconds && `${block.seconds} s`;
+      if (block.do === 'disappear') return line(`gone ${block.who}`, fade);
+      return block.to ? line(`appear ${block.who} ${targetWords(block.to)}${block.direction ? ` ${sideWord(block.direction)}` : ''}`, fade) : undefined;
+    }
+    case 'hop':
+      return line(`hop ${block.who}${block.times > 1 ? ` ${block.times}` : ''}`, !block.wait && 'go on');
+    case 'camera': {
+      const what = block.do === 'back' ? 'back' : block.to?.kind === 'person' ? `${block.do === 'follow' ? 'follows' : 'on'} ${block.to.who}` : block.to && targetWords(block.to);
+      return what ? line(`camera ${what}`, block.seconds !== 1 && `${block.seconds} s`, !block.soft && 'evenly', !block.wait && 'go on') : undefined;
+    }
     case 'battle':
       return line(block.with === 'wild' ? `battle wild ${block.creature} ${block.level}` : `battle ${block.trainer}`, block.canLose && 'may lose', !block.canFlee && 'no escape');
   }
+};
+const sideWord = (direction: number) => Object.keys(FACINGS).find((word) => FACINGS[word] === direction);
+const lookWords = (look: StudioLook, at: 'at' | 'to') => ('direction' in look ? sideWord(look.direction) : `${look.away ? 'away from' : at} ${look.who}`);
+const targetWords = (to: StudioWalkTarget) => (to.kind === 'place' ? `${to.at.map} ${to.at.x} ${to.at.y}` : to.kind === 'person' ? `${to.side === 'front' ? 'in front of' : 'next to'} ${to.who}` : '');
+const walkWords = (to: StudioWalkTarget) => {
+  if (to.kind === 'out') return 'out';
+  if (to.kind === 'behind') return `behind ${to.who}`;
+  if (to.kind === 'steps') return `${to.count} ${sideWord(to.direction)}`;
+  return `${to.kind === 'place' ? 'to ' : ''}${targetWords(to)}`;
 };
 const soundForm = (block: StudioSoundBlock, line: (...parts: (string | false | undefined)[]) => string) => {
   if (block.do === 'map_music') return line('map music');

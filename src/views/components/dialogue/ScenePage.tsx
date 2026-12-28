@@ -1,13 +1,18 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { getUntrackedObject } from 'react-tracked';
 import type { ScenePlay } from '@hooks/useScenePlay';
 import { DRAFT, headingField, PAGE, useSceneEditing, type SceneActions, type SceneSource } from '@hooks/useSceneEditing';
 import { findBlock, listAt, locate, type ListRef, type Place } from '@utils/dialogue/blockTree';
+import { useGlobalState } from '@src/GlobalStateProvider';
+import { sceneMoments } from '@utils/dialogue/sceneMoments';
 import { wholeSteps } from '@utils/dialogue/sceneRows';
+import { personName } from '@utils/dialogue/stepLabels';
 import { SceneProvider, type DropMark, type SceneView } from './sceneContext';
 import { usePlaceName } from './SceneBlocks';
 import { ScenePageStyle } from './ScenePageStyle';
 import { StepList } from './StepList';
 import { StepSettings } from './StepSettings';
+import { ExtraList } from './WhoField';
 
 type Props = {
   source: SceneSource;
@@ -37,7 +42,19 @@ export const ScenePage = ({ source, inline, request, actions, play }: Props) => 
   const [drop, setDrop] = useState<DropMark | undefined>();
   const side = !inline && width >= SIDE_FROM;
   const place = usePlaceName(source.data, true);
-  const names = useMemo(() => ({ data: source.data, place }), [source.data, place]);
+  const [state] = useGlobalState();
+  // the project itself: a proxy would note every placement of every map (see useSceneSource)
+  const projectData = getUntrackedObject(state.projectData) ?? state.projectData;
+  const { cast } = source.conversation;
+  const spots = useMemo(
+    () =>
+      Object.values(projectData.eventPlacements ?? {}).flatMap((file) =>
+        file.spots.map(({ key, name, x, y, direction }) => ({ name: `${name || key} (${source.data.mapName(file.mapId)})`, at: { map: file.mapId, x, y, direction, door: 0, spot: key } })),
+      ),
+    [projectData.eventPlacements, source.data],
+  );
+  const names = useMemo(() => ({ data: source.data, place, extras: cast, spots }), [source.data, place, cast, spots]);
+  const moments = useMemo(() => sceneMoments(source.conversation, projectData, (who) => personName(who, names)), [source.conversation, projectData, names]);
   const problems = useMemo(() => {
     const map = new Map<string, string[]>();
     source.problems.forEach(({ blockId, text }) => blockId && map.set(blockId, [...(map.get(blockId) ?? []), text]));
@@ -210,7 +227,7 @@ export const ScenePage = ({ source, inline, request, actions, play }: Props) => 
   };
   const sameMark = (a: DropMark | undefined, b: DropMark | undefined) => JSON.stringify(a) === JSON.stringify(b);
 
-  const view: SceneView = { scene, names, side, problems, menu, openMenu, drop, play };
+  const view: SceneView = { scene, names, side, problems, moments, menu, openMenu, drop, play };
   const writing = side ? width - SIDE - 16 : width;
   return (
     <SceneProvider value={view}>
@@ -261,10 +278,12 @@ export const ScenePage = ({ source, inline, request, actions, play }: Props) => 
             </div>
           )}
           <StepList list={null} blocks={shown} width={writing - (inline ? 0 : 24)} />
+          {!side && <ExtraList />}
         </div>
         {side && (
           <div className="side">
             <StepSettings />
+            <ExtraList />
             <Keys open={source.conversation.blocks.length < 3} />
           </div>
         )}

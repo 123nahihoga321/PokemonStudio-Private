@@ -1,4 +1,4 @@
-import { innerLists, walkConversationBlocks, withInnerLists, type StudioConversation, type StudioConversationBlock, type StudioConversationBlockKind } from '@modelEntities/conversation';
+import { innerLists, walkConversationBlocks, withInnerLists, type StudioConversation, type StudioConversationBlock, type StudioConversationBlockKind, type StudioExtra } from '@modelEntities/conversation';
 import { ALWAYS } from '@modelEntities/worldLogic';
 
 // Immutable edits of a scene's nested blocks, by block id. What an edit does not touch stays the same object, so the page only
@@ -112,6 +112,8 @@ export const moveBlocksTo = (blocks: Lists, ids: string[], place: Place): Lists 
   return insertAt(rest, { list: place.list, after: items[index]?.id ?? null }, moved.map((block) => (block.label && labels.has(block.label) ? { ...block, label: undefined } : block)));
 };
 
+const extraKey = (name: string) => name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '') || 'extra';
+
 /** Hands out text and block ids of a conversation; `texts` are the new texts to write with it */
 export class ConversationIds {
   texts: [number, string][] = [];
@@ -127,6 +129,16 @@ export class ConversationIds {
   /** new words of a text that exists */
   write(id: number, value: string) {
     this.texts.push([id, value]);
+  }
+
+  /** somebody only this scene has; returns what steps call them */
+  extra(name: string, look: StudioExtra['look']) {
+    const cast = this.conversation.cast ?? [];
+    const base = extraKey(name);
+    let key = base;
+    for (let n = 2; cast.some((extra) => extra.key === key); n++) key = `${base}_${n}`;
+    this.conversation = { ...this.conversation, cast: [...cast, { key, name: name.trim() || key, look }] };
+    return `+${key}`;
   }
 
   block() {
@@ -183,6 +195,16 @@ export const createBlock = (kind: StudioConversationBlockKind, ids: Conversation
       return { id, kind, with: 'trainer', trainer: '', creature: '', level: 5, canLose: false, canFlee: true, win: [], lose: [], flee: [] };
     case 'scene':
       return { id, kind, scene: '' };
+    case 'walk':
+      return { id, kind, who: 'this', to: null, pace: 'walk', look: null, wait: true };
+    case 'turn':
+      return { id, kind, who: 'this', look: { who: 'player', away: false }, keep: false };
+    case 'person':
+      return { id, kind, do: 'appear', who: 'this', to: null, direction: 0, seconds: 0 };
+    case 'hop':
+      return { id, kind, who: 'this', times: 1, wait: true };
+    case 'camera':
+      return { id, kind, do: 'go', to: null, seconds: 1, soft: true, wait: true };
   }
 };
 

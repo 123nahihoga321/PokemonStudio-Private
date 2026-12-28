@@ -1,16 +1,17 @@
 import { characterPortrait, type StudioCharacter } from '@modelEntities/character';
-import { innerLists, walkConversationBlocks, type StudioConversation, type StudioConversationBlock } from '@modelEntities/conversation';
+import { innerLists, peopleIn, walkConversationBlocks, type StudioConversation, type StudioConversationBlock, type StudioWalkTarget } from '@modelEntities/conversation';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
 import { looksUnread } from './conversationScript';
+import { sceneMoments } from './sceneMoments';
 import { headingWords } from './sceneRows';
 
 export const EMPTY_CONVERSATION = 'The scene is empty.';
 export type ConversationProblem = { blockId?: string; text: string };
 
 /** What a scene can name besides characters */
-export type SceneSurroundings = Partial<Pick<ProjectData, 'conversations' | 'trainers' | 'pokemon' | 'maps' | 'characterTypes'>>;
+export type SceneSurroundings = Partial<Pick<ProjectData, 'conversations' | 'trainers' | 'pokemon' | 'maps' | 'characterTypes' | 'eventPlacements'>> & { /** how people are called; else by their symbol */ nameOf?: (who: string) => string };
 
 /** Does playing `from` lead back to `scene`? */
 const playsAgain = (scene: string, from: string, scenes: Record<string, StudioConversation>, seen = new Set<string>()): boolean => {
@@ -45,8 +46,29 @@ export const conversationProblems = (
     });
   };
   unreachable(conversation.blocks);
+
+  const extras = conversation.cast ?? [];
+  const nameOf = (who: string) => {
+    if (who === 'player') return 'The player';
+    if (who === 'this') return 'This person';
+    if (who.startsWith('+')) return extras.find(({ key }) => `+${key}` === who)?.name ?? who.slice(1);
+    return around.nameOf?.(who) ?? who;
+  };
+  const exists = (who: string) => {
+    if (who === 'this' || who === 'player' || !who) return true;
+    if (who.startsWith('+')) return extras.some(({ key }) => `+${key}` === who);
+    return who.startsWith('@') ? !around.characterTypes || !!around.characterTypes[who.slice(1)] : !!characters[who];
+  };
+  const place = (to: StudioWalkTarget | null, add: (problem: string) => void) => {
+    if (to?.kind === 'place' && around.maps && !Object.values(around.maps).some((map) => map.id === to.at.map)) add('The place is on a map that does not exist.');
+  };
+  const used = new Set<string>();
   walkConversationBlocks(conversation.blocks, (block) => {
     const add = (problem: string) => problems.push({ blockId: block.id, text: problem });
+    [...new Set(peopleIn(block))].forEach((who) => {
+      used.add(who);
+      if (block.kind !== 'bubble' && !exists(who)) add(who.startsWith('+') ? `“${who.slice(1)}” is not in this scene: pick somebody, or make them again.` : `${who} does not exist.`);
+    });
     switch (block.kind) {
       case 'line': {
         if (!text(block.text).trim()) add('A line has no text.');
@@ -96,7 +118,7 @@ export const conversationProblems = (
         if (block.do === 'show' && !block.file) add('No picture is chosen: nothing is shown.');
         break;
       case 'bubble':
-        if (block.who.startsWith('@') ? around.characterTypes && !around.characterTypes[block.who.slice(1)] : block.who !== 'this' && block.who !== 'player' && !characters[block.who])
+        if (!exists(block.who))
           add(`The bubble is over ${block.who}, who does not exist.`);
         break;
       case 'go_to':
@@ -115,11 +137,33 @@ export const conversationProblems = (
         else if (around.conversations && !around.conversations[block.scene]) add(`It plays ${block.scene}, which does not exist.`);
         else if (around.conversations && playsAgain(conversation.dbSymbol, block.scene, around.conversations)) add(`${block.scene} leads back to this scene: the game stops the circle.`);
         break;
+      case 'walk':
+        if (!block.to) add('Choose where they walk to.');
+        else if (block.to.kind === 'out' && block.who === 'player') add('The player cannot leave the picture: take them somewhere with “Go to”.');
+        else if ('who' in block.to && block.to.who === block.who) add('They cannot walk to themselves.');
+        place(block.to, add);
+        break;
+      case 'person':
+        if (block.do === 'appear' && !block.to) add('Choose where they appear.');
+        if (block.do === 'appear') place(block.to, add);
+        break;
+      case 'camera':
+        if (block.do !== 'back' && !block.to) add(block.do === 'follow' ? 'Choose whom the camera follows.' : 'Choose what the camera looks at.');
+        if (block.do !== 'back') place(block.to, add);
+        break;
       case 'wait':
       case 'screen':
+      case 'turn':
+      case 'hop':
       case 'end':
         break;
     }
   });
+  extras.forEach(({ key, name, look }) => {
+    const missing = 'type' in look ? !look.type || (around.characterTypes && !around.characterTypes[look.type]) : 'creature' in look ? !look.creature || (around.pokemon && !(look.creature in around.pokemon)) : !look.picture;
+    if (missing) problems.push({ text: `${name}, who is only in this scene, has no look yet.` });
+    if (!used.has(`+${key}`)) problems.push({ text: `${name} is only in this scene, but in none of its steps.` });
+  });
+  sceneMoments(conversation, { ...around, characters }, nameOf).forEach(({ problem }, blockId) => problem && problems.push({ blockId, text: problem }));
   return problems;
 };

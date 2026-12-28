@@ -112,6 +112,7 @@ export const sceneAsConversation = (speaker: StudioSpeaker, line: StudioLine): S
     ...CONVERSATION_VALIDATOR.parse({ klass: 'Conversation', id: 0, dbSymbol: 'scene', csvFileId: speaker.csvFileId }),
     character: speaker.klass === 'Character' ? speaker.dbSymbol : '',
     blocks: scene.blocks,
+    ...('cast' in scene && scene.cast && { cast: scene.cast }),
     nextBlockId: scene.nextBlockId,
     nextTextId: speaker.nextTextId,
   };
@@ -119,7 +120,7 @@ export const sceneAsConversation = (speaker: StudioSpeaker, line: StudioLine): S
 
 /** Puts an edited scene back into its line */
 export const withScene = (source: StudioSpeaker, key: number, scene: StudioConversation): StudioSpeaker => ({
-  ...updateLine(source, key, { scene: { blocks: scene.blocks, nextBlockId: scene.nextBlockId } }),
+  ...updateLine(source, key, { scene: { blocks: scene.blocks, ...(scene.cast && { cast: scene.cast }), nextBlockId: scene.nextBlockId } }),
   nextTextId: Math.max(source.nextTextId, scene.nextTextId),
 });
 

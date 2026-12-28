@@ -165,6 +165,7 @@ module Yuki; module MapLinker; def self.linked = nil; end; end
 Kernel.load(File.join(HARNESS_DIR, '4_Systems_808_World_Quests.rb')) # with the scene
 Kernel.load(File.join(HARNESS_DIR, '4_Systems_812_World_Checkpoints.rb'))
 Kernel.load(File.join(HARNESS_DIR, '4_Systems_816_World_Scene_Play.rb'))
+Kernel.load(File.join(HARNESS_DIR, '4_Systems_818_World_Stage.rb')) # again: 808 was loaded anew behind it
 
 # ---- Studio data ------------------------------------------------------------------------------------------------------------
 Dir.chdir(ARGV[1])

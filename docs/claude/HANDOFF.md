@@ -61,7 +61,9 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **H4.5a, one page to write scenes on: done, playtested OK 2026-12-28** (`docs/claude/milestones/H4_5_SCENE_PAGE.md`, section 8; Studio only).
 - **H4.5b, "Play this scene": done, playtested OK 2026-12-28; H4.5 is done** (section 9 of that file; Studio and fork file 816). ▶ at a scene starts the game beside whoever plays it. The stage comes with H5 and is the map view opened on a scene.
   The owner found Script + Outline redundant and the outline long and not intuitive: a scene has **one** editor, and how easily it is written comes first.
-- **Next: H5 cutscenes.** Spec: `docs/claude/milestones/H5_CUTSCENES.md` (2026-12-28), answered by the owner (section 16); **next: build H5.1**. Four parts: walking and camera; somebody who comes along (Doran) and poses; the stage; at the same time and skipping. Read its "Facts that shape
+- **H5.1, people walk and the camera moves: built and tested 2026-12-28, waiting for the owner's playtest** (`docs/claude/milestones/H5_CUTSCENES.md`, section 18: how it was built, what differs; its playtest list is near the end of that file). It also
+  repairs doors, items, trainers' sight and guarded areas, which H4.5b had broken in the game (command 9303 used twice). **Next after the playtest: H5.2.**
+- **H5 cutscenes.** Spec: `docs/claude/milestones/H5_CUTSCENES.md` (2026-12-28), answered by the owner (section 16). Four parts: walking and camera; somebody who comes along (Doran) and poses; the stage; at the same time and skipping. Read its "Facts that shape
   this milestone" before touching movement: PSDK's forced routes and its path slot both break when someone's state changes in mid-walk (tried).
 - **Scenes (H4.4):** World › Scenes; in the data and the code they are still `conversation(s)` (files stay where they are). A new kind of block needs: its validator and
   `BLOCK_ROLES` (`src/models/entities/conversation.ts`), `stepLabels.ts` (icon, chip, entries of the "/" menu), a form in `SceneBlocks.tsx` + `StepSettings.tsx`, `sceneScript.ts` (as text), `innerLists` and `pathsOf` (`sceneRows.ts`) if it holds other blocks, and
@@ -71,6 +73,9 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   `useWords`. Anything that writes while one types is tested with `custom/tests/render/tracked_stub.tsx` (Studio's kind of state), not only with `world_stub.tsx`.
 - **Play this scene (H4.5b):** `useScenePlay` + `PlayScene`; a scene page gets it as `play`. A new kind of block that leaves something behind (H5: camera, who stands where) needs a case in `leave` (`src/utils/dialogue/scenePlay.ts`) and in
   `World::ScenePlay.set_stage` (fork 816), or "from here" starts without it. Nothing in a row above the words may change its size while one types: a click then misses.
+- **People and camera in scenes (H5.1):** fork 817 (`World::Paths`) and 818 (`World::Stage`). A new step that moves somebody is a task with `update`, `done?`, `idle?` and `finish`, an op in `SceneCompiler::STAGE_OPS`, and a branch of `world_stage_node`; in Studio
+  a form in `StageBlocks.tsx`, a case in `peopleIn` (`conversation.ts`), `sceneMoments.ts`, `sceneScript.ts`, `directedEntries`. `who` can be "+key" (an extra: `conversation.cast`). **The search exists twice** (817 and `src/utils/map/paths.ts`): change both; `paths_checks.rb` fails when
+  they differ. Never use PSDK's `no_slide`, forced routes or path slot for people of a scene. Event commands 9300 to 9304 are taken; a test finds a number used twice.
 - **Lines (H4.4):** `priority` (`first`, `turns`, `last`) replaces `role`; old lines convert on load in Studio (`withPriority`) *and* in the game (`priority_and_repeat`).
   `text` / `emotion` are the first wording, `wordings` the others.
 - **Memory (H4.2):** World › Memory replaces World state. `data.rows` has no situations (`data.situations` has them); look entries up with
@@ -117,6 +122,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - `npm i --no-save esbuild playwright && node custom/tests/graph/run.mjs [screenshot folder]` (mouse and keyboard on the three
   graphs in a real Chromium; `CHROMIUM` = path of the browser, `PLAYWRIGHT` = a file next to a global playwright's node_modules)
 - `node custom/tests/scenes/run.mjs [screenshot folder]` (the scene page in Chromium; before `custom/tests/world/run.sh`, which plays what it wrote)
+- `node custom/tests/scenes/stage.mjs [screenshot folder]` (people and camera in a scene, in Chromium; before `custom/tests/world/run.sh`, which plays what it wrote). Use a complete Chromium (`CHROMIUM`): the headless shell has no clipboard.
 - `npm i --no-save esbuild playwright && node custom/tests/map/run.mjs [screenshot folder]` (the map view in Chromium; run it before
   `custom/tests/world/run.sh`, which plays what it saved). Close other programs first: the speed checks are sensitive.
 - New screens can also be looked at for real: bundle the page with Vite against `custom/tests/render/world_stub.tsx` and drive it with

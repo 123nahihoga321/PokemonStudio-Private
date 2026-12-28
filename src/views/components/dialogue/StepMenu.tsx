@@ -1,6 +1,6 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { conversationLabels } from '@utils/dialogue/blockTree';
-import { findEntries, namedEntries, STEP_MENU, type MenuEntry } from '@utils/dialogue/stepLabels';
+import { directedEntries, findEntries, namedEntries, STEP_MENU, type MenuEntry } from '@utils/dialogue/stepLabels';
 import { useScene, useSoundFiles } from './sceneContext';
 
 export type StepMenuKeys = { /** true: the menu used this key */ key: (key: string) => boolean };
@@ -23,7 +23,7 @@ export const StepMenu = ({ query, onPick, onClose, keys }: Props) => {
   const headings = useMemo(() => conversationLabels(scene.shown), [scene.shown]);
   const searching = !!typed.trim();
   const named = useMemo(() => (searching ? namedEntries(names, sounds, headings) : []), [names, sounds, headings, searching]);
-  const found = useMemo(() => (searching ? findEntries(typed, [...STEP_MENU, ...named]) : STEP_MENU), [typed, named, searching]);
+  const found = useMemo(() => (searching ? findEntries(typed, [...STEP_MENU, ...directedEntries(typed, names), ...named]) : STEP_MENU), [typed, names, named, searching]);
   const current = Math.min(at, Math.max(0, found.length - 1));
   useEffect(() => setAt(0), [typed]);
   useEffect(() => void box.current?.scrollIntoView?.({ block: 'nearest' }), []);
@@ -51,7 +51,7 @@ export const StepMenu = ({ query, onPick, onClose, keys }: Props) => {
         <input
           autoFocus
           aria-label="Find a step"
-          placeholder="Find: dark, knock, battle…"
+          placeholder="Find: walk, dark, knock…"
           value={own}
           onChange={(e) => setOwn(e.target.value)}
           onKeyDown={(e) => {

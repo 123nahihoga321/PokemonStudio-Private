@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { POSITIVE_OR_ZERO_INT } from './common';
-import { CONVERSATION_BLOCK_VALIDATOR } from './conversation';
+import { CONVERSATION_BLOCK_VALIDATOR, EXTRA_VALIDATOR } from './conversation';
 import { EMOTION_VALIDATOR } from './emotion';
 import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR } from './worldLogic';
 
@@ -58,7 +58,7 @@ export type StudioLineOwner = z.infer<typeof LINE_OWNER_VALIDATOR>;
 /** Played after the text and the effects: a conversation by name, or blocks written in the line (texts in the speaker's file) */
 export const LINE_SCENE_VALIDATOR = z.union([
   z.object({ conversation: z.string() }).strict(),
-  z.object({ blocks: z.array(CONVERSATION_BLOCK_VALIDATOR), nextBlockId: z.number().int().positive().default(1) }).strict(),
+  z.object({ blocks: z.array(CONVERSATION_BLOCK_VALIDATOR), cast: z.array(EXTRA_VALIDATOR).optional(), nextBlockId: z.number().int().positive().default(1) }).strict(),
 ]);
 export type StudioLineScene = z.infer<typeof LINE_SCENE_VALIDATOR>;
 

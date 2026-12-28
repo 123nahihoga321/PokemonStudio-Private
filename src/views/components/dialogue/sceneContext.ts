@@ -3,6 +3,7 @@ import type { SceneEditing } from '@hooks/useSceneEditing';
 import type { ScenePlay } from '@hooks/useScenePlay';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import type { Place } from '@utils/dialogue/blockTree';
+import type { MomentNote } from '@utils/dialogue/sceneMoments';
 import { CHANNELS, type SoundFiles, type StepNames } from '@utils/dialogue/stepLabels';
 import type { StudioSoundChannel } from '@modelEntities/conversation';
 
@@ -14,6 +15,8 @@ export type SceneView = {
   /** the settings of the chosen step are at the side; otherwise they open below it */
   side: boolean;
   problems: Map<string, string[]>;
+  /** where people are at each step, as far as that is certain (H5.1) */
+  moments: Map<string, MomentNote>;
   /** the menu that ＋ opened */
   menu: Place | undefined;
   openMenu: (place: Place | undefined) => void;

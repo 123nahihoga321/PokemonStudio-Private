@@ -15,6 +15,7 @@ import { chipOf, STEP_LABELS } from '@utils/dialogue/stepLabels';
 import { TextMarkers } from './MarkerTextArea';
 import { BattleForm, BubbleForm, GoToForm, PictureForm, SceneForm, ScreenForm, Seconds, SoundForm } from './SceneBlocks';
 import { useScene } from './sceneContext';
+import { CameraForm, HopForm, PersonForm, TurnForm, WalkForm } from './StageBlocks';
 
 /** The settings of the chosen step: at the side, or below its row where there is no side */
 export const StepSettings = () => {
@@ -74,7 +75,7 @@ export const StepSettings = () => {
           <button type="button" onClick={() => play.start(first)}>
             ▶ Play from here
           </button>{' '}
-          <span className="muted">What comes before is not played: only the last place, the colour of the screen, the picture and the music are kept.</span>
+          <span className="muted">What comes before is not played: people, the camera, the last place, the colour of the screen, the picture and the music are as it left them.</span>
         </div>
       )}
     </div>
@@ -130,6 +131,16 @@ const Form = ({ block, through, ids }: { block: StudioConversationBlock; through
           )}
         </>
       );
+    case 'walk':
+      return <WalkForm block={block} set={set} />;
+    case 'turn':
+      return <TurnForm block={block} set={set} />;
+    case 'person':
+      return <PersonForm block={block} set={set} />;
+    case 'hop':
+      return <HopForm block={block} set={set} />;
+    case 'camera':
+      return <CameraForm block={block} set={set} />;
     case 'effects':
       return <EffectEditor value={block.effects} onChange={(effects) => set({ effects })} data={data} />;
     case 'branch':

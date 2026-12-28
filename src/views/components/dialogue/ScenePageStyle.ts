@@ -431,6 +431,28 @@ export const ScenePageStyle = styled.div<{ $side: number }>`
   .settings .form > strong {
     display: none;
   }
+  .extra {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .extra > span:first-child {
+    width: 100%;
+  }
+  .extras {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 12px 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+  .settings .hint {
+    margin-top: 6px;
+    padding-left: 8px;
+    border-left: 2px solid var(--warning);
+  }
   .settings-below {
     margin: 4px 0 8px 16px;
     padding: 8px;

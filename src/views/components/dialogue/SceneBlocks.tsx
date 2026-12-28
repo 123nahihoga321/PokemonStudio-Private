@@ -15,7 +15,6 @@ import type { StudioDoorTarget } from '@modelEntities/job';
 import { NumberField } from '@components/worldLogic/fields';
 import { PickSelect } from '@components/worldLogic/PickSelect';
 import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
-import { PersonSelect } from '@components/worldLogic/FactFields';
 import { CommitInput, WorldShell } from '@components/worldLogic/WorldShell';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { PlaceDialog } from '@components/world/mapView/PlaceDialog';
@@ -23,6 +22,7 @@ import { useGlobalState } from '@src/GlobalStateProvider';
 import { arrivalOf, mapById } from '@utils/map/mapJobs';
 import { BUBBLE_LABELS, CHANNELS, FLASHES, TONES } from '@utils/dialogue/stepLabels';
 import { ScenePick } from './ScenePick';
+import { WhoField } from './WhoField';
 
 // The forms of what a scene does besides talking (H4.4); the scene page shows the one of the chosen step (H4.5).
 
@@ -45,7 +45,7 @@ export const Seconds = ({ label, value, onChange }: { label: string; value: numb
   </>
 );
 
-const Waits = ({ value, onChange }: { value: boolean; onChange: (wait: boolean) => void }) => (
+export const Waits = ({ value, onChange }: { value: boolean; onChange: (wait: boolean) => void }) => (
   <label className="muted" title="Off: the scene goes on at once, so two things can happen together">
     <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} /> wait for it
   </label>
@@ -157,15 +157,10 @@ export const ScreenForm = ({ block, set }: Form<StudioScreenBlock>) => (
   </>
 );
 
-export const BubbleForm = ({ block, set, data }: Form<StudioBubbleBlock>) => (
+export const BubbleForm = ({ block, set }: Form<StudioBubbleBlock>) => (
   <>
     <strong>Bubble over</strong>
-    <select aria-label="Over whom" value={block.who === 'this' || block.who === 'player' ? block.who : 'someone'} onChange={(e) => set({ who: e.target.value === 'someone' ? data.speakers[0]?.key ?? 'this' : e.target.value })}>
-      <option value="this">this person</option>
-      <option value="player">the player</option>
-      {data.speakers.length > 0 && <option value="someone">someone else…</option>}
-    </select>
-    {block.who !== 'this' && block.who !== 'player' && <PersonSelect none="this person" value={block.who} onChange={(who) => set({ who: who || 'this' })} data={data} />}
+    <WhoField label="Over whom" value={block.who} onChange={(who) => set({ who })} />
     <select aria-label="Bubble" value={block.emotion} onChange={(e) => set({ emotion: e.target.value as StudioBubbleBlock['emotion'] })}>
       {BUBBLES.map((emotion) => (
         <option key={emotion} value={emotion}>
@@ -202,16 +197,50 @@ export const usePlaceName = (data: WorldLogicData, short = false) => {
   };
 };
 
+/** Picks a tile, a named spot or a door on the maps, in a window of its own: the page may scroll and be narrow */
+export const PlaceWindow = ({ data, title, hint, start, onPick, onClose }: {
+  data: WorldLogicData;
+  title: string;
+  hint: string;
+  /** the map to begin with */
+  start?: string;
+  onPick: (to: StudioDoorTarget) => void;
+  onClose: () => void;
+}) => {
+  const [{ projectData }] = useGlobalState();
+  const pick = (to: Partial<StudioDoorTarget> & Pick<StudioDoorTarget, 'map' | 'x' | 'y'>) => onPick({ direction: 0, door: 0, spot: '', ...to });
+  return createPortal(
+    <WorldShell style={{ position: 'fixed', inset: 0, zIndex: 9000, background: 'rgba(0,0,0,.45)' }}>
+      <PlaceDialog
+        projectData={projectData}
+        data={data}
+        title={title}
+        hint={(map) => (map ? hint : 'Pick a map.')}
+        start={start}
+        closeLabel="Close"
+        style={{ inset: 40 }}
+        onTile={(map, { x, y }) => pick({ map: map.id, x, y })}
+        onSpot={(map, key) => {
+          const spot = projectData.eventPlacements?.[map.dbSymbol]?.spots.find((s) => s.key === key);
+          if (spot) pick({ map: map.id, x: spot.x, y: spot.y, spot: key, direction: spot.direction });
+        }}
+        onDoor={(map, uid) => {
+          const at = arrivalOf(projectData, { map: map.id, x: 0, y: 0, direction: 0, door: uid, spot: '' });
+          if (at) pick({ map: map.id, x: at.x, y: at.y, door: uid, direction: at.direction as StudioDoorTarget['direction'] });
+        }}
+        onClose={onClose}
+      />
+    </WorldShell>,
+    document.body,
+  );
+};
+
 const FACINGS: [StudioDoorTarget['direction'], string][] = [[0, 'as before'], [2, 'down'], [4, 'left'], [6, 'right'], [8, 'up']];
 export const GoToForm = ({ block, set, data }: Form<StudioGoToBlock>) => {
   const [{ projectData }] = useGlobalState();
   const [open, setOpen] = useState(false);
   const { to } = block;
   const name = usePlaceName(data)(to);
-  const pick = (target: Omit<StudioDoorTarget, 'door' | 'spot' | 'direction'> & Partial<StudioDoorTarget>) => {
-    set({ to: { direction: to?.direction ?? 0, door: 0, spot: '', ...target } });
-    setOpen(false);
-  };
   return (
     <>
       <strong>Go to</strong>
@@ -231,32 +260,19 @@ export const GoToForm = ({ block, set, data }: Form<StudioGoToBlock>) => {
           </select>
         </>
       )}
-      {open &&
-        createPortal(
-          // the page may scroll and be narrow: the maps get the whole window
-          <WorldShell style={{ position: 'fixed', inset: 0, zIndex: 9000, background: 'rgba(0,0,0,.45)' }}>
-            <PlaceDialog
-              projectData={projectData}
-              data={data}
-              title="Where does the player go?"
-              hint={(map) => (map ? 'Click the tile where the player stands then, a spot ⚑ or a door 🚪.' : 'Pick a map.')}
-              start={to ? (mapById(projectData, to.map)?.dbSymbol as string | undefined) : undefined}
-              closeLabel="Close"
-              style={{ inset: 40 }}
-              onTile={(map, { x, y }) => pick({ map: map.id, x, y })}
-              onSpot={(map, key) => {
-                const spot = projectData.eventPlacements?.[map.dbSymbol]?.spots.find((s) => s.key === key);
-                if (spot) pick({ map: map.id, x: spot.x, y: spot.y, spot: key, direction: spot.direction });
-              }}
-              onDoor={(map, uid) => {
-                const at = arrivalOf(projectData, { map: map.id, x: 0, y: 0, direction: 0, door: uid, spot: '' });
-                if (at) pick({ map: map.id, x: at.x, y: at.y, door: uid, direction: at.direction as StudioDoorTarget['direction'] });
-              }}
-              onClose={() => setOpen(false)}
-            />
-          </WorldShell>,
-          document.body,
-        )}
+      {open && (
+        <PlaceWindow
+          data={data}
+          title="Where does the player go?"
+          hint="Click the tile where the player stands then, a spot ⚑ or a door 🚪."
+          start={to ? (mapById(projectData, to.map)?.dbSymbol as string | undefined) : undefined}
+          onPick={(target) => {
+            set({ to: { ...target, direction: target.direction || to?.direction || 0 } });
+            setOpen(false);
+          }}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
   );
 };

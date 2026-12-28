@@ -61,8 +61,11 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_810_World_Places.rb` (H2.2) | things (`thing`), jobs of placements and characters; people whose way is free leave or stand beside it (`Jobs::Aside`); `zone`, `zone_here`, `stepped_aside` |
 | `scripts/tools/Studio2PSDK.rb`, `scripts/script_index.txt` (H2.2) | folder `shops` -> `:world_shops`; loads the 811 file after 810 |
 | `scripts/4_Systems_812_World_Checkpoints.rb` (new, H4.1), `script_index.txt` (after 811) | `World::Checkpoints` (start from `Data/checkpoints/_start.json`, facts set and read back, F9 keeps a moment); `PFM::World#put_count`, `put_since`, `put_within`; aliases on `GamePlay::Save.save_filename` (test plays: `playtest_…`), `Scene_Title#action_play_game`, `Scene_Map#update`. Debug mode only |
-| `scripts/4_Systems_816_World_Scene_Play.rb` (new, H4.5b), `script_index.txt` (after 815) | `World::ScenePlay`: a test play that begins beside someone and plays one scene, whole or from a step; interpreter command 9303. Debug mode only |
+| `scripts/4_Systems_816_World_Scene_Play.rb` (new, H4.5b), `script_index.txt` (after 815) | `World::ScenePlay`: a test play that begins beside someone and plays one scene, whole or from a step; interpreter command 9304 (9303 until H5.1: it took the place of 811's). Debug mode only |
 | `scripts/4_Systems_812_World_Checkpoints.rb` (H4.5b) | Reads `scene` of the start; `Checkpoints.tell`; `Scene_Map#update` also calls `ScenePlay.frame` |
+| `scripts/4_Systems_817_World_Paths.rb` (new, H5.1) | `World::Paths`: the search for a way, with a budget of time per drawn frame; `World::Scout`. Alias on `Scene_Map#update` |
+| `scripts/4_Systems_818_World_Stage.rb` (new, H5.1), `script_index.txt` (after 816) | `World::Stage`: people a scene borrows, extras, the camera. Aliases on `Game_Character#update`, `Game_Event#refresh_page`, `Game_Player#update`, `#look_to`, `#update_scroll_map`, `Game_Map#save_events`, `Scene_Map#update_map_logic` |
+| 807, 809, 810, 815, 816 (H5.1) | Extras of a scene (`cast`); borrowed people stay where they are in the dark, and over a border; the new blocks and the end of a scene; people and camera of a start from a step |
 | `scripts/4_Systems_805_World.rb` (H4.1) | `Signals.quietly`, `quiet?`: nothing is announced or recorded inside |
 | `scripts/4_Systems_808_World_Quests.rb` (H4.1) | `Quests.place_of`, `put`, `mark`: read and set where a quest is, without effects |
 | `scripts/4_Systems_815_World_Scenes.rb` (new, H4.4), `script_index.txt` (after 814) | `World::SceneCompiler` (blocks wait, sound, screen, bubble, picture, go to, battle, play a scene), `World::Scenes` (scenes waiting for a quiet moment, held tone, picture 48, tidying up); alias chains on `Interpreter#create_fiber`, `#world_conversation`, `#world_extra_node`, `Yuki::TJN.update`, `GamePlay::Menu#init_indexes`; `UI::JournalMenuButton` and the menu action `:open_journal` through PSDK's own `register_button` |
@@ -339,6 +342,20 @@ Spec, how it was built, playtest: `docs/claude/milestones/H4_5_SCENE_PAGE.md` (s
 | `Scenes.page.tsx`, `LineCard.tsx`, `ScenePage.tsx`, `sceneContext.ts`, `MapView.page.tsx` | Where it is shown |
 | Tests | `custom/tests/world/scene_play_checks.rb`, `custom/tests/render/scene_play.tsx`, `custom/tests/scenes/run.mjs` |
 
+## X. Habitat H5.1: people walk, the camera moves (2026-12-28)
+Spec, how it was built, playtest: `docs/claude/milestones/H5_CUTSCENES.md` (sections 2 to 5, 10 and 18). Fork: see the table above. No PSDK core file changed. Existing scenes load and are saved unchanged.
+| File | Purpose |
+|---|---|
+| `src/models/entities/conversation.ts`, `line.ts` | Blocks `walk`, `turn`, `person`, `hop`, `camera`; extras (`cast`); role `place`; `peopleIn` |
+| `src/utils/map/paths.ts` | The ground as the game asks about it, and the same search as `World::Paths` |
+| `src/utils/dialogue/sceneMoments.ts` | Where people are at each step, as far as it is certain; how long a walk is; what cannot work |
+| `src/views/components/dialogue/StageBlocks.tsx`, `WhoField.tsx` | The forms; who a step is about; somebody only this scene has |
+| `src/views/components/dialogue/SceneBlocks.tsx` | `PlaceWindow`: a place picked on the maps, for "Go to" and the new steps; bubbles over extras |
+| `stepLabels.ts`, `StepMenu.tsx`, `sceneScript.ts`, `blockTree.ts`, `conversationProblems.ts`, `StepSettings.tsx`, `ScenePage.tsx`, `ScenePageStyle.ts`, `sceneContext.ts` | Chips, the "/" menu ("vex gate"), steps as text, problems, the page |
+| `scenePlay.ts`, `checkpoint.ts` | "Play from here": the steps that moved somebody (`before.stage`) |
+| `lineEdits.ts`, `useSceneSource.ts` | Extras of a scene inside a line |
+| Tests | `custom/tests/world/world_stage_test.rb`, `paths_checks.rb`, `stage_studio.rb`; `custom/tests/render/scene_ways.tsx`, `scene_stage.tsx`; `custom/tests/scenes/stage.mjs`; `event_harness.rb` loads every file of the World system |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -364,4 +381,4 @@ Spec, how it was built, playtest: `docs/claude/milestones/H4_5_SCENE_PAGE.md` (s
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-H5 cutscenes: the spec is written and answered (`docs/claude/milestones/H5_CUTSCENES.md`), nothing is built yet; build H5.1. Order after it: HANDOFF.md, "Order agreed 2026-12-28".
+The owner's playtest of H5.1, then H5.2 (somebody comes along; poses). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".

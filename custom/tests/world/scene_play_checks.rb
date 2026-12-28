@@ -161,6 +161,28 @@ $said.clear
 run.call(100)
 check('the next ordinary start plays nothing', said.call.empty? && !World::ScenePlay.waiting?)
 
+# From a step, with people and the camera where the steps before it left them (H5.1)
+place_ = ->(x, y) { { kind: 'place', at: { map: 12, x: x, y: y, direction: 0, door: 0, spot: '' } } }
+moved_ = [
+  { id: 'b1', kind: 'walk', who: 'this', to: place_.(6, 8), pace: 'walk', look: { direction: 8 }, wait: false }, { id: 'b2', kind: 'person', do: 'appear', who: '+guard', to: { kind: 'person', who: 'this', side: 'front' }, direction: 0, seconds: 1 },
+  { id: 'b3', kind: 'person', do: 'disappear', who: '@sailor', seconds: 0 }, { id: 'b4', kind: 'turn', who: 'player', look: { direction: 4 }, keep: false }, { id: 'b5', kind: 'camera', do: 'go', to: place_.(15, 8), seconds: 2, soft: true, wait: true }
+]
+scene_.('moved', 9, [*moved_, say_.('b6', 1)], cast: [{ key: 'guard', name: 'Guard', look: { picture: 'guard' } }])
+capture { compile.call }
+$game_data[:quests][:__undef__] = undefined_quest
+World::Registry.reset!
+start_scene.({ name: 'moved', who: 'lyra', nextTo: 'lyra', from: 'b6', before: { stage: moved_ } })
+guard = -> { $game_map.events.each_value.find { |event| event.id >= World::Stage::EXTRA_ID } }
+view = -> { [$game_map.display_x + Game_Player::CENTER_X, $game_map.display_y + Game_Player::CENTER_Y].map { |v| v.fdiv(128) } }
+stands = -> { [on_map.('lyra')&.then { |one| [one.x, one.y, one.direction] }, guard.call&.then { |one| [one.x, one.y, one.direction] }, on_map.('@sailor')&.x, $game_player.direction, view.call] }
+right = [[6, 8, 8], [6, 7, 2], 8, 4, [15.0, 8.0]] # the nearer sailor is gone
+check('from a step: everyone, the player and the camera are where the steps before it left them', stands.call == right)
+puts stands.call.inspect unless stands.call == right
+run.call(World::ScenePlay::QUIET - 2)
+check('... and stay so until it is their turn: nobody turns to the player, nobody goes home', stands.call == right)
+text = run.call(200)
+check('... the scene goes on from there and puts everything away', said.call == ['The quay.'] && !World::Stage.active? && view.call == [$game_player.x.to_f, $game_player.y.to_f] && !text.include?('[Scene]'))
+
 # ---- what ▶ wrote in Studio (custom/tests/scenes/run.mjs) --------------------------------------------------------------------------------------------
 from_studio = "#{ENV['VERDIA_EXPORT'] || '/tmp/verdia-studio-export'}-play"
 if Dir.exist?(from_studio)
