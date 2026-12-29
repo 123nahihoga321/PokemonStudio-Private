@@ -1,6 +1,6 @@
 # Habitat H5 — Cutscenes
 
-Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 done, playtested OK 2026-12-28 (section 18). H5.2 done, playtested OK 2026-12-28 (section 19). H5.3a, scenes that start in an area, done, playtested OK 2026-12-28 (section 20). H5.3b, the stage, done, playtested OK 2026-12-29 (section 21). H5.3c, "Try every start", built and tested 2026-12-29, waiting for the owner's playtest (section 22). Next: H5.3d, "Elsewhere" (section 5b)**; these sections say how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
+Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 done, playtested OK 2026-12-28 (section 18). H5.2 done, playtested OK 2026-12-28 (section 19). H5.3a, scenes that start in an area, done, playtested OK 2026-12-28 (section 20). H5.3b, the stage, done, playtested OK 2026-12-29 (section 21). H5.3c, "Try every start", built 2026-12-29 (section 22); the owner's playtest found that the stage did not know the people of a map beside this one: repaired the same day (H5.3c.1, section 23), waiting for his next look. Next: H5.3d, "Elsewhere" (section 5b)**; these sections say how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
 opened on a scene) and scenes that start in an area; H5.4 things at the same time, and skipping.
 Follows H4.4 (`H4_MEMORY_AND_CONSOLIDATION.md`, sections 8 and 19) and H4.5 (`H4_5_SCENE_PAGE.md`, section 4). H3 (schedules) comes next and uses the same walking.
 
@@ -383,7 +383,7 @@ H5.3b as planned was too big for one playtest: "Try every start" is H5.3c, "Else
 - The frame of the camera is 20 × 15 tiles and is not stopped at the edge of a map: PSDK does that only with the map linker switched off.
 - The player is a blue token: which picture is played is only known in the game.
 - A step names "the nearest sailor"; of several background people of a type only that one can be dragged, and the menu says so.
-- A way over the border of two linked maps is drawn as a straight jump. Barks, wandering people and other events do not move on the stage.
+- A way over the border of two linked maps is a real one since H5.3c.1 (section 23). Barks, wandering people and other events do not move on the stage.
 - Somebody who walks "meanwhile" is at the end of their way at the next step; ▶ On the map shows them walking.
 
 **Tests:** `custom/tests/render/scene_moments.tsx` (27) with `custom/tests/world/moments_checks.rb` (300 scenes, step by step), `custom/tests/scenes/arrange.mjs` (32, mouse and keyboard) with `custom/tests/world/arrange_studio.rb` (the arranged scene played by the game's code); bent ways in the random scenes of `world_stage_test.rb`.
@@ -420,6 +420,21 @@ Speed here: the moments of 200 walks about 15 to 40 ms; the next step of a scene
 
 **Tests:** `custom/tests/render/every_start.tsx` (25), `custom/tests/world/world_every_start_test.rb` (PSDK's own player talks to Doran from every side and walks into the area by every tile with the key held down: 312 starts of 24 random scenes begin on the tile Studio lists and go as Studio says; three more seeds were run once), `custom/tests/scenes/every.mjs` (15, mouse).
 **Untested until the playtest:** the real Studio window and its speed on the target PC; ledges, stairs and slopes as ways into an area (read in PSDK's source, tried in Studio's copy of the ground only); linked maps.
+
+## 23. H5.3c.1: maps that lie side by side (2026-12-29)
+**Found by the owner:** Tomas stands on the map beside this one and walks over to the player. The game does it; the stage said "Tomas is not here at this moment", from everywhere. The stage only knew the people and the ground of one map.
+
+**Now, as the game has it** (`src/utils/map/linkedMaps.ts`, `peopleAround` in `stageStart.ts`)
+- People near the border of a linked map are on this one too, on tiles beyond its edge: within `maplinkerOffset` of the project (10 tiles east and west, 7 north and south, plus one), as `World::Places.near_border?`. Of somebody with several places there one place near the border is enough.
+- Everybody but the player can walk over the border, up to 12 tiles beyond it (`World::Paths::BEYOND`), with the walls and water of that map. `groundAround` is the ground for them, `groundOf` that of the player.
+- Somebody who is too far from the border: the note says so, with the name of the map. The player told to walk over the border: "use Go to".
+- A tile beyond the edge that is clicked or dropped on is written as a tile of that map; bends as well.
+- The notes on the page of a scene (`sceneMoments.ts`) called such a walk wrong ("is on another map"). It now has its time instead.
+- Found on the way: a goal just outside of the map was taken for the tile at the other end of the row before (`findWay`).
+
+**Not known to Studio:** the old map linker (three shared tiles, "isOldMaplinker"); a linked map that was never converted (nothing is said about ways there). The page of a scene does not say that somebody is too far from the border, the stage does.
+
+**Tests:** `custom/tests/render/linked_maps.tsx` (13), `custom/tests/world/world_linked_maps_test.rb` (PSDK's own map linker: the owner's scene from every tile of its area, and 150 random scenes near two borders, are in the game as on the stage; five more seeds were run once), `custom/tests/scenes/every.mjs` (three more).
 
 ## Not in H5
 A partner in battles; schedules, crowds, walking between maps (H3); zoom; weather and light as steps (world kit); several pictures at once; recorded voices; scenes during battles; using the timeline for screens (screen editor).
@@ -464,6 +479,11 @@ A partner in battles; schedules, crowds, walking between maps (H3); zoom; weathe
 3. **Put first: the player walks to …**. All green? Then talk to them from every side in the game.
 4. The scene that starts in your area: are the dots where you can walk in? Click one, ▶ Play.
 5. Is the panel in the way, or slow on your PC?
+
+## Playtest H5.3c.1
+1. The scene with Tomas on the next map: ▦ Stage, Try every start. Green? Is he seen on the next map, and does his way lead over the border?
+2. ▶ On the map, then ▶ Play: the same?
+3. Drag him to a tile of the next map: does he walk back there in the game?
 
 ## Playtest H5.3d
 1. "Meanwhile" on a map you have never visited, with two people talking, then back. Are you on the same tile? Is the place still unknown to the fly map, and does a quest "reach that map" stay open?

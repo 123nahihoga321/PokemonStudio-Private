@@ -32,6 +32,7 @@ import { callOf, everyoneAt, lookedAt, personAt, PLAYER, secondsOfWay, sideTo, s
 import { comesAlong, stageStart, type StageWhere, type StoryMoment } from '@utils/dialogue/stageStart';
 import { stageTimeline, type Film } from '@utils/dialogue/stageTimeline';
 import { BUBBLE_LABELS, chipOf, personName, type StepNames } from '@utils/dialogue/stepLabels';
+import { tileOnMap, tileSeenFrom } from '@utils/map/linkedMaps';
 import type { Tile } from '@utils/map/mapEdits';
 import { companionsOf } from '@utils/memory/companions';
 import { EveryStartPanel } from './EveryStartPanel';
@@ -99,9 +100,10 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
   const [asked] = useState(() => (stage.step ? { step: stage.step } : undefined));
 
   // ---- the moment of the story, and where it starts ------------------------------------------------------------------------------------------
+  const strip = projectConfig?.display_config?.tilemapSettings?.maplinkerOffset;
   const moment = useMemo(
-    (): StoryMoment => ({ projectData, data, eventName, situation: (facts) => ({ ...situationFor(checkpoints.chosen, facts, () => []), ...asIf }) }),
-    [projectData, data, eventName, checkpoints.chosen, asIf],
+    (): StoryMoment => ({ projectData, data, eventName, situation: (facts) => ({ ...situationFor(checkpoints.chosen, facts, () => []), ...asIf }), strip }),
+    [projectData, data, eventName, checkpoints.chosen, asIf, strip],
   );
   const { where, people } = play;
   const who = where && 'nextTo' in where ? where.nextTo : self || (people[0]?.who ?? '');
@@ -233,7 +235,7 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
     return {
       ...base, people: all, camera: lookedAt(snap), ways, wrong: !!now?.problem,
       ...(way?.steps.length && now?.block.kind === 'walk' && { seconds: `${Math.round(secondsOfWay(way) * 10) / 10} s` }),
-      ...(bendable && way && { bends: bendsOf(walkBlock.via ?? [], way) }),
+      ...(bendable && way && { bends: bendsOf(walkBlock.via ?? [], way, (tile) => tileSeenFrom(projectData, snap.map, tile)) }),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snap, shownMoment, film, now, names, source, told, view.map, view.size]);
@@ -249,6 +251,8 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
   }, [picked, snap, cast, projectData.characters]);
 
   // ---- what the mouse does ------------------------------------------------------------------------------------------------------------------------------
+  /** The map a tile is really on: it may be the one beside this */
+  const real = (tile: Tile) => { const { map, x, y } = tileOnMap(projectData, snap?.map ?? view.map, tile); return { map: map.id, x, y }; };
   const add = <K extends StudioConversationBlock['kind']>(kind: K, patch: Partial<Extract<StudioConversationBlock, { kind: K }>>, open = false) => act.current?.insert(placeBehind(blocks, chosen), { make: newStep(kind, patch) }, undefined, open);
   const update = (id: string, patch: object) => act.current?.update(id, (block) => ({ ...block, ...patch }) as StudioConversationBlock);
   const label = (key: string) => (key === PLAYER ? 'The player' : (snap && personAt(snap, key)?.name) || personName(key, names));
@@ -272,7 +276,7 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
     /** they come in with the chosen step: another tile for that one */
     const comes = now?.block.kind === 'person' && now.block.do === 'appear' && now.who === key ? now.block : undefined;
     return [
-      ...(key === PLAYER && !now ? [{ label: 'The scene starts with the player here', run: () => play.choosePlace({ place: { map: snap.map.id, ...tile, direction: (one?.direction ?? 2) as StudioDirection } }) }] : []),
+      ...(key === PLAYER && !now ? [{ label: 'The scene starts with the player here', run: () => play.choosePlace({ place: { ...real(tile), direction: (one?.direction ?? 2) as StudioDirection } }) }] : []),
       ...named(key, (own) => [
         ...(walkBlock && now?.who === key ? [{ label: 'This walk ends here', run: () => update(walkBlock.id, { to }) }] : []),
         ...(comes ? [{ label: 'Appears here instead', run: () => update(comes.id, { to }) }] : []),
@@ -303,7 +307,7 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
 
   const clickTile = (tile: Tile, at: { clientX: number; clientY: number }) => {
     if (film) return stop();
-    if (!start) return play.choosePlace({ place: { map: view.map.id, ...tile, direction: 2 } });
+    if (!start) return play.choosePlace({ place: { ...real(tile), direction: 2 } });
     if (!snap) return undefined;
     const to = placeTarget(projectData, snap.map, tile);
     return canvas.current?.menu(at, [
@@ -322,8 +326,8 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
     }
     if (!walkBlock || !now?.ways[0]) return undefined;
     const via = walkBlock.via ?? [];
-    if (what.what === 'pull') return update(walkBlock.id, { via: bend(via, now.ways[0], what.step, snap.map.id, tile) });
-    if (what.what === 'bend') return update(walkBlock.id, { via: via.map((one, i) => (i === what.index ? { map: snap.map.id, ...tile } : one)) });
+    if (what.what === 'pull') return update(walkBlock.id, { via: bend(via, now.ways[0], what.step, real(tile), (one) => tileSeenFrom(projectData, snap.map, one)) });
+    if (what.what === 'bend') return update(walkBlock.id, { via: via.map((one, i) => (i === what.index ? real(tile) : one)) });
     const other = standing(tile, now.who);
     const whom = other && call(other.key);
     return update(walkBlock.id, { to: whom ? personTarget(whom) : placeTarget(projectData, snap.map, tile) });

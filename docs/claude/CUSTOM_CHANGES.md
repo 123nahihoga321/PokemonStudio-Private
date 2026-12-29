@@ -402,6 +402,9 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 7 and 22.
 | `sceneStarts.ts`, `scenePlay.ts`, `useScenePlay.ts`, `checkpoint.ts` | `tilesOfPlace`, `startsAlone`; `talkersOfScene`; `tryFrom`, `side` and `turn` of a test start |
 | Tests | `render/every_start.tsx`, `world/world_every_start_test.rb`, `scenes/every.mjs` |
 
+### BB.1 H5.3c.1: maps side by side (2026-12-29, Studio only)
+`milestones/H5_CUTSCENES.md`, section 23. New: `src/utils/map/linkedMaps.ts`; tests `render/linked_maps.tsx`, `world/world_linked_maps_test.rb`. Changed: `paths.ts` (`Ground` with grounds beside it, `index`, `within`), `mapThings.ts` (`neighbours` tells the side), `stageStart.ts` (`peopleAround`, `farFrom`, `strip`), `stageMoments.ts`, `sceneMoments.ts`, `stageEdits.ts`, `SceneStage.tsx`, `StageCanvas.tsx`.
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -429,4 +432,4 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 7 and 22.
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-The owner's playtest of H5.3c ("Try every start"), then H5.3d ("Elsewhere"). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+The owner's look at H5.3c.1 (people of linked maps on the stage), then H5.3d ("Elsewhere"). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".

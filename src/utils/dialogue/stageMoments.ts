@@ -8,6 +8,7 @@ import type { ProjectData } from '@src/GlobalStateProvider';
 import type { MapSize, Tile } from '@utils/map/mapEdits';
 import { mapSize } from '@utils/map/mapGround';
 import { arrivalOf } from '@utils/map/mapJobs';
+import { groundAround, isInside, tileOnMap } from '@utils/map/linkedMaps';
 import { neighbours } from '@utils/map/mapThings';
 import { BY, groundOf, straight, type Ground, type Step } from '@utils/map/paths';
 import { joining } from '@utils/memory/companions';
@@ -76,8 +77,10 @@ export type StageStart = {
   /** the side "this person" has turned to because the player talked to them */
   turned?: StudioDirection;
   along: string[];
-  /** everyone who has a place on a map, also those who are not there now */
+  /** everyone who has a place on a map, also those who are not there now; and who stands near the border on a map beside it (peopleAround) */
   peopleOn: (map: StudioMap) => StagePerson[];
+  /** the map beside this one somebody is on, too far from the border to be here as well */
+  farFrom?: (map: StudioMap, who: string) => string | undefined;
   /** how somebody is called; '': nobody knows */
   nameOf: (who: string) => string;
   /** the picture of a character who has no place on the map; undefined: there is no such character */
@@ -238,6 +241,12 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     return (key && start.nameOf(key)) || 'This person';
   };
 
+  /** Why a step cannot find somebody */
+  const missing = (state: State, who: string, scope: string) => {
+    const far = start.farFrom?.(state.map, keyOf(who, scope));
+    return far ? `${nameOf(who, scope)} is on ${far}, too far from the border to be here as well` : `${nameOf(who, scope)} is not here at this moment`;
+  };
+
   const put = (state: State, one: StagePerson): State => ({ ...state, people: new Map(state.people).set(one.key, one) });
   /** They are the scene's from here on (World::Stage.borrow): who came along stops where they are */
   const borrow = (state: State, one: StagePerson, who: string, scope: string): State => {
@@ -277,10 +286,21 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     const near = linked.get(state.map)?.find(({ map }) => map === at.map);
     return near && { x: at.x + near.rect.x, y: at.y + near.rect.y, direction: at.direction };
   };
-  /** On a map linked beside this one: its ground is not looked at */
-  const beyond = (state: State, { x, y }: Tile) => {
-    const { width, height } = mapSize(state.map);
-    return x < 0 || y < 0 || x >= width || y >= height;
+  const grounds = new Map<StudioMap, Ground | undefined>();
+  const aroundOf = (map: StudioMap) => {
+    if (!grounds.has(map)) grounds.set(map, groundAround(data, map));
+    return grounds.get(map);
+  };
+  /** On a map linked beside this one */
+  const beyond = (state: State, tile: Tile) => !isInside(mapSize(state.map), tile);
+  /** On a map beside this one whose ground nobody knows, as it was never converted */
+  const blind = (state: State, tile: Tile) => beyond(state, tile) && !groundOf(tileOnMap(data, state.map, tile).map);
+  /** Only the player stays on this map: the next one would be loaded */
+  const groundFor = (state: State, one: StagePerson) => (one.key === PLAYER ? groundOf(state.map) : aroundOf(state.map));
+  /** A wall, also one on the map beside this one */
+  const wall = (state: State, { x, y }: Tile) => {
+    const ground = aroundOf(state.map);
+    return !!ground?.knows(x, y) && !ground.open(x, y, 0);
   };
   const standsOn = (state: State, tile: Tile, except: string) => everyoneAt(state).some((one) => one.key !== except && one.solid && same(one, tile));
   const open = (ground: Ground | undefined, state: State, tile: Tile) => {
@@ -317,7 +337,10 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     const ground = groundOf(state.map);
     const all = Array.from({ length: width * height }, (_, i) => ({ x: i % width, y: Math.floor(i / width) }));
     const left = isOutside(state);
-    const outside = all.filter((tile) => left(tile) && SIDES.some((side) => !left(beside(tile, side))));
+    // the picture may end on the map beside this one
+    const more = aroundOf(state.map)?.margin ?? 0;
+    const around = more ? Array.from({ length: (width + more * 2) * (height + more * 2) }, (_, i) => ({ x: (i % (width + more * 2)) - more, y: Math.floor(i / (width + more * 2)) - more })) : all;
+    const outside = around.filter((tile) => left(tile) && SIDES.some((side) => !left(beside(tile, side))));
     const doors = everyoneAt(state).filter(({ type }) => type === 'door');
     const edge = [...doors.map((door) => (open(ground, state, door) ? door : beside(door, door.direction))), ...all.filter(({ x, y }) => !x || !y || x === width - 1 || y === height - 1)];
     return [outside, edge.filter((tile) => open(ground, state, tile) && !standsOn(state, tile, walker))];
@@ -343,7 +366,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
       tiles.forEach((tile) => {
         const direction = sideTo(at, tile) ?? at.direction;
         if (Math.abs(tile.x - at.x) + Math.abs(tile.y - at.y) > 1) {
-          const ground = groundOf(next.map);
+          const ground = groundFor(next, one);
           steps.push(...((ground && wayThrough(ground, at, [], [tile]).steps) ?? [{ ...tile, direction: at.direction }])); // no way: put there
         } else if (!same(at, tile)) steps.push({ ...tile, direction });
         at = steps[steps.length - 1] ?? at;
@@ -360,17 +383,17 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
   const walk = (now: State, block: StudioWalkBlock, scope: string): Told => {
     const { to } = block;
     const found = find(now, block.who, scope);
-    if (!found) return { state: now, problem: `${nameOf(block.who, scope)} is not here at this moment: the game leaves this step out. Put “appears” before it.` };
+    if (!found) return { state: now, problem: `${missing(now, block.who, scope)}: the game leaves this step out. Put “appears” before it.` };
     if (!to) return { state: now };
     let state = borrow(now, found, block.who, scope);
     const one: StagePerson = { ...found, pose: undefined };
-    const ground = groundOf(state.map);
+    const ground = groundFor(state, one);
     /** they stay, but the step was theirs */
     const nothing = (problem?: string): Told => ({ state, problem });
 
     if (to.kind === 'behind') {
       const leader = find(state, to.who, scope);
-      if (!leader || leader.key === one.key) return nothing(`${nameOf(to.who, scope)} is not here at this moment: nobody can walk behind them.`);
+      if (!leader || leader.key === one.key) return nothing(`${missing(state, to.who, scope)}: nobody can walk behind them.`);
       state = borrow(state, leader, to.who, scope);
       for (let at: Follower | undefined = state.followers.find(({ who }) => who === leader.key); at; at = state.followers.find(({ who }) => who === at?.leader))
         if (at.leader === one.key) return nothing(`${nameOf(to.who, scope)} walks behind ${nameOf(block.who, scope)} already.`);
@@ -396,7 +419,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
       if (!tile) return nothing('This place is not on the map the scene is on now: the game leaves this step out. Use “Go to” first.');
       goals = [[tile]];
       otherwise = tile;
-      if (!beyond(state, tile) && !open(ground, state, tile)) problem = `The tile ${tileText(tile)} is a wall.`;
+      if (wall(state, tile)) problem = `The tile ${tileText(tile)} is a wall.`;
       else if (standsOn(state, tile, one.key)) problem = `Somebody stands on the tile ${tileText(tile)} already.`;
     } else if (to.kind === 'steps') {
       const tiles = ground ? straight(ground, one, to.direction, to.count) : Array.from({ length: to.count }, (_, i) => beside(one, to.direction, i + 1));
@@ -405,7 +428,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
       if (tiles.length < to.count) problem = `Only ${tiles.length} of ${to.count} steps: then there is something in the way.`;
     } else if (to.kind === 'person') {
       person = find(state, to.who, scope);
-      if (!person || person.key === one.key) return nothing(person ? 'They cannot walk to themselves.' : `${nameOf(to.who, scope)} is not here at this moment: nobody can walk to them.`);
+      if (!person || person.key === one.key) return nothing(person ? 'They cannot walk to themselves.' : `${missing(state, to.who, scope)}: nobody can walk to them.`);
       goals = [...(to.side === 'front' ? [[beside(person, person.direction)]] : []), sidesOf(state, person, one.key)];
       otherwise = entry(state, person, one.key);
     } else {
@@ -413,11 +436,13 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
       goals = waysOut(state, one.key);
     }
 
+    if (one.key === PLAYER && otherwise && beyond(state, otherwise)) problem ??= 'The player cannot walk over the border of two maps in a scene: use “Go to”.';
+
     // round those who stand there; who set out meanwhile is somewhere else by then
     const people = everyoneAt(state).filter((other) => other.key !== one.key && other.solid && !state.busy.has(other.key));
     const via = to.kind === 'steps' ? [] : (block.via ?? []).flatMap(({ map, x, y }) => tileOf(state, { map, x, y, direction: 0, door: 0, spot: '' }) ?? []);
     let steps: Step[] = [];
-    if (ground && !(otherwise && beyond(state, otherwise))) {
+    if (ground && !blind(state, one) && !(otherwise && blind(state, otherwise))) {
       let way = wayThrough(ground, one, via, goals[0], people);
       for (const more of goals.slice(1)) if (!way.steps && more.length) way = wayThrough(ground, one, via, more, people);
       if (way.missed.length) problem ??= `There is no way through ${way.missed.map(tileText).join(', ')}: the game leaves ${way.missed.length > 1 ? 'these tiles' : 'this tile'} out.`;
@@ -455,7 +480,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
       tile = at;
     } else {
       const other = find(state, to.who, scope);
-      if (!other) return { state, problem: `${nameOf(to.who, scope)} is not here at this moment: nobody can appear beside them.` };
+      if (!other) return { state, problem: `${missing(state, to.who, scope)}: nobody can appear beside them.` };
       tile = entry(state, other, state.named.get(key) ?? key);
       direction = SIDES.find((side) => same(beside(tile as Tile, side), other)) ?? 0;
     }
@@ -468,7 +493,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     }
     one ??= somebody(key);
     if (!one) return { state, problem: `${nameOf(block.who, scope)} does not exist here: the game leaves this step out.` };
-    const problem = to.kind === 'place' && !beyond(state, tile) && !open(groundOf(state.map), state, tile) ? `The tile ${tileText(tile)} is a wall.` : standsOn(state, tile, one.key) ? `Somebody stands on the tile ${tileText(tile)} already.` : undefined;
+    const problem = to.kind === 'place' && wall(state, tile) ? `The tile ${tileText(tile)} is a wall.` : standsOn(state, tile, one.key) ? `Somebody stands on the tile ${tileText(tile)} already.` : undefined;
     const next = borrow(state, one, block.who, scope);
     // someone who was put somewhere: who walks behind them goes there as well
     const ways: StageWay[] = [];
@@ -515,7 +540,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
       case 'person': {
         if (block.do === 'appear') return appear(state, block, scope);
         const one = find(state, block.who, scope);
-        if (!one) return { state, problem: `${nameOf(block.who, scope)} is not here at this moment: the game leaves this step out.` };
+        if (!one) return { state, problem: `${missing(state, block.who, scope)}: the game leaves this step out.` };
         return { state: { ...put(borrow(state, one, block.who, scope), { ...one, here: false }), followers: state.followers.filter(({ who }) => who !== one.key) } };
       }
       case 'turn': {
@@ -525,26 +550,26 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
           return { state: all.reduce<State>((now, one) => put(now, lookTo(now, one, block.look, scope)), { ...state, along: [], looking }) };
         }
         const one = find(state, block.who, scope);
-        if (!one) return { state, problem: `${nameOf(block.who, scope)} is not here at this moment: the game leaves this step out.` };
-        if ('who' in block.look && !find(state, block.look.who, scope)) return { state: borrow(state, one, block.who, scope), problem: `${nameOf(block.look.who, scope)} is not here at this moment: nobody can look at them.` };
+        if (!one) return { state, problem: `${missing(state, block.who, scope)}: the game leaves this step out.` };
+        if ('who' in block.look && !find(state, block.look.who, scope)) return { state: borrow(state, one, block.who, scope), problem: `${missing(state, block.look.who, scope)}: nobody can look at them.` };
         const looking = keeping(state, [one], block, scope);
         return { state: { ...put(borrow(state, one, block.who, scope), lookTo(state, one, block.look, scope)), looking } };
       }
       case 'pose': {
         const one = find(state, block.who, scope);
-        if (!one) return { state, problem: `${nameOf(block.who, scope)} is not here at this moment: the game leaves this step out.` };
+        if (!one) return { state, problem: `${missing(state, block.who, scope)}: the game leaves this step out.` };
         return { state: put(borrow(state, one, block.who, scope), { ...one, pose: block.do === 'take' && block.picture ? block : undefined }) };
       }
       case 'hop': {
         const one = find(state, block.who, scope);
-        return one ? { state: { ...borrow(state, one, block.who, scope), followers: state.followers.filter(({ who }) => who !== one.key) } } : { state, problem: `${nameOf(block.who, scope)} is not here at this moment: the game leaves this step out.` };
+        return one ? { state: { ...borrow(state, one, block.who, scope), followers: state.followers.filter(({ who }) => who !== one.key) } } : { state, problem: `${missing(state, block.who, scope)}: the game leaves this step out.` };
       }
       case 'camera': {
         if (block.do === 'back') return { state: { ...state, camera: { who: PLAYER } } };
         if (!block.to) return { state };
         if (block.to.kind === 'person') {
           const one = find(state, block.to.who, scope);
-          if (!one) return { state, problem: `${nameOf(block.to.who, scope)} is not here at this moment: the camera has nothing to look at.` };
+          if (!one) return { state, problem: `${missing(state, block.to.who, scope)}: the camera has nothing to look at.` };
           return { state: { ...state, camera: block.do === 'follow' ? { who: one.key } : { x: one.x, y: one.y } } };
         }
         const tile = tileOf(state, block.to.at);

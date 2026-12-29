@@ -98,6 +98,24 @@ try {
   const walked = await page.evaluate(() => window.started?.at(-1)); expect('▶ Play from a tile of the area: nobody looks up', walked?.scene.turn === false && walked?.scene.nextTo === '' && walked?.place.x === 27, walked);
   await every.getByRole('button', { name: /^Put first/ }).click(); await settle(100); await ready(); await shot('85-area-cured');
   expect('... repaired with one step', /Works from everywhere/.test(await status()) && (await blocks('the_yard')).length === 3, await status());
+
+  // ---- the next map (H5.3c.1) ------------------------------------------------------------------------------------------------------------------------------------------
+  await bar.getByRole('button', { name: '✕ Close' }).click(); await settle(200);
+  await page.evaluate(() => {
+    const s = window.getTestState(); const d = s.projectData; const { tileMetadata } = d.maps.map012;
+    const road = { ...d.maps.map013, id: 77, dbSymbol: 'map077', tileMetadata: { ...tileMetadata } };
+    const lyra = { ...d.characters.vex, id: 9, dbSymbol: 'runner', csvFileId: 700006, places: [{ ...d.characters.vex.places[0], map: 77, x: 4, y: 14 }] };
+    const scene = { ...d.conversations.the_yard, blocks: [{ id: 'b1', kind: 'camera', do: 'follow', to: { kind: 'person', who: 'runner', side: 'any' }, seconds: 1, soft: true, wait: true }, { id: 'b2', kind: 'walk', who: 'runner', to: { kind: 'person', who: 'player', side: 'any' }, pace: 'walk', look: null, wait: true }] };
+    window.setTestState({ ...s, projectData: { ...d, maps: { ...d.maps, map077: road }, mapLinks: { one: { klass: 'MapLink', id: 50, dbSymbol: 'maplink_50', mapId: 12, northMaps: [], southMaps: [], westMaps: [], eastMaps: [{ mapId: 77, offset: 0 }] } }, characters: { ...d.characters, runner: lyra }, conversations: { ...d.conversations, the_yard: scene } } });
+  }); await settle(300);
+  await page.getByRole('button', { name: '▦ Stage' }).click(); await settle(500); await bar.getByRole('button', { name: 'Try every start' }).click(); await ready(); await shot('86-next-map');
+  expect('somebody who stands on the next map, near the border, is there: the scene works from everywhere', /Works from everywhere: 5 tiles/.test(await status()) && is(await on('runner'), [44, 14]), [await status(), await on('runner')]);
+  await every.getByRole('button', { name: 'Close every start' }).click(); await page.locator('.chip', { hasText: '→ player' }).click(); await settle(500); await shot('87-over-the-border');
+  expect('... the way leads over the border to the player', (await page.locator('[data-stage-map] .warn').count()) === 0 && (await page.locator('[data-way-end]').count()) === 1);
+  const from = await tile(44, 14); const onto = await tile(43, 17);
+  await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(onto.x, onto.y, { steps: 5 }); await page.mouse.up(); await settle(200);
+  await page.getByRole('menuitem', { name: /^Walks here/ }).click(); await settle(300); await shot('88-dropped');
+  const written = (await blocks('the_yard')).at(-1); expect('dropped on the next map: a walk to that tile of that map', written.kind === 'walk' && written.who === 'runner' && is([written.to.at.map, written.to.at.x, written.to.at.y], [77, 3, 17]), written);
 } catch (e) {
   failed++;
   console.log('FAIL stopped:', e.message.split('\n').slice(0, 6).join(' | '), e.stack?.split('\n').find((r) => r.includes('every.mjs')));

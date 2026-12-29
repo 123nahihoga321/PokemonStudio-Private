@@ -9,6 +9,7 @@ import type { StudioScreenBlock } from '@modelEntities/conversation';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import { CENTER, PLAYER, VIEW, type StagePerson, type StageWay } from '@utils/dialogue/stageMoments';
 import { mapSize } from '@utils/map/mapGround';
+import { isInside } from '@utils/map/linkedMaps';
 import { neighbours } from '@utils/map/mapThings';
 import type { Tile } from '@utils/map/mapEdits';
 import { StageLayerStyle } from './StageStyle';
@@ -145,7 +146,7 @@ export const StageCanvas = ({ ref, projectData, shown, center = CENTER, ready, v
     const { x, y } = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }, { snapToGrid: false });
     return { x: Math.floor(x / TILE), y: Math.floor(y / TILE) };
   };
-  const onMap = ({ x, y }: Tile) => x >= 0 && y >= 0 && x < size.width && y < size.height;
+  const onMap = (tile: Tile) => isInside(size, tile) || around.some(({ rect }) => isInside({ width: rect.w, height: rect.h }, { x: tile.x - rect.x, y: tile.y - rect.y }));
   /** Pressed on something: let go somewhere else it was dragged there, else it was a click */
   const grab = (event: React.PointerEvent, what: StageDrop, onClick?: () => void) => {
     if (event.button !== 0 || playing) return;

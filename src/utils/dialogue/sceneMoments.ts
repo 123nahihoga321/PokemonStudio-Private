@@ -6,6 +6,7 @@ import type { StudioMap } from '@modelEntities/map';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import type { StudioEffect } from '@modelEntities/worldLogic';
 import { arrivalOf, mapById } from '@utils/map/mapJobs';
+import { groundAround, tileOnMap, tileSeenFrom } from '@utils/map/linkedMaps';
 import { neighbours } from '@utils/map/mapThings';
 import { mapOfScene } from '@utils/memory/sceneStarts';
 import { companionsIn, companionsOf, joining } from '@utils/memory/companions';
@@ -88,6 +89,23 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
     return undefined;
   };
 
+  const besides = (one: StudioMap, other: StudioMap) => [one, other].some((map, i, both) => neighbours(project, map).some((next) => next.map === both[1 - i]));
+  /** Only the player stays on one map; everybody else can walk over the border to the one beside it */
+  const groundFor = (who: string, map: StudioMap) => (who === 'player' ? groundOf(map) : groundAround(project, map));
+  /** The way between two maps that lie side by side. Which of them the game has at that moment is not certain: the way it finds on either */
+  const across = (from: Standing, via: NonNullable<StudioWalkBlock['via']>, goal: { map: StudioMap; tiles: Tile[] }): { map: StudioMap; way: Step[] } | undefined => {
+    for (const map of [goal.map, from.map]) {
+      const ground = groundAround(project, map);
+      const seen = (tile: Tile, on: StudioMap) => tileSeenFrom(project, map, { ...tile, map: on.id });
+      const begin = seen(from, from.map);
+      const way = ground && begin && wayThrough(ground, { ...begin, direction: from.direction }, via.flatMap((tile) => tileSeenFrom(project, map, tile) ?? []), goal.tiles.flatMap((tile) => seen(tile, goal.map) ?? [])).steps;
+      if (way) return { map, way };
+    }
+    return undefined;
+  };
+  /** Where a tile beyond the edge really is */
+  const standing = (map: StudioMap, at: Step): Standing => ({ ...at, ...tileOnMap(project, map, at) });
+
   const goals = (state: State, to: StudioWalkTarget, from: Standing): { map: StudioMap; tiles: Tile[] } | undefined => {
     if (to.kind === 'place') {
       const at = arrival(to.at);
@@ -95,7 +113,7 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
     }
     const other = to.kind === 'person' ? where(state, keyOf(to.who)) : undefined;
     if (to.kind !== 'person' || !known(other)) return undefined;
-    const ground = groundOf(other.map);
+    const ground = groundAround(project, other.map);
     const sides = (Object.values(BY) as [number, number][]).map(([x, y]) => ({ x: other.x + x, y: other.y + y })).filter((tile) => !ground || ground.open(tile.x, tile.y, 0));
     const [byX, byY] = BY[other.direction];
     const front = { x: other.x + byX, y: other.y + byY };
@@ -119,29 +137,35 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
       state.at.set(who, at);
       state.map = at.map;
       onTile(state, block.id, who, at);
-      if (known(from) && from.map !== at.map) return void note(block.id, { problem: `${nameOf(who)} is on another map: add “${nameOf(who)} appears” first, or “Go to”.` });
+      if (known(from) && from.map !== at.map && !besides(from.map, at.map)) return void note(block.id, { problem: `${nameOf(who)} is on another map: add “${nameOf(who)} appears” first, or “Go to”.` });
     }
-    const ground = known(from) ? groundOf(from.map) : undefined;
+    const ground = known(from) ? groundFor(who, from.map) : undefined;
     if (!known(from) || !ground) return;
     if (to.kind === 'steps') {
       const tiles = straight(ground, from, to.direction, to.count);
       const done = tiles.length;
       const end = { ...(tiles[done - 1] ?? from), direction: to.direction };
       if (done < to.count) note(block.id, { problem: `Only ${done} of ${to.count} steps: then there is something in the way.` });
-      state.at.set(who, { ...end, map: from.map });
+      state.at.set(who, standing(from.map, end));
       return void note(block.id, { walk: { tiles: done, seconds: secondsOf(done, block.pace) } });
     }
     const goal = goals(state, to, from);
-    if (!goal?.tiles.length || goal.map !== from.map) return;
+    if (!goal?.tiles.length) return;
+    if (goal.map !== from.map) {
+      const over = who === 'player' ? undefined : across(from, block.via ?? [], goal);
+      if (!over) return;
+      state.at.set(who, standing(over.map, over.way[over.way.length - 1] ?? from));
+      return void note(block.id, { walk: { tiles: over.way.length, seconds: secondsOf(over.way.length, block.pace) } });
+    }
     // without people: they come and go
-    const { steps: way, missed } = wayThrough(ground, from, (block.via ?? []).filter(({ map }) => map === from.map.id), goal.tiles);
+    const { steps: way, missed } = wayThrough(ground, from, (block.via ?? []).flatMap((tile) => tileSeenFrom(project, from.map, tile) ?? []), goal.tiles);
     if (missed.length) note(block.id, { problem: `There is no way through ${missed.map(tileText).join(', ')}: the game leaves ${missed.length > 1 ? 'these tiles' : 'this tile'} out.` });
     if (!way) {
       if (!notes.get(block.id)?.problem) note(block.id, { problem: `There is no way from ${tileText(from)} to there: the game puts them there at once.` });
       return;
     }
     const last = way[way.length - 1] ?? from;
-    state.at.set(who, { ...last, map: from.map });
+    state.at.set(who, standing(from.map, last));
     note(block.id, { walk: { tiles: way.length, seconds: secondsOf(way.length, block.pace) } });
   };
 
@@ -154,7 +178,7 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
     const map = known(player) ? player.map : state.map ?? startMap ?? home(conversation.character)?.map;
     const at = to?.kind === 'place' && action !== 'back' ? arrival(to.at) : undefined;
     if (!at || !map || at.map === map || !data.mapLinks) return;
-    if ([map, at.map].some((one, i, both) => neighbours(project, one).some((next) => next.map === both[1 - i]))) return;
+    if (besides(map, at.map)) return;
     note(id, { problem: 'The camera cannot look at another map than the one the player is on: the game leaves this step out. Use “Go to” first.' });
   };
 

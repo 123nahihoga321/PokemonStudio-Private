@@ -5,7 +5,7 @@ import { mapSize } from './mapGround';
 // The way someone walks in a scene (Habitat H5.1): the same search, over the same ground, as World::Paths in the PSDK fork
 // (4_Systems_817_World_Paths.rb), so what Studio says about a walk is what the game does. Change both or none:
 // custom/tests/render/scene_ways.tsx writes grounds and ways, custom/tests/world/paths_checks.rb walks them in the game's code.
-// Not known here: people who came by script, and maps linked beside this one.
+// Not known here: people who came by script. Maps that lie beside this one: linkedMaps.ts.
 
 export type Direction = 2 | 4 | 6 | 8;
 export type Step = Tile & { direction: Direction };
@@ -32,6 +32,7 @@ const isBridge = (one: number) => one === BRIDGE_UP_DOWN || one === BRIDGE_SIDEW
 
 type Part = { passage?: number; systemTag?: number; priority?: number };
 type Meta = { width: number; height: number; tileByTileId: Part[][]; layerData: number[][] };
+type Beside = { ground: Ground; x: number; y: number };
 /** One layer of a tile, as the game has it */
 type Layer = { passage: number; priority: number; tag: number };
 /** How high someone is, and the bridge they are on (its tag, and the tag of the tile in front of it) */
@@ -52,13 +53,46 @@ export class Ground {
   private readonly layers: (Layer[] | undefined)[] = [];
   private readonly parts = new Map<number, Layer>();
 
-  constructor(private readonly meta: Meta) {
+  /**
+   * @param beside grounds of the maps beside this one, and where they begin
+   * @param margin how many tiles beyond the edge one can walk; 0: nobody leaves this map
+   */
+  constructor(private readonly meta: Meta, private readonly beside: Beside[] = [], readonly margin = 0) {
     this.width = meta.width;
     this.height = meta.height;
   }
 
   valid(x: number, y: number) {
     return x >= 0 && y >= 0 && x < this.width && y < this.height;
+  }
+
+  /** The same ground for somebody who can walk over the border */
+  with(beside: Beside[], margin: number) {
+    return new Ground(this.meta, beside, margin);
+  }
+  /** A number for each tile one can be on */
+  index(x: number, y: number) {
+    return (y + this.margin) * (this.width + this.margin * 2) + x + this.margin;
+  }
+  /** Is it a tile one can be on at all? */
+  within(x: number, y: number) {
+    return x >= -this.margin && y >= -this.margin && x < this.width + this.margin && y < this.height + this.margin;
+  }
+  private next(x: number, y: number) {
+    return this.beside.find((other) => other.ground.valid(x - other.x, y - other.y));
+  }
+  /** Is anything known about this tile? */
+  knows(x: number, y: number) {
+    return this.valid(x, y) || !!this.next(x, y);
+  }
+  /** Over the border: only straight on, whatever the ground is like (World::Paths::Request#beyond) */
+  private over(x: number, y: number, direction: Direction): Tile | undefined {
+    const [byX, byY] = BY[direction];
+    const to = { x: x + byX, y: y + byY };
+    if (!this.margin || !this.within(to.x, to.y)) return undefined;
+    // Yuki::MapLinker asks about water as well
+    const free = (tile: Tile, side: Direction) => this.open(tile.x, tile.y, side) && (this.valid(tile.x, tile.y) || !WATER.has(this.tag(tile.x, tile.y)));
+    return free({ x, y }, direction) && free(to, (10 - direction) as Direction) ? to : undefined;
   }
 
   /** From the top one down; an empty layer has nothing in it */
@@ -84,8 +118,11 @@ export class Ground {
   }
 
   /** Game_Map#passable?: can one leave or enter a tile on this side? 0: only whether it is no wall */
-  open(x: number, y: number, direction: Direction | 0) {
-    if (!this.valid(x, y)) return false;
+  open(x: number, y: number, direction: Direction | 0): boolean {
+    if (!this.valid(x, y)) {
+      const next = this.next(x, y);
+      return !!next && next.ground.open(x - next.x, y - next.y, direction);
+    }
     const bit = direction ? 1 << (direction / 2 - 1) : 0;
     for (const { passage, priority } of this.at(x, y)) {
       if (passage & bit || (passage & 15) === 15) return false;
@@ -97,8 +134,11 @@ export class Ground {
   counter(x: number, y: number) {
     return this.valid(x, y) && this.at(x, y).some(({ passage }) => (passage & 0x80) === 0x80);
   }
-  tag(x: number, y: number, skipBridge = false) {
-    if (!this.valid(x, y)) return 0;
+  tag(x: number, y: number, skipBridge = false): number {
+    if (!this.valid(x, y)) {
+      const next = this.next(x, y);
+      return next ? next.ground.tag(x - next.x, y - next.y) : 0;
+    }
     return this.at(x, y).find((layer) => layer.tag && !(skipBridge && isBridge(layer.tag)))?.tag ?? 0;
   }
   private hasTag(x: number, y: number, wanted: number) {
@@ -122,7 +162,7 @@ export class Ground {
   /** Where a step leads: to the side also up or down on stairs and slopes. Nothing: no way */
   step(x: number, y: number, direction: Direction, height: Height): Tile | undefined {
     const [byX, byY] = BY[direction];
-    if (!this.valid(x + byX, y + byY)) return undefined;
+    if (!this.valid(x, y) || !this.valid(x + byX, y + byY)) return this.over(x, y, direction);
     let up = 0;
     if (byX) {
       const here = this.tag(x, y);
@@ -264,9 +304,11 @@ const LEVEL: Height = { z: 1 };
  * way it goes through them
  * @returns undefined: there is no way
  */
-export const findWay = (ground: Ground, from: Step, goals: Tile[], people: Tile[] = []): Way | undefined => {
-  const index = (x: number, y: number) => y * ground.width + x;
-  const blocked = new Set(people.filter(({ x, y }) => x !== from.x || y !== from.y).map(({ x, y }) => index(x, y)));
+export const findWay = (ground: Ground, from: Step, to: Tile[], people: Tile[] = []): Way | undefined => {
+  const goals = to.filter(({ x, y }) => ground.within(x, y));
+  if (!goals.length) return undefined;
+  const index = (x: number, y: number) => ground.index(x, y);
+  const blocked = new Set(people.filter(({ x, y }) => (x !== from.x || y !== from.y) && ground.within(x, y)).map(({ x, y }) => index(x, y)));
   const wanted = new Set(goals.map(({ x, y }) => index(x, y)));
   const exits = new Map<number, Partial<Record<Direction, Tile & { height: Height }>>>();
   const exitsOf = (x: number, y: number, height: Height, key: number) => {

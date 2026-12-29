@@ -143,7 +143,7 @@ export const appearanceOf = (projectData: ProjectData, thing: MapThing, holds: A
 export { isWall, mapSize };
 
 /** Maps shown beside this one in the game, with their place in tiles (Maps › links) */
-export const neighbours = (projectData: ProjectData, map: StudioMap): { map: StudioMap; rect: StudioMapRect }[] => {
+export const neighbours = (projectData: ProjectData, map: StudioMap): { side: StudioMapLinkCardinal; map: StudioMap; rect: StudioMapRect }[] => {
   const link = Object.values(projectData.mapLinks ?? {}).find((entry: StudioMapLink) => entry.mapId === map.id);
   if (!link) return [];
   const here = mapSize(map);
@@ -159,7 +159,7 @@ export const neighbours = (projectData: ProjectData, map: StudioMap): { map: Stu
       const other = Object.values(projectData.maps).find((entry) => entry.id === mapId);
       if (!other) return [];
       const size = mapSize(other);
-      return [{ map: other, rect: { ...place[side](size, offset), w: size.width, h: size.height } }];
+      return [{ side, map: other, rect: { ...place[side](size, offset), w: size.width, h: size.height } }];
     }),
   );
 };

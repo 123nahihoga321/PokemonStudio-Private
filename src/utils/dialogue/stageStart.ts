@@ -5,9 +5,10 @@ import type { StudioMap } from '@modelEntities/map';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { answerIn, collectFacts, type Answer, type Fact, type Situation } from '@utils/lines/situation';
-import { activePlace, appearanceOf, isStanding, isThing, mapThings, presenceConditions, withPlayer, type Look, type MapThing } from '@utils/map/mapThings';
+import { activePlace, appearanceOf, isStanding, isThing, mapThings, neighbours, presenceConditions, withPlayer, type Look, type MapThing } from '@utils/map/mapThings';
 import { mapById } from '@utils/map/mapJobs';
-import { withSpot } from '@utils/map/mapEdits';
+import { withSpot, type Tile } from '@utils/map/mapEdits';
+import { nearBorder } from '@utils/map/linkedMaps';
 import { sideTo, standBeside, standOnSide, type StagePerson, type StageStart } from './stageMoments';
 import type { Step } from '@utils/map/paths';
 
@@ -46,6 +47,8 @@ export type StoryMoment = {
   eventName: (symbol: string) => string;
   /** the value of each fact somebody asks for */
   situation: (facts: Fact[]) => Situation;
+  /** tiles the game shows of a map beside this one (maplinkerOffset); else those of a new project */
+  strip?: Tile;
 };
 const answersFor = ({ projectData, data, situation }: StoryMoment, things: MapThing[], map?: StudioMap): Answer => {
   const facts = collectFacts(presenceConditions(projectData, things), data, projectData.quests ?? {});
@@ -55,6 +58,25 @@ export const peopleOn = (moment: StoryMoment, map: StudioMap): StagePerson[] => 
   const things = mapThings(moment.projectData, map, moment.data, moment.eventName);
   const holds = answersFor(moment, things, map);
   return stagePeople(moment.projectData, map, things, new Map(things.map((thing) => [thing.id, appearanceOf(moment.projectData, thing, holds)])));
+};
+
+/** Is somebody of the map beside this one on it too? One place near the border is enough, wherever they are now (World::Places.install_character) */
+const comesOver = ({ projectData, strip }: StoryMoment, near: ReturnType<typeof neighbours>[number], one: StagePerson) => {
+  const places = (projectData.characters?.[one.key]?.places ?? []).filter(({ map }) => map === near.map.id);
+  return [...places.map((place) => withSpot(place, projectData.eventPlacements?.[near.map.dbSymbol])), ...(places.length ? [] : [one])].some((tile) => nearBorder(near, tile, strip));
+};
+/** Everybody the game has on a map: its own people, and those near the border on the maps beside it, on tiles beyond its edge (World::Places.install) */
+export const peopleAround = (moment: StoryMoment, map: StudioMap): StagePerson[] => {
+  const all = new Map(peopleOn(moment, map).map((one) => [one.key, one]));
+  neighbours(moment.projectData, map).forEach((near) =>
+    peopleOn(moment, near.map).forEach((one) => {
+      if (!comesOver(moment, near, one)) return;
+      const key = one.key.includes('#') || moment.projectData.characters?.[one.key] ? one.key : `${near.map.dbSymbol}:${one.key}`;
+      if (all.has(key) && (all.get(key)?.here || !one.here)) return;
+      all.set(key, { ...one, key, x: one.x + near.rect.x, y: one.y + near.rect.y });
+    }),
+  );
+  return [...all.values()];
 };
 
 /** Characters as the ones asked about here: all their places count, wherever they are */
@@ -91,11 +113,11 @@ export const homeOf = (moment: StoryMoment, who: string): (Step & { map: StudioM
   return { map, x, y, direction };
 };
 
-/** peopleOn, looked up once for each map */
+/** peopleAround, looked up once for each map */
 export const eachMapOnce = (moment: StoryMoment) => {
   const known = new Map<StudioMap, StagePerson[]>();
   return (map: StudioMap) => {
-    if (!known.has(map)) known.set(map, peopleOn(moment, map));
+    if (!known.has(map)) known.set(map, peopleAround(moment, map));
     return known.get(map) as StagePerson[];
   };
 };
@@ -125,6 +147,11 @@ export const stageStart = (moment: StoryMoment, where: StageWhere, self: string,
     ...(turned && { turned }),
     along,
     peopleOn: everyone,
+    farFrom: (on, who) => {
+      const at = who && !who.startsWith('@') && !who.startsWith('+') && who !== 'this' ? homeOf(moment, who) : undefined;
+      const near = at && neighbours(projectData, on).find((other) => other.map === at.map);
+      return near && everyone(near.map).some(({ key, here }) => here && key === who) && !nearBorder(near, at, moment.strip) ? data.mapName(near.map.id) : undefined;
+    },
     nameOf: data.speakerName,
     lookOf: (who) => projectData.characters?.[who]?.sprite,
     extraLook: (extra) => extraPicture(projectData, extra),
