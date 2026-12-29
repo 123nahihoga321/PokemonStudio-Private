@@ -11,32 +11,39 @@ import { ScenePaths } from './ScenePaths';
 import { StepChip } from './StepChip';
 import { StepMenu } from './StepMenu';
 import { StepSettings } from './StepSettings';
+import { TogetherLine } from './TogetherLine';
 
 type Props = { list: ListRef; blocks: StudioConversationBlock[]; width: number; depth?: number };
+
+/** What is inside of “at the same time” */
+const partsOf = (block: StudioConversationBlock) => (block.kind === 'together' ? block.blocks.map(({ id }) => id) : []);
 
 /** A list of steps as rows: words, chips that share a row, the paths of a question */
 export const StepList = ({ list, blocks, width, depth = 0 }: Props) => {
   const { scene, menu, openMenu, side, drop, problems, names } = useScene();
   const { act, chosen, folded, words, draftId, source } = scene;
-  const rows = sceneRows(blocks, words, folded);
+  const open = chosen?.path === undefined ? chosen?.ids[0] : undefined;
+  const rows = sceneRows(blocks, words, folded, open);
   const last = blocks[blocks.length - 1];
   const sameList = (other: ListRef) => other?.block === list?.block && other?.path === list?.path;
   const end = list ? `${list.block}>${list.path}` : 'scene';
   const problemOf = (ids: string[]) => ids.flatMap((id) => problems.get(id) ?? []).join('\n');
   const isPicked = (id: string) => !!chosen && chosen.path === undefined && chosen.ids.includes(id);
   const dropOn = (id: string) => (drop && 'id' in drop && drop.id === id ? drop.side : '');
+  const dropChip = (id: string) => (drop && 'onto' in drop && drop.onto === id ? 'onto' : dropOn(id));
 
   let spoke = '';
   const draw = (row: SceneRow) => {
     if (row.kind !== 'line') {
       if (row.kind !== 'chips') spoke = '';
       if (row.kind === 'heading') return <Heading id={row.id} label={row.label} hidden={row.hidden} />;
+      if (row.kind === 'timeline') return <TogetherLine block={row.block} width={width - 16} />;
       if (row.kind === 'paths') return <ScenePaths block={row.block} paths={row.paths} width={width - 16} depth={depth} />;
       return (
         <div className="chips">
           {row.steps.map((step) => {
             const { icon, text } = chipOf(step, names);
-            return <StepChip key={step.ids[0]} ids={step.ids.join()} icon={icon} text={text} problem={problemOf(step.ids)} picked={isPicked(step.ids[0])} drop={dropOn(step.ids[0])} act={act} />;
+            return <StepChip key={step.ids[0]} ids={step.ids.join()} icon={icon} text={text} problem={problemOf([...step.ids, ...partsOf(step.block)])} picked={isPicked(step.ids[0]) || partsOf(step.block).some(isPicked)} drop={dropChip(step.ids[0])} act={act} />;
           })}
         </div>
       );
@@ -78,8 +85,9 @@ export const StepList = ({ list, blocks, width, depth = 0 }: Props) => {
         // the last block of the row: what is added below goes behind it, and behind its paths
         const behind = row.kind === 'chips' ? row.steps[row.steps.length - 1].ids.slice(-1)[0] : row.id;
         const ids = row.kind === 'chips' ? row.steps.flatMap((step) => step.ids) : [row.id];
-        const paths = rows[i + 1]?.kind === 'paths' && rows[i + 1].id === behind;
-        const settings = !side && row.kind !== 'heading' && chosen?.open && ids.includes(chosen.ids[0]) && (row.kind !== 'paths' || row.block.kind === 'choice');
+        const paths = (rows[i + 1]?.kind === 'paths' || rows[i + 1]?.kind === 'timeline') && rows[i + 1].id === behind;
+        const settings =
+          !side && row.kind !== 'heading' && chosen?.open && (row.kind === 'timeline' ? row.id === chosen.ids[0] || partsOf(row.block).includes(chosen.ids[0]) : ids.includes(chosen.ids[0]) && (row.kind !== 'paths' || row.block.kind === 'choice') && !(paths && rows[i + 1].kind === 'timeline' && behind === chosen.ids[0]));
         return (
           <React.Fragment key={`${row.kind}${row.id}`}>
             <div className="row">

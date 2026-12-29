@@ -22,6 +22,8 @@ import { useGlobalState } from '@src/GlobalStateProvider';
 import { arrivalOf, mapById } from '@utils/map/mapJobs';
 import { BUBBLE_LABELS, CHANNELS, FLASHES, TONES } from '@utils/dialogue/stepLabels';
 import { ScenePick } from './ScenePick';
+import { findBlock, locate } from '@utils/dialogue/blockTree';
+import { useScene } from './sceneContext';
 import { WhoField } from './WhoField';
 
 // The forms of what a scene does besides talking (H4.4); the scene page shows the one of the chosen step (H4.5).
@@ -45,7 +47,13 @@ export const Seconds = ({ label, value, onChange }: { label: string; value: numb
   </>
 );
 
-export const Waits = ({ value, onChange }: { value: boolean; onChange: (wait: boolean) => void }) => (
+/** Inside “at the same time” the question does not arise: each part has its time */
+export const useIsPart = (id: string) => {
+  const { blocks } = useScene().scene.source.conversation;
+  const list = locate(blocks, id)?.list;
+  return !!list && findBlock(blocks, list.block)?.kind === 'together';
+};
+export const Waits = ({ block, value, onChange }: { block: string; value: boolean; onChange: (wait: boolean) => void }) => useIsPart(block) ? null : (
   <label className="muted" title="Off: the scene goes on at once, so two things can happen together">
     <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} /> wait for it
   </label>
@@ -126,7 +134,7 @@ const Colour = ({ value, presets, onChange, last }: { value: number[]; presets: 
   );
 };
 
-const SCREEN_LABELS: Record<StudioScreenBlock['do'], string> = { dark: 'goes dark', normal: 'is back to normal', tone: 'takes a colour', flash: 'flashes', shake: 'shakes' };
+const SCREEN_LABELS: Record<StudioScreenBlock['do'], string> = { dark: 'goes dark', normal: 'is back to normal', tone: 'takes a colour', flash: 'flashes', shake: 'shakes', bars: 'gets black bars', bars_away: 'loses the black bars' };
 export const ScreenForm = ({ block, set }: Form<StudioScreenBlock>) => (
   <>
     <strong>The screen</strong>
@@ -152,8 +160,9 @@ export const ScreenForm = ({ block, set }: Form<StudioScreenBlock>) => (
       </>
     )}
     <span className="muted">in</span> <Seconds label="How long" value={block.seconds} onChange={(seconds) => set({ seconds })} />
-    <Waits value={block.wait} onChange={(wait) => set({ wait })} />
+    <Waits block={block.id} value={block.wait} onChange={(wait) => set({ wait })} />
     {(block.do === 'dark' || block.do === 'tone') && <span className="muted">— stays until “back to normal” or the end of the scene</span>}
+    {block.do === 'bars' && <span className="muted">— at the top and bottom, below the words; they stay until “bars away” or the end of the scene</span>}
   </>
 );
 
@@ -168,7 +177,7 @@ export const BubbleForm = ({ block, set }: Form<StudioBubbleBlock>) => (
         </option>
       ))}
     </select>
-    <Waits value={block.wait} onChange={(wait) => set({ wait })} />
+    <Waits block={block.id} value={block.wait} onChange={(wait) => set({ wait })} />
   </>
 );
 

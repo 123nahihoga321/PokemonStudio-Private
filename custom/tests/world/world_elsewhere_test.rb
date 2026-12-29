@@ -140,6 +140,7 @@ scene.('nowhere', [block('elsewhere', do: 'show', to: nil, seconds: 0), say, bac
 scene.('outside', [meanwhile(8, 8, 15), say, back, say])
 scene.('nearest', [meanwhile(9, 7), walk('@sailor', at(9, 5, 13)), say])
 scene.('this_one', [turn('this', { direction: 8 }), meanwhile(6, 6), turn('this', { direction: 4 }), appear('this', at(5, 5, 13)), say, back, turn('this', { direction: 6 }), say])
+scene.('skipped', [say, walk('doran', at(9, 12)), meanwhile(6, 6, seconds: 0.5), appear('vex', at(7, 6, 13)), changes(set(1)), say, back(seconds: 0.5), say, walk('player', { kind: 'steps', direction: 2, count: 2 })])
 scene.('question', [meanwhile(6, 6), block('choice', options: [{ text: 1, effects: [], blocks: [say] }, { text: 1, effects: [], blocks: [] }]), back, say])
 $file_texts[600_000] = { 1 => 'Words.' }
 $file_texts[720_000] = { 0 => 'Sailor' }
@@ -495,6 +496,17 @@ if ARGV.include?('bench')
   puts "INFO there and back, without files and pictures: #{((Process.clock_gettime(Process::CLOCK_MONOTONIC) - t) * 5).round(2)} ms"
   World.trace = true
 end
+# ---- skipped (H5.4) --------------------------------------------------------------------------------------------------------------------------------------------
+enter(12, 12)
+$visits = []
+World::Signals.subscribe(:'map.entered') { |s| $visits << s.subject }
+took = play(:skipped) do
+  Input.define_singleton_method(:press?) { |key| key == :X && !World::Scenes.at_once } if $said.any?
+end
+Input.define_singleton_method(:press?) { |*| false }
+capture { frames(20) }
+check('skipped: the player is where they walked to, on their own map, nothing was a visit, what changed has changed', took.positive? && $game_map.map_id == 12 && spot($game_player) == [12, 14] && $visits.empty? && World::State.get(World::Registry.instance[1]) == true && spot(who(:doran)) == [9, 12] && !World.elsewhere? && !$game_player.transparent && $said.size == 1 && clean?)
+
 studio = ARGV[3] && File.join(__dir__, 'elsewhere_studio.rb')
 load studio if studio && File.exist?(studio)
 puts $fails.zero? ? 'All tests of showing somewhere else passed' : "#{$fails} failure(s)"

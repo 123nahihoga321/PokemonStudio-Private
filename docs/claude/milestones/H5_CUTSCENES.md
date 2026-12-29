@@ -1,6 +1,6 @@
 # Habitat H5 — Cutscenes
 
-Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 done, playtested OK 2026-12-28 (section 18). H5.2 done, playtested OK 2026-12-28 (section 19). H5.3a, scenes that start in an area, done, playtested OK 2026-12-28 (section 20). H5.3b, the stage, done, playtested OK 2026-12-29 (section 21). H5.3c, "Try every start", built 2026-12-29 (section 22); the owner's playtest found that the stage did not know the people of a map beside this one: repaired the same day (H5.3c.1, section 23); both playtested OK 2026-12-29. H5.3d, "Elsewhere" ("Meanwhile, somewhere else"), built 2026-12-29 (section 24), waiting for the playtest. Then H5.4**; these sections say how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
+Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 done, playtested OK 2026-12-28 (section 18). H5.2 done, playtested OK 2026-12-28 (section 19). H5.3a, scenes that start in an area, done, playtested OK 2026-12-28 (section 20). H5.3b, the stage, done, playtested OK 2026-12-29 (section 21). H5.3c, "Try every start", built 2026-12-29 (section 22); the owner's playtest found that the stage did not know the people of a map beside this one: repaired the same day (H5.3c.1, section 23); both playtested OK 2026-12-29. H5.3d, "Elsewhere" ("Meanwhile, somewhere else"), built 2026-12-29 (section 24), playtested OK the same day. H5.4, at the same time, skipping and black bars, built 2026-12-29 (section 25), waiting for the playtest**; these sections say how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
 opened on a scene) and scenes that start in an area; H5.4 things at the same time, and skipping.
 Follows H4.4 (`H4_MEMORY_AND_CONSOLIDATION.md`, sections 8 and 19) and H4.5 (`H4_5_SCENE_PAGE.md`, section 4). H3 (schedules) comes next and uses the same walking.
 
@@ -471,6 +471,50 @@ signals, jobs, the stage, PSDK's map linker and path requests), the zone and the
 shows; nine more seeds were run once: at most two scenes in 250 differed, none because of this step — somebody whose place is the tile "Go to" puts the player on, somebody still on their way behind another, a companion whose tile is taken), five in `scene_play_checks.rb`; `custom/tests/render/elsewhere.tsx` (25); `custom/tests/scenes/elsewhere.mjs` (17, keyboard and mouse).
 **Untested until the playtest:** everything on the real screen (the moment of the cut, fog and panorama of the other map, weather, the sign with the name, a Pokémon that follows after the way back), how long a big map takes on the target PC, music from where it was.
 
+## 25. H5.4 as built: at the same time, skipping, black bars (2026-12-29)
+### At the same time
+**In Studio**
+- **Making one:** drop a step on the *middle* of another (its edges still mean before and behind); choose several (Shift+click) and press **⧉ At the same time**; or "/" › At the same time. Steps that cannot be in it (questions, battles, "Go to", changes, another scene, waits) go beside it as before.
+- **Its timeline** opens below the chip while it, or a part of it, is chosen, on the scene page and beside the stage. A row for each person, the camera, sound, the screen and the words. Drag a bar: it begins later. Let it go at the end of another bar (a line shows it): it begins **when that is over**,
+  and moves along when that gets longer. Drag it away again: half a second after, or before (below 0). The end of a camera, colour, picture or fade can be dragged. A click on a bar opens its ordinary settings, with "begins … s after …" on top and **Take out**. **Take apart** makes single steps of it again.
+- A dashed bar is a walk whose length nobody can know on the page; on the stage every length is known. Words are as long as it takes to read them.
+- On the stage it is one step; a chosen bar shows the moment of that part, and what the mouse does then becomes one more part behind it. ▶ On the map plays all of it together. As text: `[at the same time]` with the parts indented below it, `[at 0.5]`, `[after 1, -0.5]`.
+
+**Rules** (the same in the game and on the stage)
+- One person, the camera and the words do one thing at a time, in the order they begin. In a circle, or hanging on something that is gone: it begins with the step. A part never begins before the one it hangs on does.
+- **Words wait for the reader.** If the next words are due while a box is open, the clock stands still until it is read; whoever walks goes on.
+- "The camera looks at Vex" while he walks looks where he is just then; to keep him in the picture there is "follows".
+
+**In the data:** block `together` with `blocks`; each part has `start: { at, after? }` (seconds; `after` = the id of another part). A step taken out loses it.
+
+### Skipping
+- **Hold the menu key (X; V on the keyboard) for a second.** After a moment a ring in the top right corner fills; the screen goes dark for a fifth of a second, everything until the next question or battle, or the end, is done at once, and the picture comes back. A tap skips nothing and shows the key and "Hold to skip" for two seconds.
+  The key has to be let go before it counts again, so nobody who holds on skips what comes behind a question.
+- **"The player can skip it"** below the settings of every scene, also one in a line. Off: neither it nor a scene that plays it can be skipped while it is played; a scene around it is skipped up to there.
+- What happens at once: every change; people at the end of their ways (areas they would have crossed were crossed); camera, colour, picture, bars, music and background noise. Not heard or seen: sounds, jingles, cries, bubbles, hops, flashes, shaking, words.
+
+### Black bars
+Two more choices of "Screen": **gets black bars**, **loses the black bars** (also "/bars"). 11 % of the height each, above the map and below pictures and words. They stay through "Go to" and are gone at the end by themselves.
+
+**How it works (game)**
+- `World::Together` (821): each part runs through the ordinary methods in a fiber of its own, inside the one of the interpreter. PSDK's message stops the interpreter until it is read; here only its part waits (`Running#read`).
+- `World::Skip` (822) has only the key, the dark and the ring. While it is on, `World::Scenes.at_once` is true and the steps ask that: `world_wait` waits no frame, `world_stage_node` uses `finish`. **A new kind of step has to know what `at_once` means for it.**
+- `World::Stage.hurry` (everyone arrives), `bring_along` (who walks behind somebody goes along at once), `look_again`. `Walk#finish` leaves the trail of the whole way now; before, "Play from here" lost the guards who walk behind somebody. `World::Places.pass_over`, `put_down`: areas on the way, and a jump of the player.
+- What is done at once is done in the order in which it would have changed something (`each_in_order`, `Part#late?`), the same as `inOrder` in Studio (`src/utils/dialogue/together.ts`). **It exists twice: change both.**
+
+**Different from the spec**
+- The words "hold to skip" come at every tap, not once in a game: who taps wants to know. Nothing has to be saved for it.
+- No rule "shorter than 5 seconds: nothing to skip": how long words take is up to the reader, and skipping two lines does no harm.
+- The timeline has no ▶ of its own: ▶ On the map (stage) and ▶ Play from here do it.
+
+**Limits**
+- After skipping somebody may look another way than after watching (about 1 in 500 random scenes): which side they come from depends on whom they had to go round.
+- Somebody told to walk *to* a person who walks at the same time meets them where that one is when it is skipped; watched, that depends on how long the player reads.
+
+**Tests:** `custom/tests/world/world_together_test.rb` (PSDK's own message; 200 random scenes watched and skipped at a random frame, everything compared; 8 more seeds of 300 were run once), `together_studio.rb` (200 random scenes of Studio: the game shows what the stage shows; 7 more seeds were run once without a difference; and the scene made with the mouse, to
+the frame), one in `world_elsewhere_test.rb`; `custom/tests/render/together.tsx` (24; `yard.tsx` has the ground and people it shares with `scene_moments.tsx`); `custom/tests/scenes/together.mjs` (21, mouse and keyboard).
+**Untested until the playtest:** everything drawn (the ring, the dark, the key's picture, the bars and what is in front of them), closing PSDK's message box in the middle of a word, skipping over a real "Go to" and before a real battle, the feel of holding the key for a second, a gamepad.
+
 ## Not in H5
 A partner in battles; schedules, crowds, walking between maps (H3); zoom; weather and light as steps (world kit); several pictures at once; recorded voices; scenes during battles; using the timeline for screens (screen editor).
 
@@ -531,8 +575,11 @@ A partner in battles; schedules, crowds, walking between maps (H3); zoom; weathe
 8. Save after the scene, load: is all as it should be?
 
 ## Playtest H5.4
-1. Vex walks and the camera follows while the guards go round Doran. Write it without the timeline first, then with it. Which was easier?
+1. Vex walks and the camera follows while the guards go round Doran. Write it as single steps first, then drop them on each other. Which was easier?
 2. Make Vex's way longer: do the steps that hang on it move along?
 3. Words in the middle of it: read them slowly. Does anything run away from you?
 4. Skip the arrest at the start, in the middle, and with a question in it. Are the items, the quest and all people as after watching?
 5. Mash the talk key through a scene: is anything skipped that shouldn't be?
+6. Tap the menu key once in a scene: is "Hold to skip" shown with the right key? Is a second the right time?
+7. Black bars, two lines, a picture, bars away. Are the words in front of them?
+8. Switch "the player can skip it" off for one scene.

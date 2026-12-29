@@ -7,7 +7,8 @@ import { situationFor, situationOf } from '@utils/checkpoints/checkpointFacts';
 import { answerIn, collectFacts, type Situation } from '@utils/lines/situation';
 import { activePlace, presenceConditions, type MapThing } from '@utils/map/mapThings';
 import type { MemoryUse } from '@utils/quests/questUsage';
-import { listAt, locate } from './blockTree';
+import { findBlock, listAt, locate } from './blockTree';
+import { beginOrder } from './together';
 import { withPlayer } from '@utils/map/mapThings';
 
 // "Play this scene" (H4.5b): who the scene is about, what steps before the first one left behind, and what the author should know
@@ -112,7 +113,14 @@ const leave = (left: SceneBefore, block: StudioConversationBlock, conversations:
       return inside.length && peopleIn(block).some((who) => who.startsWith('+')) ? left : { ...left, stage: [...(left.stage ?? []), block] };
     case 'battle':
       return backFirst(left, block.id);
+    case 'together': {
+      // people and the camera by the game, in the order it all would have been over; the rest as anywhere
+      const known = inside.length ? block.blocks.filter((part) => !peopleIn(part).some((who) => who.startsWith('+'))) : block.blocks;
+      const moved = { ...left, stage: [...(left.stage ?? []), { ...block, blocks: known }] };
+      return beginOrder(block.blocks).reduce((now, part) => (['screen', 'picture', 'sound', 'line'].includes(part.kind) ? leave(now, part, conversations, inside, map) : now), moved as SceneBefore);
+    }
     case 'screen':
+      if (block.do === 'bars' || block.do === 'bars_away') return { ...left, bars: block.do === 'bars' ? true : undefined };
       if (block.do === 'dark' || block.do === 'tone') return { ...left, screen: block };
       return block.do === 'normal' ? { ...left, screen: undefined } : left;
     case 'picture':
@@ -145,9 +153,14 @@ export const leftBefore = (blocks: Blocks, id: string, conversations: Conversati
   return Object.fromEntries(Object.entries(left).filter(([, value]) => value !== undefined && !(Array.isArray(value) && !value.length)));
 };
 
+/** A part of “at the same time” cannot be the beginning: the step it is in */
+const wholeOf = (blocks: Blocks, id: string) => {
+  const list = locate(blocks, id)?.list;
+  return list && findBlock(blocks, list.block)?.kind === 'together' ? list.block : id;
+};
 /** The block "from here" begins with: the first of the chosen steps, or the first behind the chosen answer */
 export const firstOf = (blocks: Blocks, chosen: { ids: string[]; path?: number }): string | undefined =>
-  chosen.path === undefined ? chosen.ids[0] : listAt(blocks, { block: chosen.ids[0], path: chosen.path })?.[0]?.id;
+  chosen.path === undefined ? wholeOf(blocks, chosen.ids[0]) : listAt(blocks, { block: chosen.ids[0], path: chosen.path })?.[0]?.id;
 
 // ---- what to know before it starts -----------------------------------------------------------------------------------------------
 

@@ -2,12 +2,12 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { getUntrackedObject } from 'react-tracked';
 import type { ScenePlay } from '@hooks/useScenePlay';
 import { DRAFT, headingField, PAGE, useSceneEditing, type Chosen, type SceneActions, type SceneSource } from '@hooks/useSceneEditing';
-import { findBlock, listAt, locate, type ListRef, type Place } from '@utils/dialogue/blockTree';
+import { findBlock, joinSteps, listAt, locate, type ListRef, type Place } from '@utils/dialogue/blockTree';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { sceneMoments, type MomentNote } from '@utils/dialogue/sceneMoments';
 import { wholeSteps } from '@utils/dialogue/sceneRows';
 import { personName } from '@utils/dialogue/stepLabels';
-import { SceneProvider, type DropMark, type SceneView } from './sceneContext';
+import { SceneProvider, useScene, type DropMark, type SceneView } from './sceneContext';
 import { usePlaceName } from './SceneBlocks';
 import { ScenePageStyle } from './ScenePageStyle';
 import { StepList } from './StepList';
@@ -222,7 +222,11 @@ export const ScenePage = ({ source, inline, request, actions, play, onChosen, wa
   }, []);
 
   // dragging: the page finds out what is under the mouse, so rows need no handlers of their own
-  const target = (e: React.DragEvent): { mark: DropMark; place: Place } | undefined => {
+  const target = (e: React.DragEvent): { mark: DropMark; place?: Place } | undefined => {
+    const { blocks } = source.conversation;
+    const canJoin = (onto: string) => !!joinSteps(blocks, dragged.current, () => '', onto);
+    const timeline = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-together]')?.dataset.together : undefined;
+    if (timeline) return canJoin(timeline) ? { mark: { onto: timeline } } : undefined;
     const over = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-step], [data-end]') : null;
     if (!over || !page.current?.contains(over)) return undefined;
     const { end, step, ids = '' } = over.dataset;
@@ -236,6 +240,9 @@ export const ScenePage = ({ source, inline, request, actions, play, onChosen, wa
     const at = locate(source.conversation.blocks, step);
     if (!at) return undefined;
     const box = over.getBoundingClientRect();
+    // on the middle of a chip: at the same time (H5.4); beside it: before or behind it
+    const part = (e.clientX - box.left) / box.width;
+    if (over.classList.contains('chip') && part > 0.28 && part < 0.72 && canJoin(step)) return { mark: { onto: step } };
     const before = over.classList.contains('chip') ? e.clientX < box.left + box.width / 2 : e.clientY < box.top + box.height / 2;
     const whole = ids.split(',');
     return { mark: { id: step, side: before ? 'before' : 'after' }, place: { list: at.list, after: before ? at.items[at.index - 1]?.id ?? null : whole[whole.length - 1] } };
@@ -271,7 +278,8 @@ export const ScenePage = ({ source, inline, request, actions, play, onChosen, wa
           const found = dragged.current.length ? target(e) : undefined;
           if (!found) return;
           e.preventDefault();
-          act.moveTo(dragged.current, found.place);
+          if (found.place) act.moveTo(dragged.current, found.place);
+          else if ('onto' in found.mark) act.together(dragged.current, found.mark.onto);
         }}
         onDragEnd={() => {
           dragged.current = [];
@@ -294,16 +302,41 @@ export const ScenePage = ({ source, inline, request, actions, play, onChosen, wa
           )}
           <StepList list={null} blocks={shown} width={writing - (inline ? 0 : 24)} />
           {!side && <ExtraList />}
+          {!side && <SkipField />}
         </div>
         {side && (
           <div className="side">
             <StepSettings />
             <ExtraList />
+            <SkipField />
             <Keys open={source.conversation.blocks.length < 3} />
           </div>
         )}
       </ScenePageStyle>
     </SceneProvider>
+  );
+};
+
+/** Can the player skip it? (H5.4) Yes, unless the author says no for one */
+const SkipField = () => {
+  const { scene } = useScene();
+  const { conversation } = scene.source;
+  if (!conversation.blocks.length) return null;
+  return (
+    <label className="muted skip" title="By holding the menu key for a second. Everything until the next question or battle is then done at once: what the scene changes, and where everybody is, is the same as after watching">
+      <input
+        type="checkbox"
+        checked={conversation.skip !== false}
+        onChange={(e) =>
+          scene.act.edit((blocks, ids) => {
+            const { skip: _, ...rest } = ids.conversation;
+            ids.conversation = e.target.checked ? rest : { ...rest, skip: false };
+            return blocks;
+          })
+        }
+      />{' '}
+      the player can skip it
+    </label>
   );
 };
 

@@ -511,4 +511,119 @@ export const ScenePageStyle = styled.div<{ $side: number }>`
   && .chip.drop-after {
     box-shadow: 3px 0 0 var(--primary);
   }
+  && .chip.drop-onto,
+  .together.drop-onto {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+
+  /* at the same time (H5.4) */
+  .together {
+    position: relative;
+    margin: 2px 4px 8px 16px;
+    padding: 4px 6px 6px;
+    border-radius: 8px;
+    border-left: 2px solid var(--primary);
+    background: var(--panel);
+    overflow: hidden;
+  }
+  .together .axis {
+    position: relative;
+    height: 16px;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .together .axis span {
+    position: absolute;
+    padding-left: 3px;
+    border-left: 1px solid var(--line);
+  }
+  .together-row {
+    position: relative;
+    border-top: 1px solid var(--line);
+  }
+  .together-row .who {
+    position: absolute;
+    left: 0;
+    top: 4px;
+    padding-right: 6px;
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  && .part {
+    position: absolute;
+    height: 22px;
+    padding: 0 8px 0 5px;
+    border-radius: 5px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--text);
+    font-size: 11px;
+    line-height: 19px;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+  && .part.hangs {
+    border-left: 3px solid var(--primary);
+  }
+  && .part.unknown {
+    border-style: dashed;
+  }
+  && .part.wrong {
+    border-color: var(--warning);
+    color: var(--warning);
+  }
+  && .part.picked {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+  }
+  && .part.dragged {
+    z-index: 2;
+    cursor: grabbing;
+    opacity: 0.85;
+  }
+  .part .grip {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 7px;
+    cursor: ew-resize;
+    border-right: 3px solid var(--line);
+  }
+  .together .hang {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-left: 2px solid var(--primary);
+    pointer-events: none;
+  }
+  .together-foot {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+    font-size: 11px;
+  }
+  .part-start {
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  .skip {
+    display: block;
+    margin: 12px 0 0 12px;
+    font-size: 12px;
+  }
 `;

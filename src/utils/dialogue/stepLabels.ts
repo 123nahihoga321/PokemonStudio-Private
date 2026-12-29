@@ -7,6 +7,7 @@ import { describeCondition, describeEffect } from '@components/world/event/comma
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { createBlock, type ConversationIds } from './blockTree';
 import { headingWords, type Step } from './sceneRows';
+import { beginOrder } from './together';
 
 // The one list of what a scene can do, for the chips of the scene page and for its menu ("/"). A new kind of block adds its icon and
 // name to STEP_LABELS, its shortest words to `chipOf`, and one or more entries to STEP_MENU.
@@ -36,6 +37,7 @@ export const STEP_LABELS: Record<StudioConversationBlockKind, { icon: string; na
   pose: { icon: '🧎', name: 'Pose' },
   camera: { icon: '🎥', name: 'Camera' },
   elsewhere: { icon: '◫', name: 'Meanwhile' },
+  together: { icon: '⧉', name: 'At the same time' },
 };
 /** Somebody comes along with the player, or stays behind: a change like others, but one about people */
 const ALONG = '👣';
@@ -116,6 +118,8 @@ export const chipOf = ({ block, through }: Step, names: StepNames): { icon: stri
         tone: say(toneName(block.color) ?? 'colour', '◐'),
         flash: say('flash', '⚡'),
         shake: say('shake', '≋'),
+        bars: say('black bars', '▬'),
+        bars_away: say('bars away', '▭'),
       }[block.do];
     case 'bubble':
       return say(who(block.who, names) || BUBBLE_LABELS[block.emotion].split(' ').slice(1).join(' '), BUBBLE_LABELS[block.emotion].split(' ')[0]);
@@ -150,6 +154,11 @@ export const chipOf = ({ block, through }: Step, names: StepNames): { icon: stri
       return say(`${block.do === 'follow' ? 'follows ' : ''}${targetName(block.to, names)}${block.wait ? '' : ' …'}`);
     case 'elsewhere':
       return say(block.do === 'back' ? 'back to the player' : `meanwhile: ${(block.to && names.place(block.to)) || '?'}`);
+    case 'together': {
+      const parts = beginOrder(block.blocks).map((part) => (part.kind === 'line' ? { icon: '❝', text: 'words' } : chipOf({ ids: [part.id], block: part }, names)));
+      const shown = parts.slice(0, 3).map(({ icon: own, text }) => `${own} ${text}`);
+      return say(parts.length ? `${shown.join(' + ')}${parts.length > 3 ? ` + ${parts.length - 3} more` : ''}` : 'nothing yet');
+    }
     case 'line':
     case 'choice':
       return say(STEP_LABELS[block.kind].name);
@@ -221,6 +230,8 @@ export const STEP_MENU: MenuEntry[] = [
   { id: 'picture_off', group: 'Show', icon: '▣', name: 'Picture away', words: 'image hide remove', make: block('picture', { do: 'hide' }) },
   { id: 'tone', group: 'Show', icon: '◐', name: 'Screen takes a colour', words: 'tone tint night sunset memory grey color', make: screen('tone', { color: TONES.night.color }) },
   { id: 'flash', group: 'Show', icon: '⚡', name: 'Flash', words: 'lightning screen', make: screen('flash', { color: FLASHES.white.color, seconds: 0.3 }) },
+  { id: 'bars', group: 'Show', icon: '▬', name: 'Black bars', words: 'cinema film letterbox widescreen cutscene screen', make: screen('bars') },
+  { id: 'bars_away', group: 'Show', icon: '▭', name: 'Black bars away', words: 'cinema film letterbox remove', make: screen('bars_away') },
   { id: 'shake', group: 'Show', icon: '≋', name: 'Shake', words: 'earthquake screen', make: screen('shake', { power: 5 }) },
 
   {
@@ -232,6 +243,7 @@ export const STEP_MENU: MenuEntry[] = [
   { id: 'wild', group: 'Change the world', icon: '⚔', name: 'Battle with a wild Pokémon', words: 'fight pokemon', make: block('battle', { with: 'wild' }) },
   { id: 'effects', group: 'Change the world', icon: '✦', name: 'Give, take or change something', words: 'effects item money quest flag meter fact badge heal set then', make: block('effects') },
 
+  { id: 'together', group: 'Order', icon: '⧉', name: 'At the same time', words: 'together timeline parallel at once simultaneously while', make: block('together') },
   { id: 'heading', group: 'Order', icon: '#', name: 'Heading: names what follows', words: 'label part title chapter #', special: 'heading' },
   { id: 'branch', group: 'Order', icon: '◇', name: 'If / else', words: 'condition when branch', make: block('branch') },
   { id: 'jump', group: 'Order', icon: '↩', name: 'Back to a heading', words: 'jump repeat again loop label', make: block('jump') },

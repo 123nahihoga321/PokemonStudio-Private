@@ -9,7 +9,7 @@ import {
   type StudioLineBlock,
 } from '@modelEntities/conversation';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
-import { ConversationIds, conversationLabels, findBlock, insertAt, isPlace, listAt, locate, moveBlocksTo, removeBlocks, updateBlock, type Place } from '@utils/dialogue/blockTree';
+import { ConversationIds, conversationLabels, findBlock, insertAt, isPlace, joinSteps, listAt, locate, moveBlocksTo, removeBlocks, splitTogether, updateBlock, type Place } from '@utils/dialogue/blockTree';
 import type { ConversationProblem } from '@utils/dialogue/conversationProblems';
 import type { ScriptProblem } from '@utils/dialogue/conversationScript';
 import { headingLabel, moveSteps, stepsBetween, wholeSteps } from '@utils/dialogue/sceneRows';
@@ -139,7 +139,10 @@ export const useSceneEditing = (source: SceneSource) => {
       return from.conversation.character ? { type: 'character', character: from.conversation.character } : { type: 'narrator' };
     };
     /** An empty line to write in */
-    const writeAt = (place: Place, more: Partial<Draft> = {}) => {
+    const writeAt = (wanted: Place, more: Partial<Draft> = {}) => {
+      // “at the same time” has no lines to write in: behind it
+      const around = wanted.list && locate(now.current.source.conversation.blocks, wanted.list.block);
+      const place = around && around.items[around.index].kind === 'together' ? { list: around.list, after: around.items[around.index].id } : wanted;
       setDraft({ place, speaker: speakerAt(place), emotion: '', ...more });
       focus(DRAFT);
     };
@@ -271,9 +274,13 @@ export const useSceneEditing = (source: SceneSource) => {
       const make = entry.make;
       if (!make) return undefined;
       const speaker = speakerAt(place);
+      // a new part begins when the one it was added to is over
+      const inside = !!place.list && findBlock(scene.blocks, place.list.block)?.kind === 'together';
+      const { after } = place;
+      const placed = (list: Block[]) => (inside && after ? list.map((block) => ({ ...block, start: { at: 0, after } })) : list);
       // the same ids are handed out again when the scene changes
       const made = make(new ConversationIds(scene)).map(({ id }) => id);
-      edit((all, ids) => insertAt(removeBlocks(all, gone), place, make(ids)));
+      edit((all, ids) => insertAt(removeBlocks(all, gone), place, placed(make(ids))));
       choose({ ids: made, anchor: made[0], open });
       if (replaced) writeAt({ list: place.list, after: made[made.length - 1] }, { speaker });
       else {
@@ -374,6 +381,7 @@ export const useSceneEditing = (source: SceneSource) => {
         const line = at?.items[at.index];
         if (!at || line?.kind !== 'line') return;
         const { speaker } = line;
+        if (at.list && findBlock(blocks, at.list.block)?.kind === 'together') return void say(id, [value]);
         if (!value.trim()) {
           // an empty line at the end of a path: out of it
           if (!at.list || at.index < at.items.length - 1) return;
@@ -488,6 +496,33 @@ export const useSceneEditing = (source: SceneSource) => {
         choose({ ids, anchor: ids[0] });
         focus(PAGE);
       },
+      /** The chosen steps at the same time, or some with the one they are dropped on (H5.4). Nothing happens when one of them cannot be */
+      together: (ids: string[], onto?: string) => {
+        flush();
+        const { source: from } = now.current;
+        const trial = joinSteps(from.conversation.blocks, ids, () => nameOfId(0), onto);
+        if (!trial) return;
+        edit((blocks, all) => joinSteps(blocks, ids, () => all.block(), onto)?.blocks ?? blocks);
+        choose({ ids: [trial.id], anchor: trial.id, open: true });
+        focus(PAGE);
+      },
+      split: (id: string) => {
+        const { source: from } = now.current;
+        const block = findBlock(from.conversation.blocks, id);
+        edit((blocks) => splitTogether(blocks, id));
+        if (block?.kind === 'together' && block.blocks[0]) choose({ ids: block.blocks.map((part) => part.id), anchor: block.blocks[0].id });
+        focus(PAGE);
+      },
+      /** A part of “at the same time” as a step of its own behind it */
+      takeOut: (id: string) => {
+        const { source: from } = now.current;
+        const list = locate(from.conversation.blocks, id)?.list;
+        const around = list && locate(from.conversation.blocks, list.block);
+        if (!around) return;
+        edit((blocks) => moveBlocksTo(blocks, [id], { list: around.list, after: around.items[around.index].id }));
+        choose({ ids: [id], anchor: id, open: true });
+        focus(PAGE);
+      },
       removeChosen: () => {
         const { chosen: which, source: from } = now.current;
         if (!which) return;
@@ -496,7 +531,9 @@ export const useSceneEditing = (source: SceneSource) => {
         const at = locate(from.conversation.blocks, ids[0]);
         const near = at && (at.items[at.index - 1] ?? at.items.find(({ id }) => !ids.includes(id)));
         edit((blocks) => removeBlocks(blocks, ids));
-        choose(near && { ids: wholeSteps(from.conversation.blocks, [near.id]), anchor: near.id });
+        // of “at the same time” that is open: it stays open
+        const inside = at?.list && findBlock(from.conversation.blocks, at.list.block)?.kind === 'together' ? at.list.block : undefined;
+        choose(inside ? { ids: [inside], anchor: inside, open: true } : near && { ids: wholeSteps(from.conversation.blocks, [near.id]), anchor: near.id });
         focus(PAGE);
       },
       chosenStep: () => now.current.chosen?.ids[0],

@@ -13,6 +13,7 @@ import { companionsIn, companionsOf, joining } from '@utils/memory/companions';
 import type { Tile } from '@utils/map/mapEdits';
 import { withSpot } from '@utils/map/mapEdits';
 import { BY, groundOf, straight, type Step } from '@utils/map/paths';
+import { inOrder } from './together';
 import { secondsOf, wayThrough } from './walks';
 
 // Where people are at each step of a scene (Habitat H5.1), as far as that is certain without playing it: somebody with one place who is
@@ -257,6 +258,12 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
         case 'scene':
           state = { at: new Map(), unsure: true, map: state.map, away: showsElsewhere(block.scene) ? 'unsure' : state.away };
           break;
+        case 'together': {
+          const parts: StudioConversationBlock[] = [];
+          inOrder(block.blocks, () => 60, (part) => parts.push(part)); // the lengths are not certain here
+          state = play(parts, state);
+          break;
+        }
         case 'end':
           return state;
         default: {

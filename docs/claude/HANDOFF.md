@@ -67,7 +67,11 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **H5.3a, scenes that start in an area, "The player is in …": done, playtested OK 2026-12-28** (same file, section 20).
 - **H5.3b, the stage (the map view opened on a scene): done, playtested OK 2026-12-29** (same file, section 21).
 - **H5.3c, "Try every start", and H5.3c.1, maps side by side: done, playtested OK 2026-12-29** (same file, sections 22 and 23).
-- **H5.3d, "Meanwhile, somewhere else": built 2026-12-29, waiting for the owner's playtest** (same file, section 24; "Playtest H5.3d" near the end). **Next, in a new chat: H5.4** (at the same time, skipping, black bars; sections 6 and 8).
+- **H5.3d, "Meanwhile, somewhere else": done, playtested OK 2026-12-29** (same file, section 24). H5.3 is done.
+- **H5.4, at the same time, skipping, black bars: built 2026-12-29, waiting for the owner's playtest** (same file, section 25; "Playtest H5.4" at the end). It is the last part of H5. **Then:** the owner builds one or two Act 1 scenes as a test, then H3 (schedules), its spec first, in a new chat.
+- **At the same time (H5.4):** fork 821 (`World::Together`), Studio `together.ts` and `TogetherLine.tsx`. **The order in which parts change something exists twice** (`each_in_order` / `inOrder`): change both; `together_studio.rb` fails when they differ. What can be a part: `TOGETHER_KINDS` (Studio) and `KINDS` (821).
+  In a list inside "at the same time" there is no empty line to write in: `writeAt` goes behind it.
+- **Skipping (H5.4):** fork 822 (`World::Skip`) only has the key and the ring; the steps ask `World::Scenes.at_once`. Every new kind of step needs its answer: wait for nothing, show nothing, leave the same as watching. `world_together_test.rb` compares watched and skipped: add the new step to its `step`.
 - **Another place without the player (H5.3d):** fork 820 (`World::Elsewhere`) puts a second `Game_Map` in place of the first. In the game "the map" of a question or a quest is `World.map_id`, never `$game_map.map_id`; whatever looks at the player every frame needs `return if World.elsewhere?`; a module that
   keeps something about the current map has to be in `Elsewhere::PARTS`. In Studio: `State.away` of `stageMoments.ts` (the rules exist twice, `elsewhere_studio.rb` fails when they differ).
 - **Maps side by side (H5.3c.1):** the game has people near the border of a linked map on this one too. In Studio ask `peopleAround`, not `peopleOn`, and `groundAround`, not `groundOf`, for anybody but the player.
@@ -137,7 +141,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   graphs in a real Chromium; `CHROMIUM` = path of the browser, `PLAYWRIGHT` = a file next to a global playwright's node_modules)
 - `node custom/tests/scenes/run.mjs [screenshot folder]` (the scene page in Chromium; before `custom/tests/world/run.sh`, which plays what it wrote)
 - `node custom/tests/scenes/stage.mjs [screenshot folder]` (people and camera in a scene, in Chromium; before `custom/tests/world/run.sh`, which plays what it wrote). Use a complete Chromium (`CHROMIUM`): the headless shell has no clipboard.
-- `node custom/tests/scenes/along.mjs`, `starts.mjs`, `arrange.mjs`, `every.mjs`, `elsewhere.mjs [screenshot folder]` (coming along; scenes that start in an area; the stage with the mouse; "Try every start"; another place without the player; also before `run.sh`)
+- `node custom/tests/scenes/along.mjs`, `starts.mjs`, `arrange.mjs`, `every.mjs`, `elsewhere.mjs`, `together.mjs [screenshot folder]` (coming along; scenes that start in an area; the stage with the mouse; "Try every start"; another place without the player; at the same time; also before `run.sh`)
 - `world/run.sh` stops at the first file with a failure, also a timing check: on a slow machine run it without `set -e`, else later files are silently left out.
 - `npm i --no-save esbuild playwright && node custom/tests/map/run.mjs [screenshot folder]` (the map view in Chromium; run it before
   `custom/tests/world/run.sh`, which plays what it saved). Close other programs first: the speed checks are sensitive.

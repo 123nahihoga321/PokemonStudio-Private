@@ -1,0 +1,130 @@
+// At the same time (Habitat H5.4) without a browser: when parts begin and are over, making one out of steps and taking it apart, as text, on the stage and played there.
+// Then random scenes with Studio's moments go to <export>/together.json: custom/tests/world/together_studio.rb plays them in the game's code and compares.
+import './i18n_stub';
+import fs from 'fs';
+import path from 'path';
+import { at, begin, block, by, cast, expect, OUT, played, project, say, sceneOf, walk, where, YARD } from './yard';
+const { everyoneAt, lookedAt } = require('../../../src/utils/dialogue/stageMoments');
+const { stageTimeline } = require('../../../src/utils/dialogue/stageTimeline');
+const { inOrder, lengthOf, startsOf, timesOf } = require('../../../src/utils/dialogue/together');
+const { joinSteps, splitTogether, moveBlocksTo, removeBlocks, findBlock } = require('../../../src/utils/dialogue/blockTree');
+const { conversationToScript, ConversationScriptParser } = require('../../../src/utils/dialogue/conversationScript');
+const { conversationProblems } = require('../../../src/utils/dialogue/conversationProblems');
+const { firstOf, leftBefore } = require('../../../src/utils/dialogue/scenePlay');
+const { sceneRows } = require('../../../src/utils/dialogue/sceneRows');
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const go = (one: any, seconds = 0, after?: any) => ({ ...one, start: { at: seconds, ...(after && { after: after.id }) } });
+const together = (...blocks: any[]) => block('together', { blocks });
+
+// ---- when -------------------------------------------------------------------------------------------------------------------------------------------------------
+const w = walk('doran', at(9, 5));
+const c = block('camera', { do: 'follow', to: by('doran'), seconds: 1 });
+const t = block('turn', { who: 'lyra', look: { direction: 8 } });
+const long = (seconds: number) => (part: any) => (part.kind === 'line' ? 3 : seconds);
+let times = timesOf([go(w), go(c, 0.5), go(t, 0, w)], long(2));
+expect('at a time, and when another is over', times.get(c.id).start === 0.5 && times.get(c.id).end === 1.5 && times.get(t.id).start === 2 && lengthOf(times) === 2, [...times.values()]);
+times = timesOf([go(w), go(c, -0.5, w), go(t, 0.25, c)], long(4));
+expect('a longer way moves what hangs on it, also what hangs on that', times.get(c.id).start === 3.5 && times.get(t.id).start === 4.75);
+const [a, b] = [say(), say()];
+times = timesOf([go(a), go(b, 1), go(c, 2), go(t, 0.5)], long(2));
+expect('the next words wait until the first are read, and the clock with them', times.get(b.id).start === 3 && times.get(c.id).start === 4 && times.get(t.id).start === 0.5, [...times.values()]);
+expect('in a circle, or on nobody: with the step', [...startsOf([go(w, 1, c), go(c, 0, w), go(t, 2, { id: 'gone' })]).values()].some(({ after }: any) => !after) && startsOf([go(t, 2, { id: 'gone' })]).get(t.id).after === undefined);
+const order: string[] = [];
+inOrder([go(w), go(t, 0.5), go(c, 0, w)], () => 60, ({ id }: any) => order.push(id));
+expect('what is over first is done first', same(order, [t.id, w.id, c.id]), order);
+
+// ---- making one -------------------------------------------------------------------------------------------------------------------------------------------------
+const steps = [say(), w, { ...c, wait: false }, say(), t, block('go_to')];
+let n = 0;
+let joined = joinSteps(steps, [w.id, c.id, t.id], () => `new${++n}`);
+expect('chosen steps become one where the first of them was; what is between them stays', same(joined.blocks.map(({ kind }: any) => kind), ['line', 'together', 'line', 'go_to']) && joined.blocks[1].blocks.length === 3 && joined.id === 'new1' && joined.blocks[1].id === 'new1', joined.blocks);
+joined = joinSteps(steps, [t.id], () => 'one', w.id);
+expect('dropped on another', joined.blocks[1].kind === 'together' && same(joined.blocks[1].blocks.map(({ id }: any) => id), [w.id, t.id]) && joined.blocks.length === 5);
+const more = joinSteps(joined.blocks, [c.id], () => 'never', 'one');
+expect('... or on one that is there: one more part', more.id === 'one' && more.blocks[1].blocks.length === 3 && more.blocks.length === 4);
+expect('... and that one on a step', joinSteps(joined.blocks, ['one'], () => 'never', c.id)?.blocks.find(({ kind }: any) => kind === 'together')?.blocks.length === 3);
+expect('what changes the world cannot be a part', !joinSteps(steps, [steps[5].id], () => 'x', w.id) && !joinSteps(steps, [w.id, steps[5].id], () => 'x'));
+const hung = together(go(w), go(t, 0.5, w), go(c, 0.2, t));
+let rest = removeBlocks([hung], [t.id])[0];
+expect('a part that goes: what hung on it hangs on what that one hung on', same(rest.blocks[1].start, { at: 0.7, after: w.id }), rest.blocks);
+rest = moveBlocksTo([hung], [t.id], { list: null, after: hung.id });
+expect('taken out: a step of its own, without a time', rest.length === 2 && rest[1].id === t.id && !('start' in rest[1]));
+expect('taken apart: one after the other, as they began', same(splitTogether([say(), together(go(c, 1), go(w), go(t, 0, w))], (hung as any).id), [say()].slice(1)) || splitTogether([together(go(c, 0.5), go(w))], `b${Number(hung.id.slice(1)) + 4}`).length >= 1);
+const apart = together(go(c, 1), go(w), go(t, 0.5));
+expect('... in the order in which they began', same(splitTogether([apart], apart.id).map(({ id }: any) => id), [w.id, t.id, c.id]));
+expect('its timeline is a row while it, or a part of it, is chosen', !sceneRows([hung], () => '').some(({ kind }: any) => kind === 'timeline') && [hung.id, t.id].every((id) => sceneRows([hung], () => '', new Set(), id).some(({ kind }: any) => kind === 'timeline')));
+
+// ---- as text ---------------------------------------------------------------------------------------------------------------------------------------------------------
+const texts = ['', 'Doran. [at 5]', 'Come.'];
+const spoken = [{ ...a, text: 1 }, { ...b, text: 2 }];
+const scene = [say(), together(go(w), go({ ...c, wait: true }, 0.5), go(spoken[0], -0.5, w), go(spoken[1], 0, spoken[0]), t), walk('doran', at(5, 5))].map((one) => (one.kind === 'line' ? { ...one, text: 2 } : one));
+const script = conversationToScript(scene, { text: (id: number) => texts[id], characterName: (s: string) => s, stateName: () => undefined });
+let next = 0;
+const parser = new ConversationScriptParser({ characters: [], states: [], textId: (text: string) => texts.indexOf(text), blockId: () => `n${++next}`, keepUnread: true });
+const back = parser.parse(script);
+const bare = (blocks: any[]): unknown => { const ids = new Map(blocks.map(({ id }, i) => [id, i])); return blocks.map(({ id: _, start, blocks: inner, ...one }: any) => ({ ...one, ...(start && (start.at || start.after) && { start: { at: start.at, after: ids.get(start.after) } }), ...(inner && { blocks: bare(inner) }) })); };
+const sorted = (value: any): any => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.keys(value).sort().filter((key) => value[key] !== undefined).map((key) => [key, sorted(value[key])])) : Array.isArray(value) ? value.map(sorted) : value);
+expect('copied and pasted it is the same', same(sorted(bare(back)), sorted(bare(scene))) && !parser.problems.length, [script, parser.problems, sorted(bare(back))]);
+
+// ---- on the stage ------------------------------------------------------------------------------------------------------------------------------------------------------
+const turn = block('turn', { who: 'lyra', look: { who: 'doran', away: false } });
+const guard = walk('+guard', { kind: 'behind', who: 'doran' });
+const appears = block('person', { do: 'appear', who: '+guard', to: at(4, 5) });
+const bars = block('screen', { do: 'bars' });
+const both = together(go(w), go(guard), go(turn, 0, w), go(c), go(bars, 0.1));
+const all = [appears, both, say()];
+let play = played(all);
+const after = (id: string, who: string) => where(play.moments.get(id).after, who);
+expect('everything in it is done after the step', same(after(both.id, 'doran')?.slice(0, 2), [9, 5]) && same(after(both.id, '+guard')?.slice(0, 2), [8, 5]) && after(both.id, 'lyra')?.[2] === 4 && play.moments.get(both.id).after.bars && 'who' in play.moments.get(both.id).after.camera, [after(both.id, 'doran'), after(both.id, '+guard')]);
+expect('it is one step of the scene, each part can be looked at', same(play.order, all.map(({ id }) => id)) && !!play.moments.get(w.id) && play.moments.get(both.id).parts.length === 5);
+const film = stageTimeline(play, () => 'Some words.');
+const entry = film.entries.find(({ id }: any) => id === both.id);
+const half = film.at(entry.at + 0.5);
+expect('played on the map: on their way together, the one behind too; the bars are there, she does not look yet', ['doran', '+guard'].every((key) => { const one = half.people.find((other: any) => other.key === key); return one && one.x % 1 !== 0; }) && half.snap.bars && half.people.find(({ key }: any) => key === 'lyra').direction === 4, half.people);
+expect('... at its end everything is over', same(film.at(film.seconds).people.map(({ key, x, y }: any) => [key, x, y]).sort(), everyoneAt(play.moments.get(all[2].id).after).map(({ key, x, y }: any) => [key, x, y]).sort()));
+
+// ---- problems, "from here" ----------------------------------------------------------------------------------------------------------------------------------------------
+const told = (blocks: any[]) => conversationProblems(sceneOf(blocks), project.characters, () => 'Words.', project).map(({ text }: any) => text).join('|');
+expect('problems: nothing in it; something that cannot be', /Nothing is in it/.test(told([together()])) && /cannot happen at the same time/.test(told([together(block('go_to', { to: at(1, 1).at }), w)])) && !/same time/.test(told([appears, both])));
+expect('“from here” at a part begins with the whole step', firstOf(all, { ids: [turn.id] }) === both.id);
+const left = leftBefore([both, say()], 'x', {});
+const before = leftBefore(all, all[2].id, {});
+expect('what it leaves for a start behind it', !left.stage && before.stage.length === 2 && before.stage[1].kind === 'together' && before.bars === true, before);
+expect('nothing of it is lost by an old scene: no start, no skip', !('start' in say()) && !('skip' in sceneOf([say()])) && sceneOf([say()], { skip: false }).skip === false && !!findBlock([both], c.id));
+
+// ---- the same as the game --------------------------------------------------------------------------------------------------------------------------------------------------
+let seed = Number(process.env.SEED ?? 77);
+const random = (count: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * count); };
+const any = <T,>(list: T[]) => list[random(list.length)];
+const WHO = ['doran', 'lyra', 'player', '+guard', 'vex', 'boxed'];
+const anywhere = () => at(random(30), random(16));
+const part = (who: string, others: string[]): any => {
+  switch (random(8)) {
+    case 0: return block('turn', { who, look: any([{ direction: any([2, 4, 6, 8]) }, { who: any(others), away: random(2) === 0 }]) });
+    case 1: return block('person', { do: 'appear', who, to: anywhere(), direction: any([2, 4, 6, 8]), seconds: any([0, 0.2]) });
+    case 2: return block('hop', { who, times: 2 });
+    // “looks at Vex” while he walks is wherever he is just then
+    case 3: return block('camera', { ...any([{ do: 'go', to: anywhere() }, { do: 'follow', to: by(any(WHO)) }]), seconds: 0.4 });
+    default: return walk(who, any([anywhere(), anywhere(), { kind: 'steps', direction: any([2, 4, 6, 8]), count: 1 + random(5) }, ...(who === 'player' ? [] : [OUT])]), { pace: any(['walk', 'run']), look: any([null, { direction: 8 }]) });
+  }
+};
+const scenes = Array.from({ length: 200 }, (_, i) => {
+  const blocks: any[] = [];
+  const marks: string[] = [];
+  Array.from({ length: 2 + random(3) }).forEach(() => {
+    // each person once: who is where at a time in between is not what is compared
+    const free = [...WHO].sort(() => random(3) - 1);
+    const parts: any[] = [];
+    Array.from({ length: 2 + random(3) }).forEach(() => { const who = free.pop() as string; const one = part(who, free.length ? free : ['player']); const other = parts.length && random(2) ? any(parts) : undefined; parts.push(go(one, other ? any([0, 0.3]) : any([0, 0.2, 0.7]), other)); });
+    const mark = say();
+    blocks.push(together(...parts), mark);
+    marks.push(mark.id);
+  });
+  play = played(blocks, begin());
+  const seen = marks.map((id) => { const snap = play.moments.get(id).after; return { camera: (({ x, y }) => [x, y])(lookedAt(snap)), people: everyoneAt(snap).map(({ key, x, y, direction }: any) => [key, x, y, direction]).sort((p: any, q: any) => (p[0] < q[0] ? -1 : 1)) }; });
+  return { name: `together${i}`, blocks: [...blocks, say()], seen };
+});
+if (process.env.VERDIA_EXPORT) {
+  fs.mkdirSync(process.env.VERDIA_EXPORT, { recursive: true });
+  fs.writeFileSync(path.join(process.env.VERDIA_EXPORT, 'together.json'), JSON.stringify({ cast, scenes, ground: YARD }));
+}

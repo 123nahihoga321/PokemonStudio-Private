@@ -8,7 +8,7 @@ import { tellingOption } from '@components/worldLogic/FactFields';
 import { StatePicker } from '@components/worldLogic/StatePicker';
 import { CommitInput } from '@components/worldLogic/WorldShell';
 import { nameOf } from '@hooks/useSceneEditing';
-import { conversationLabels, findBlock, locate } from '@utils/dialogue/blockTree';
+import { conversationLabels, findBlock, joinSteps, locate } from '@utils/dialogue/blockTree';
 import { firstOf } from '@utils/dialogue/scenePlay';
 import { headingWords, stepsOf } from '@utils/dialogue/sceneRows';
 import { chipOf, STEP_LABELS } from '@utils/dialogue/stepLabels';
@@ -16,6 +16,7 @@ import { TextMarkers } from './MarkerTextArea';
 import { BattleForm, BubbleForm, GoToForm, PictureForm, SceneForm, ScreenForm, Seconds, SoundForm } from './SceneBlocks';
 import { useScene } from './sceneContext';
 import { CameraForm, ElsewhereForm, HopForm, PersonForm, PoseForm, TurnForm, WalkForm } from './StageBlocks';
+import { PartStart, TogetherForm } from './TogetherLine';
 
 /** The settings of the chosen step: at the side, or below its row where there is no side */
 export const StepSettings = () => {
@@ -29,6 +30,9 @@ export const StepSettings = () => {
   const several = !!at && stepsOf(at.items).filter(({ ids }) => ids.some((id) => chosen.ids.includes(id))).length;
   if (!step) return null;
   const first = firstOf(blocks, chosen);
+  const around = at.list && findBlock(blocks, at.list.block);
+  const together = around?.kind === 'together' ? around : undefined;
+  const joinable = Number(several) > 1 && !together && !!joinSteps(blocks, chosen.ids, () => '');
   const answer = chosen.path !== undefined && block.kind === 'choice' ? block.options[chosen.path] : undefined;
   const { icon, name } = STEP_LABELS[step.block.kind];
   const wrong = answer ? [] : step.ids.flatMap((id) => problems.get(id) ?? []);
@@ -38,7 +42,7 @@ export const StepSettings = () => {
       <div className="settings-head">
         <strong title={chipOf(step, names).text}>{title}</strong>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 2 }}>
-          {!answer && (
+          {!answer && !together && (
             <>
               <button type="button" title="Up (Alt+↑)" onClick={() => act.move(-1)}>
                 ↑
@@ -64,11 +68,23 @@ export const StepSettings = () => {
         </div>
       ))}
       {Number(several) > 1 ? (
-        <div className="muted">Copy, cut, move or delete them together. Pasting works in another scene too.</div>
+        <>
+          {joinable && (
+            <div className="form">
+              <button type="button" className="primary" title="As one step, with a timeline. Dropping a step on another does the same" onClick={() => act.together(chosen.ids)}>
+                ⧉ At the same time
+              </button>
+            </div>
+          )}
+          <div className="muted">Copy, cut, move or delete them together. Pasting works in another scene too.</div>
+        </>
       ) : answer && chosen.path !== undefined ? (
         <AnswerSettings key={`${block.id}${answer.text}`} block={block.id} path={chosen.path} option={answer} />
       ) : (
-        <Form key={block.id} block={step.block} through={step.through} ids={step.ids} />
+        <>
+          {together && <PartStart key={`start${block.id}`} part={block} block={together} />}
+          <Form key={block.id} block={step.block} through={step.through} ids={step.ids} />
+        </>
       )}
       {play && first && (
         <div className="play-from">
@@ -143,6 +159,8 @@ const Form = ({ block, through, ids }: { block: StudioConversationBlock; through
       return <PoseForm block={block} set={set} />;
     case 'camera':
       return <CameraForm block={block} set={set} />;
+    case 'together':
+      return <TogetherForm block={block} />;
     case 'elsewhere':
       return <ElsewhereForm block={block} set={set} />;
     case 'effects':

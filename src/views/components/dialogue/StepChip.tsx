@@ -8,7 +8,7 @@ type Props = {
   text: string;
   problem: string;
   picked: boolean;
-  drop: '' | 'before' | 'after';
+  drop: '' | 'before' | 'after' | 'onto';
   act: SceneActions;
 };
 

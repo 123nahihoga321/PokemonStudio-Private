@@ -76,7 +76,7 @@ export type SceneStart = (/** a scene of World › Scenes */ { name: string } | 
   /** what steps before it left, as blocks of the scene: where the player was taken, the colour of the screen, a picture, the music; stage: every step that moved people or the camera, and who came along or stayed behind */
   before?: SceneBefore;
 };
-export type SceneBefore = { goTo?: StudioDoorTarget; screen?: StudioConversationBlock; picture?: StudioConversationBlock; music?: StudioConversationBlock; stage?: StudioConversationBlock[] };
+export type SceneBefore = { goTo?: StudioDoorTarget; screen?: StudioConversationBlock; /** black bars (H5.4) */ bars?: true; picture?: StudioConversationBlock; music?: StudioConversationBlock; stage?: StudioConversationBlock[] };
 
 export const newPartyMember = (specie: string, level = 5): StudioGroupEncounter =>
   ENCOUNTER_VALIDATOR.parse({ specie, form: 0, shinySetup: { kind: 'automatic', rate: -1 }, levelSetup: { kind: 'fixed', level }, randomEncounterChance: 1, expandPokemonSetup: [] });

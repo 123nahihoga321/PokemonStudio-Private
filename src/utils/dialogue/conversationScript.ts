@@ -21,6 +21,10 @@ import { BATTLE_WORDS, isBattleWord, isSceneBlock, looksLikeCommand, readCommand
 //     Lyra: Strangers.
 //   [effects: verdale.coins + 1]                        effects on their own
 //   #again                                              label of the next block;  -> again  jumps to it
+//   [at the same time]                                 several things at once: its parts are indented below it (H5.4)
+//     [walk vex to 12 7 8]                              begins with the step
+//     [camera follows vex] [at 0.5]                     half a second later
+//     Vex: Doran. [after 1]                             when the first part is over; [after 1, -0.5]: half a second before that
 //   [wait 1]  [sound knock]  [battle vex, may lose]     everything else a scene does: see sceneScript.ts
 //
 // Facts: a name alone in a condition is "the player knows it"; effects `hear name`, `confirm name`, `refute name`, `tell name`.
@@ -46,6 +50,8 @@ export type ScriptContext = {
 };
 export type ScriptProblem = { line: number; text: string };
 
+/** Its parts are indented below it */
+const TOGETHER = '[at the same time]';
 type Line = { no: number; indent: number; content: string };
 const OP_WORDS: Record<string, StudioStateOp> = { '=': 'eq', '==': 'eq', '!=': 'ne', '>=': 'ge', '<=': 'le', '>': 'gt', '<': 'lt' };
 const OP_SYMBOLS: Partial<Record<StudioStateOp, string>> = { eq: '=', ne: '!=', ge: '>=', le: '<=', gt: '>', lt: '<' };
@@ -176,7 +182,7 @@ export class ConversationScriptParser {
         const { value: effects, left } = this.reading(content, line.no, () => this.effects(modifiers[0]?.value ?? '', line.no));
         if (left) push(this.words(left));
         if (!left || effects.length) push({ id: this.context.blockId(), kind: 'effects', effects });
-      } else if (looksLikeCommand(content)) {
+      } else if (content === TOGETHER || looksLikeCommand(content)) {
         this.parseCommand(line, push);
       } else {
         push(this.parseLine(line));
@@ -187,6 +193,10 @@ export class ConversationScriptParser {
   }
 
   private parseCommand(line: Line, push: (block: StudioConversationBlock) => void) {
+    if (line.content === TOGETHER) {
+      const parts = this.parseParts(line.indent);
+      return push({ id: this.context.blockId(), kind: 'together', blocks: parts });
+    }
     const read = readCommand(line.content);
     if ('problem' in read) {
       this.problem(line.no, read.problem);
@@ -202,6 +212,24 @@ export class ConversationScriptParser {
       block[BATTLE_WORDS[word]] = this.parseChildren(line.indent);
     }
     return push(block);
+  }
+
+  /** Parts of “at the same time”: each a step, with its time in brackets at the end */
+  private parseParts(parentIndent: number) {
+    const times: string[] = [];
+    // the time is not part of the step: it is taken away before that is read
+    for (let i = this.index; i < this.lines.length && this.lines[i].indent > parentIndent; i++) {
+      const [, content, time] = /^(.*\S)\s*\[((?:at|after) [^\]]*)\]$/.exec(this.lines[i].content) ?? [];
+      if (this.lines[i].indent === this.lines[this.index].indent) times.push(time ?? '');
+      if (content) this.lines[i] = { ...this.lines[i], content };
+    }
+    const parts = this.parseChildren(parentIndent);
+    return parts.map((part, i): StudioConversationBlock => {
+      const [, how, amount, , more] = /^(at|after) (-?\d+(?:\.\d+)?)(\s*,\s*([+-]?\d+(?:\.\d+)?))?$/.exec(times[i] ?? '') ?? [];
+      if (how === 'at') return { ...part, start: { at: Number(amount) } };
+      const other = how && parts[Number(amount) - 1];
+      return other ? { ...part, start: { at: Number(more ?? 0), after: other.id } } : part;
+    });
   }
 
   private parseChildren(parentIndent: number) {
@@ -394,7 +422,7 @@ export type ScriptWriterContext = {
 
 /** A narration that the parser would read as a speaker, a command or a comment */
 const looksLikeSyntax = (text: string) =>
-  /^[^:]{1,40}?\s*(\([a-z0-9_]+\))?\s*:(\s|$)/.test(text) || /^(if\s|else\b|end(\s|$)|>|#|->|\[effects|\/\/)/.test(text) || looksLikeCommand(text) || isBattleWord(text);
+  /^[^:]{1,40}?\s*(\([a-z0-9_]+\))?\s*:(\s|$)/.test(text) || /^(if\s|else\b|end(\s|$)|>|#|->|\[effects|\/\/)/.test(text) || looksLikeCommand(text) || isBattleWord(text) || text === TOGETHER;
 /** Line breaks inside a text are written \n in the script */
 const encodeText = (text: string) => text.replace(/\r?\n/g, '\\n');
 const decodeText = (text: string) => text.replace(/\\n/g, '\n');
@@ -447,6 +475,20 @@ export const conversationToScript = (blocks: StudioConversationBlock[], context:
         return;
       }
       switch (block.kind) {
+        case 'together': {
+          out.push(`${indent}${TOGETHER}`);
+          block.blocks.forEach((part) => {
+            const first = out.length;
+            write([{ ...part, label: undefined }], `${indent}  `);
+            const { at = 0, after } = part.start ?? {};
+            const other = block.blocks.findIndex(({ id }) => id === after);
+            const more = at ? `, ${at > 0 ? '+' : ''}${at}` : '';
+            const time = other >= 0 ? `after ${other + 1}${more}` : at ? `at ${at}` : '';
+            // words that end like a time
+            if (out.length > first && (time || /\[(at|after) [^\]]*\]$/.test(out[first]))) out[first] += ` [${time || 'at 0'}]`;
+          });
+          break;
+        }
         case 'line': {
           const { speaker } = block;
           const name =

@@ -25,7 +25,9 @@ export const CONVERSATION_SPEAKER_VALIDATOR = z.object({
 });
 export type StudioConversationSpeaker = z.infer<typeof CONVERSATION_SPEAKER_VALIDATOR>;
 
-type BlockBase = { id: string; label?: string };
+/** When a part of “at the same time” begins (H5.4): so many seconds after the step does, or before (−) or after another part is over */
+export type StudioPartStart = { at: number; after?: string };
+type BlockBase = { id: string; label?: string; /** only inside “at the same time”; absent: with the step */ start?: StudioPartStart };
 export type StudioLineBlock = BlockBase & {
   kind: 'line';
   speaker: StudioConversationSpeaker;
@@ -66,10 +68,10 @@ export type StudioSoundBlock = BlockBase & {
   /** cry: which Pokémon */
   creature: string;
 };
-export const SCREEN_ACTIONS = ['dark', 'normal', 'tone', 'flash', 'shake'] as const;
+export const SCREEN_ACTIONS = ['dark', 'normal', 'tone', 'flash', 'shake', 'bars', 'bars_away'] as const;
 export type StudioScreenBlock = BlockBase & {
   kind: 'screen';
-  /** dark and tone stay until "normal" or the end of the scene, also through a transfer or a battle */
+  /** dark and tone stay until "normal" or the end of the scene, also through a transfer or a battle; the black bars until "bars_away" or the end (H5.4) */
   do: (typeof SCREEN_ACTIONS)[number];
   seconds: number;
   /** the scene goes on when it is done */
@@ -194,14 +196,20 @@ export type StudioElsewhereBlock = BlockBase & {
   name: boolean;
 };
 
+/** Several things at once, each with a `start` of its own (H5.4). Game: World::Together (821) */
+export type StudioTogetherBlock = BlockBase & { kind: 'together'; blocks: StudioConversationBlock[] };
+/** What can be a part: not a question, a battle, “go to”, changes, another scene (World::Together::KINDS) */
+export const TOGETHER_KINDS = ['line', 'walk', 'turn', 'person', 'hop', 'pose', 'camera', 'sound', 'screen', 'bubble', 'picture'] as const;
+export const canBePart = (block: { kind: string }) => (TOGETHER_KINDS as readonly string[]).includes(block.kind);
+
 export type StudioConversationBlock =
   | StudioLineBlock | StudioChoiceBlock | StudioBranchBlock | StudioEffectsBlock | StudioJumpBlock | StudioEndBlock | StudioWaitBlock | StudioSoundBlock
   | StudioScreenBlock | StudioBubbleBlock | StudioPictureBlock | StudioGoToBlock | StudioBattleBlock | StudioSceneBlock
-  | StudioWalkBlock | StudioTurnBlock | StudioPersonBlock | StudioHopBlock | StudioPoseBlock | StudioCameraBlock | StudioElsewhereBlock;
+  | StudioWalkBlock | StudioTurnBlock | StudioPersonBlock | StudioHopBlock | StudioPoseBlock | StudioCameraBlock | StudioElsewhereBlock | StudioTogetherBlock;
 export type StudioConversationBlockKind = StudioConversationBlock['kind'];
 
 /**
- * What a kind of block is for. Skipping a scene (H5) jumps over what is only shown and still does what changes the world, once
+ * What a kind of block is for. Skipping a scene (H5.4) jumps over what is only shown and still does what changes the world, once
  * (ARCHITECTURE.md 1C); of `place` only the end counts (where someone stands then), not the way there; flow decides which blocks come next.
  * The editor groups its buttons the same way.
  */
@@ -210,7 +218,7 @@ export const BLOCK_ROLES: Record<StudioConversationBlockKind, 'say' | 'show' | '
   wait: 'show', bubble: 'show', sound: 'show', screen: 'show', picture: 'show', hop: 'show', camera: 'show', elsewhere: 'show',
   walk: 'place', turn: 'place', person: 'place', pose: 'place',
   effects: 'change', go_to: 'change', battle: 'change',
-  branch: 'flow', scene: 'flow', jump: 'flow', end: 'flow',
+  branch: 'flow', scene: 'flow', jump: 'flow', end: 'flow', together: 'flow',
 };
 
 const SECONDS = z.number().min(0).max(60);
@@ -227,7 +235,7 @@ const WALK_TARGET_VALIDATOR = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('steps'), direction: DIRECTION, count: z.number().int().min(1).max(100).default(1) }),
   z.object({ kind: z.literal('out') }),
 ]);
-const BASE = { id: z.string().min(1), label: LABEL_VALIDATOR.optional() };
+const BASE = { id: z.string().min(1), label: LABEL_VALIDATOR.optional(), start: z.object({ at: z.number().min(-60).max(600).default(0), after: z.string().optional() }).optional() };
 export const CONVERSATION_BLOCK_VALIDATOR: z.ZodType<StudioConversationBlock, z.ZodTypeDef, unknown> = z.lazy(() =>
   z.discriminatedUnion('kind', [
     z.object({
@@ -335,6 +343,7 @@ export const CONVERSATION_BLOCK_VALIDATOR: z.ZodType<StudioConversationBlock, z.
       wait: z.boolean().default(true),
     }),
     z.object({ ...BASE, kind: z.literal('elsewhere'), do: z.enum(['show', 'back']).default('show'), to: DOOR_TARGET_VALIDATOR.nullable().default(null), seconds: SECONDS.default(0.5), name: z.boolean().default(false) }),
+    z.object({ ...BASE, kind: z.literal('together'), blocks: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]) }),
   ]),
 );
 
@@ -366,6 +375,8 @@ export const CONVERSATION_VALIDATOR = z.object({
   blocks: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]),
   /** extras; absent: none */
   cast: z.array(EXTRA_VALIDATOR).optional(),
+  /** false: the player cannot skip it (H5.4); absent: they can */
+  skip: z.literal(false).optional(),
   /** next free text id in the dialog file (never reused) */
   nextTextId: POSITIVE_OR_ZERO_INT.default(0),
   /** next free block id number */
@@ -382,6 +393,8 @@ export const innerLists = (block: StudioConversationBlock): StudioConversationBl
       return [block.then, block.else];
     case 'battle':
       return [block.win, block.lose, block.flee];
+    case 'together':
+      return [block.blocks];
     default:
       return [];
   }
@@ -395,6 +408,8 @@ export const withInnerLists = (block: StudioConversationBlock, map: (list: Studi
       return { ...block, then: map(block.then), else: map(block.else) };
     case 'battle':
       return { ...block, win: map(block.win), lose: map(block.lose), flee: map(block.flee) };
+    case 'together':
+      return { ...block, blocks: map(block.blocks) };
     default:
       return block;
   }

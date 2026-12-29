@@ -1,5 +1,5 @@
 import { characterPortrait, type StudioCharacter } from '@modelEntities/character';
-import { EVERYONE, innerLists, peopleIn, walkConversationBlocks, type StudioConversation, type StudioConversationBlock, type StudioWalkTarget } from '@modelEntities/conversation';
+import { canBePart, EVERYONE, innerLists, peopleIn, walkConversationBlocks, type StudioConversation, type StudioConversationBlock, type StudioWalkTarget } from '@modelEntities/conversation';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
@@ -158,6 +158,10 @@ export const conversationProblems = (
         break;
       case 'pose':
         if (block.do === 'take' && !block.picture) add('No picture is chosen for the pose: the step is left out.');
+        break;
+      case 'together':
+        if (!block.blocks.length) add('Nothing is in it yet: drop steps on it, or add some to its timeline.');
+        block.blocks.forEach((part) => !canBePart(part) && problems.push({ blockId: part.id, text: 'This cannot happen at the same time as something else: the game leaves it out. Put it before or after “at the same time”.' }));
         break;
       case 'wait':
       case 'screen':

@@ -101,7 +101,7 @@ export const useInlineScene = (api: LineApi, source: StudioLine): SceneSource =>
         const now = current.lines.find((one) => one.key === line.key);
         const result = now && edit(sceneAsConversation(current, now));
         if (!result) return undefined;
-        return { speaker: result.conversation.blocks === (now.scene && 'blocks' in now.scene ? now.scene.blocks : undefined) && result.conversation.cast === (now.scene && 'blocks' in now.scene ? now.scene.cast : undefined) && result.conversation.nextTextId === current.nextTextId ? current : withScene(current, line.key, result.conversation), texts: result.texts };
+        return { speaker: result.conversation.blocks === (now.scene && 'blocks' in now.scene ? now.scene.blocks : undefined) && result.conversation.cast === (now.scene && 'blocks' in now.scene ? now.scene.cast : undefined) && result.conversation.skip === (now.scene && 'blocks' in now.scene ? now.scene.skip : undefined) && result.conversation.nextTextId === current.nextTextId ? current : withScene(current, line.key, result.conversation), texts: result.texts };
       }),
     text,
     data: api.data,

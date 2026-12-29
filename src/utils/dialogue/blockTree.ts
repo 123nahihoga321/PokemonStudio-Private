@@ -1,5 +1,6 @@
-import { innerLists, walkConversationBlocks, withInnerLists, type StudioConversation, type StudioConversationBlock, type StudioConversationBlockKind, type StudioExtra } from '@modelEntities/conversation';
+import { canBePart, innerLists, walkConversationBlocks, withInnerLists, type StudioConversation, type StudioConversationBlock, type StudioConversationBlockKind, type StudioExtra } from '@modelEntities/conversation';
 import { ALWAYS } from '@modelEntities/worldLogic';
+import { beginOrder } from './together';
 
 // Immutable edits of a scene's nested blocks, by block id. What an edit does not touch stays the same object, so the page only
 // draws again what changed.
@@ -74,11 +75,23 @@ export const insertAt = (blocks: Lists, { list, after }: Place, added: Lists): L
   });
 };
 
+/** Parts of “at the same time” that hang on one that goes hang on what that one hung on */
+const letGo = (parts: Lists, gone: ReadonlySet<string>): Lists =>
+  parts.map((part) => {
+    let { start } = part;
+    for (let n = 0; start?.after && gone.has(start.after) && n < parts.length; n++) {
+      const before = parts.find(({ id }) => id === start?.after)?.start;
+      start = { at: Math.round((start.at + (before?.at ?? 0)) * 100) / 100, ...(before?.after && { after: before.after }) };
+    }
+    return start === part.start ? part : { ...part, start: start?.after ? start : { at: Math.max(0, start?.at ?? 0) } };
+  });
+
 /** Takes blocks out. A heading (label) names a part, not a step: it stays, on the step that follows */
 export const removeBlocks = (blocks: Lists, ids: string[]): Lists => {
   const gone = new Set(ids);
-  return mapLists(blocks, (list) => {
-    if (!list.some(({ id }) => gone.has(id))) return list;
+  return mapLists(blocks, (all) => {
+    if (!all.some(({ id }) => gone.has(id))) return all;
+    const list = all.some(({ start }) => start?.after) ? letGo(all, gone) : all;
     let label: string | undefined;
     return list.flatMap((block) => {
       if (gone.has(block.id)) {
@@ -109,7 +122,51 @@ export const moveBlocksTo = (blocks: Lists, ids: string[], place: Place): Lists 
   const rest = removeBlocks(blocks, ids);
   // a heading that stayed behind is not carried along too
   const labels = new Set(conversationLabels(rest));
-  return insertAt(rest, { list: place.list, after: items[index]?.id ?? null }, moved.map((block) => (block.label && labels.has(block.label) ? { ...block, label: undefined } : block)));
+  return insertAt(rest, { list: place.list, after: items[index]?.id ?? null }, moved.map((block) => alone(block.label && labels.has(block.label) ? { ...block, label: undefined } : block)));
+};
+
+/** A step that is no part of “at the same time” any more has no time of its own */
+const alone = (block: StudioConversationBlock): StudioConversationBlock => {
+  if (!block.start) return block;
+  const { start: _, ...plain } = block;
+  return plain as StudioConversationBlock;
+};
+
+/**
+ * Several steps as one, “at the same time” (H5.4): the chosen ones, or some that are dropped on another. Those that are one already give their parts;
+ * what cannot be a part stays where it is
+ * @param onto the step they are dropped on
+ */
+export const joinSteps = (blocks: Lists, ids: string[], make: () => string, onto?: string): { blocks: Lists; id: string } | undefined => {
+  const base = locate(blocks, onto ?? ids[0]);
+  const target = base?.items[base.index];
+  if (!base || !target || (onto !== undefined && ids.includes(onto))) return undefined;
+  const chosen = onto === undefined ? base.items.filter(({ id }) => ids.includes(id)) : ids.flatMap((id) => findBlock(blocks, id) ?? []);
+  const fits = (block: StudioConversationBlock) => block.kind === 'together' || canBePart(block);
+  const added = chosen.filter(fits);
+  if (!fits(target) || added.length + Number(onto !== undefined) < 2) return undefined;
+  // what goes on meanwhile in the scene does so here by itself
+  const parts = (block: StudioConversationBlock) => (block.kind === 'together' ? block.blocks : [{ ...alone(block), label: undefined }]);
+  const all = onto === undefined ? added : [target, ...added];
+  const known = all.find(({ kind }) => kind === 'together');
+  const id = known?.id ?? make();
+  const label = all.find((block) => block.label)?.label;
+  const first = onto ?? added[0].id;
+  const joined: StudioConversationBlock = { id, kind: 'together', ...(label && { label }), blocks: all.flatMap(parts) };
+  const gone = all.map((block) => block.id);
+  // the heading goes with it, not to the step that follows
+  const plain = gone.reduce((now, one) => (findBlock(now, one)?.label ? updateBlock(now, one, (block) => ({ ...block, label: undefined })) : now), blocks);
+  const before = base.items.slice(0, base.items.findIndex((block) => block.id === first)).filter((block) => !gone.includes(block.id));
+  return { blocks: insertAt(removeBlocks(plain, gone), { list: base.list, after: before[before.length - 1]?.id ?? null }, [joined]), id };
+};
+/** The parts as steps of their own again, in the order they begin */
+export const splitTogether = (blocks: Lists, id: string): Lists => {
+  const at = locate(blocks, id);
+  const block = at?.items[at.index];
+  if (!at || block?.kind !== 'together') return blocks;
+  const parts = [...beginOrder(block.blocks)].map(alone);
+  if (block.label && parts[0]) parts[0] = { ...parts[0], label: block.label };
+  return insertAt(removeBlocks(blocks, [id]), placeBefore(at), parts);
 };
 
 const extraKey = (name: string) => name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '') || 'extra';
@@ -209,6 +266,8 @@ export const createBlock = (kind: StudioConversationBlockKind, ids: Conversation
       return { id, kind, do: 'go', to: null, seconds: 1, soft: true, wait: true };
     case 'elsewhere':
       return { id, kind, do: 'show', to: null, seconds: 0.5, name: false };
+    case 'together':
+      return { id, kind, blocks: [] };
   }
 };
 

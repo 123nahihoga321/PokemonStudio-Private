@@ -99,7 +99,7 @@ end
 class FakeTemp
   attr_accessor :message_text, :message_window_showing, :player_transferring, :transition_processing, :common_event_id, :forcing_battler,
                 :battle_calling, :shop_calling, :name_calling, :menu_calling, :save_calling, :gameover, :to_title, :in_battle,
-                :player_new_map_id, :player_new_x, :player_new_y, :player_new_direction, :transition_name, :choice_proc
+                :player_new_map_id, :player_new_x, :player_new_y, :player_new_direction, :transition_name, :choice_proc, :message_proc, :choice_max, :num_input_digits_max, :choices, :choice_cancel_type
   def initialize = (@common_event_id = 0)
 end
 class FakePlayer
@@ -191,3 +191,5 @@ Kernel.load(File.join(dir, '4_Systems_817_World_Paths.rb'))
 Kernel.load(File.join(dir, '4_Systems_818_World_Stage.rb'))
 Kernel.load(File.join(dir, '4_Systems_819_World_Companions.rb'))
 Kernel.load(File.join(dir, '4_Systems_820_World_Elsewhere.rb'))
+Kernel.load(File.join(dir, '4_Systems_821_World_Together.rb'))
+Kernel.load(File.join(dir, '4_Systems_822_World_Skip.rb'))

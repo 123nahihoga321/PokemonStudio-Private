@@ -30,7 +30,7 @@ import type { StartPoint } from '@utils/dialogue/everyStart';
 import { bend, bendsOf, newStep, personTarget, placeBehind, placeTarget, withoutBend } from '@utils/dialogue/stageEdits';
 import { callOf, everyoneAt, lookedAt, personAt, PLAYER, secondsOfWay, sideTo, stageMoments, type StageMoment, type StagePlay, type StageSnap } from '@utils/dialogue/stageMoments';
 import { comesAlong, stageStart, type StageWhere, type StoryMoment } from '@utils/dialogue/stageStart';
-import { stageTimeline, type Film } from '@utils/dialogue/stageTimeline';
+import { stageTimeline, type Film, type FilmFrame } from '@utils/dialogue/stageTimeline';
 import { BUBBLE_LABELS, chipOf, personName, type StepNames } from '@utils/dialogue/stepLabels';
 import { tileOnMap, tileSeenFrom } from '@utils/map/linkedMaps';
 import type { Tile } from '@utils/map/mapEdits';
@@ -141,7 +141,12 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
   }, [told, blocks]);
   const last = chosen?.ids[chosen.ids.length - 1];
   const now = last === undefined ? undefined : told?.moments.get(last);
-  const position = last === undefined ? -1 : steps.findIndex((ids) => ids.includes(last));
+  /** the step a part of “at the same time” is in (H5.4) */
+  const whole = useMemo(() => {
+    const list = last === undefined ? undefined : locate(blocks, last)?.list;
+    return list && findBlock(blocks, list.block)?.kind === 'together' ? list.block : last;
+  }, [blocks, last]);
+  const position = whole === undefined ? -1 : steps.findIndex((ids) => ids.includes(whole));
 
   const place = usePlaceName(data, true);
   const names = useMemo((): StepNames => ({ data, place, extras: cast }), [data, place, cast]);
@@ -195,16 +200,20 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
     if (!playing) return undefined;
     const began = performance.now();
     let shownId: string | undefined;
+    let seen: FilmFrame | undefined;
     let next = 0;
     const tick = () => {
       const time = from + (performance.now() - began) / 1000;
       if (time >= playing.seconds) return setFilm(undefined);
       const frame = playing.at(time);
       canvas.current?.show(frame.people, frame.camera);
-      if (frame.entry && frame.entry.id !== shownId) {
-        shownId = frame.entry.id;
-        setFilm((current) => current && { ...current, id: shownId, at: time });
-        choose(wholeSteps(blocks, [shownId]));
+      // inside of “at the same time” what is told and what is there change while the step stays the same
+      if (frame.entry && (frame.entry.id !== shownId || frame.snap !== seen?.snap || frame.moment !== seen?.moment)) {
+        const { id } = frame.entry;
+        setFilm((current) => current && { ...current, id, at: time });
+        if (id !== shownId) choose(wholeSteps(blocks, [id]));
+        shownId = id;
+        seen = frame;
       }
       next = requestAnimationFrame(tick);
       return undefined;
@@ -220,11 +229,11 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
   // ---- what the map shows ------------------------------------------------------------------------------------------------------------------------------
   const frame = film?.film.at(film.at);
   const snap: StageSnap | undefined = frame?.snap ?? now?.after ?? told?.start;
-  const shownMoment: StageMoment | undefined = frame ? frame.entry?.moment : now;
+  const shownMoment: StageMoment | undefined = frame ? frame.moment : now;
   const walkBlock = !frame && now?.block.kind === 'walk' ? now.block : undefined;
   const shown = useMemo((): StagePicture => {
     if (!snap) return { map: view.map, people: [], camera: { x: view.size.width / 2, y: view.size.height / 2 } };
-    const base = { map: snap.map, screen: snap.screen, picture: snap.picture, ...labels(shownMoment, snap, names, source, told?.forks ?? []) };
+    const base = { map: snap.map, screen: snap.screen, picture: snap.picture, bars: snap.bars, ...labels(shownMoment, snap, names, source, told?.forks ?? []) };
     if (frame) return { ...base, people: frame.people, camera: frame.camera };
     const ways = now?.ways ?? [];
     // who walks in this step is where the way begins

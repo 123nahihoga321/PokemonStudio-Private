@@ -205,6 +205,7 @@ arranged on a timeline inside one step ("At the same time"). There is no separat
 - **Actors**: roles bound to characters, the player, the follower Pokémon, or temporary actors spawned for the scene.
   Move (path-found or exact), face, run/walk, jump, emote, appear/disappear. A scene borrows them until it ends.
 - **Elsewhere** (H5.3d): a scene shows another map without the player; no visit. The player's `Game_Map` waits untouched, a second one takes its place (`World::Elsewhere`).
+- **At the same time, skipping** (H5.4): the only timeline of a scene is inside one step; parts hang on each other, not only on seconds (`World::Together`). Skipping is no second way to play a scene: the same steps, done at once (`World::Scenes.at_once`, `World::Skip`).
 - **Camera**: pan to tile/actor, follow actor, hold, return to player; easing; shake. No zoom (H5 spec, section 5).
 - **Screen**: fade, tone, flash, letterbox bars, weather, dynamic light, pictures and overlays, particles.
 - **Audio**: music cross-fade, sound effects, Pokémon cries, ambience, music ducking under dialogue.

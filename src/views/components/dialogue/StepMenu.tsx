@@ -10,10 +10,15 @@ type Props = {
   onPick: (entry: MenuEntry) => void;
   onClose: () => void;
   keys?: React.Ref<StepMenuKeys>;
+  /** only what can happen at the same time as something else (H5.4) */
+  parts?: boolean;
 };
+/** Whatever changes the world, asks, or decides what comes next is a step of its own */
+const isPart = ({ id, group, special }: MenuEntry) => group !== 'Change the world' && group !== 'Order' && special !== 'answer' && !/^(elsewhere|join|stay|leave|wait)/.test(id);
+
 
 /** Everything a scene can do: opened by "/" on an empty line and by ＋ */
-export const StepMenu = ({ query, onPick, onClose, keys }: Props) => {
+export const StepMenu = ({ query, onPick, onClose, keys, parts }: Props) => {
   const { scene, names } = useScene();
   const sounds = useSoundFiles();
   const [own, setOwn] = useState('');
@@ -23,7 +28,11 @@ export const StepMenu = ({ query, onPick, onClose, keys }: Props) => {
   const headings = useMemo(() => conversationLabels(scene.shown), [scene.shown]);
   const searching = !!typed.trim();
   const named = useMemo(() => (searching ? namedEntries(names, sounds, headings) : []), [names, sounds, headings, searching]);
-  const found = useMemo(() => (searching ? findEntries(typed, [...STEP_MENU, ...directedEntries(typed, names), ...named]) : STEP_MENU), [typed, names, named, searching]);
+  const found = useMemo(() => {
+    const all = searching ? [...STEP_MENU, ...directedEntries(typed, names), ...named] : STEP_MENU;
+    const fits = parts ? all.filter(isPart) : all;
+    return searching ? findEntries(typed, fits) : fits;
+  }, [typed, names, named, searching, parts]);
   const current = Math.min(at, Math.max(0, found.length - 1));
   useEffect(() => setAt(0), [typed]);
   useEffect(() => void box.current?.scrollIntoView?.({ block: 'nearest' }), []);

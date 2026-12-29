@@ -31,6 +31,8 @@ export type StagePicture = {
   wrong?: boolean;
   screen?: StudioScreenBlock;
   picture?: string;
+  /** black bars at the top and bottom (H5.4) */
+  bars?: boolean;
   bubble?: { who: string[]; sign: string };
   /** what a step does that cannot be seen: "gives Potion" */
   told?: string;
@@ -296,6 +298,7 @@ export const StageCanvas = ({ ref, projectData, shown, center = CENTER, ready, v
             {dragged && dragged.what.what !== 'camera' && <div className="target" data-drag style={{ ...at(dragged.tile), zIndex: 301 }} />}
             <div className="frame" style={{ width: VIEW.width * TILE, height: VIEW.height * TILE, ...at(cameraAt), boxShadow: 'none', outline: 'none', zIndex: 302 }}>
               <ScreenColour screen={shown.screen} />
+              {shown.bars && <div className="frame-layer" data-screen="bars" style={{ borderStyle: 'solid', borderColor: '#000', borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: BAR, borderBottomWidth: BAR }} />}
               {shown.picture && <FramePicture file={shown.picture} />}
               {!playing && (
                 <button type="button" className="frame-handle nopan" title="What the camera shows. Drag it to let the camera look somewhere else" onPointerDown={(event) => grab(event, { what: 'camera' })}>
@@ -313,6 +316,8 @@ export const StageCanvas = ({ ref, projectData, shown, center = CENTER, ready, v
   );
 };
 
+/** Height of a black bar, as World::Scenes::BARS */
+const BAR = Math.round(VIEW.height * TILE * 0.11);
 /** Dark, or a colour: about as the game mixes it (its tone adds to every point of the picture) */
 const ScreenColour = ({ screen }: { screen: StudioScreenBlock | undefined }) => {
   if (!screen) return null;

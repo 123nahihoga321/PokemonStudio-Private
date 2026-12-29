@@ -68,6 +68,9 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_819_World_Companions.rb` (new, H5.2), `script_index.txt` (after 818) | `World::Companions`: who comes along with the player. Alias on `Scene_Map#update_map_logic`; a task at `on_warp_end` (after PSDK's own followers). Uses PSDK's `set_follower` and works with `Yuki::FollowMe`; no core file changed |
 | 805, 806, 807, 810, 811, 812, 815, 816, 818 (H5.2) | Effect `companion`, question `with_player`, save version 7; `PlacedEvent#companion` (talk, depth); fewer barks; their places and jobs rest; checkpoint fact `with:`; blocks `pose` and "everyone"; `Stage::Pose`, `Stage.present`, `Stage.step` |
 | 815, 818 (H5.3b) | `via` of a walk (`Stage::Walk`: piece by piece, a tile without a way is left out); "appears" and "is gone" end walking behind somebody; "this person" who left under their own name is not there |
+| `scripts/4_Systems_821_World_Together.rb` (new, H5.4), `script_index.txt` (after 820) | `World::Together`: several blocks at once, each in a fiber of its own; `Interpreter#world_scene_together` |
+| `scripts/4_Systems_822_World_Skip.rb` (new, H5.4), `script_index.txt` (after 821) | `World::Skip` (key, dark, ring: `Veil`); aliases on `Interpreter#message`, `#world_conversation`, `#world_node`, `#world_line`, `#world_menu`, `#world_scene_battle`, `Scene_Map#update_map_logic`, `#update_graphics` |
+| 807, 809, 810, 813, 815, 816, 818, 820 (H5.4) | `Conversation#skip`; `Places.pass_over`, `put_down`; `Scenes.at_once`, `bars_to`, `World::Bars` (aliases on `Spriteset_Map#update`, `Scene_Map#update_map_logic`); black bars of a start from a step; `Stage.hurry`, `bring_along`, `look_again`, `Follow#catch_up`, `Walk#left`; boxes about meters are in front of the bars |
 | `scripts/4_Systems_820_World_Elsewhere.rb` (new, H5.3d), `script_index.txt` (after 819) | `World::Elsewhere`: a scene shows another map without the player. `Game_Player#world_keep`, `world_look_on`, `world_be_back`; aliases on `Game_Event#can_parallel_execute?`, `#check_event_trigger_auto`, `Yuki::FollowMe.update`, `.init`; save hooks `:world_elsewhere` (first before, last after) |
 | 805, 808, 810, 811, 813, 814 (H5.3d) | `World.map_id`, `World.elsewhere?`, `World.home_map`: questions about the map mean the player's own; no place is entered, no job looks, nobody is missing "under the player" meanwhile |
 | 815, 816, 818, 819 (H5.3d) | Block `elsewhere`; music of the scene's own is noted; a start from a step that is somewhere else; the player and who is with them are not found meanwhile; `Companions.catch_up`; "this person appears" on another map; no step over a corner behind somebody |
@@ -419,6 +422,19 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 5b and 24. For
 | `scenePlay.ts` | "Play from here" |
 | Tests | `render/elsewhere.tsx`, `scenes/elsewhere.mjs`, `world/world_elsewhere_test.rb`, `world/elsewhere_studio.rb`, `world/scene_play_checks.rb` |
 
+## DD. Habitat H5.4: at the same time, skipping, black bars (2026-12-29)
+Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 6, 8 and 25. Fork: files 821, 822 and the line marked H5.4 above.
+| File | Purpose |
+|---|---|
+| `conversation.ts`, `line.ts`, `lineEdits.ts`, `useSceneSource.ts` | Block `together`, `start` of its parts, `bars` / `bars_away` of the screen, `skip: false` of a scene (absent: it can be skipped) |
+| `together.ts` (new) | When each part begins and is over; the order in which they change something (also in the game) |
+| `TogetherLine.tsx` (new) | The timeline, "begins …", its settings |
+| `blockTree.ts` | `joinSteps`, `splitTogether`; a part that goes lets go of those that hang on it |
+| `ScenePage.tsx`, `StepList.tsx`, `StepChip.tsx`, `StepMenu.tsx`, `StepSettings.tsx`, `useSceneEditing.ts` | Dropping on a step, the row of the timeline, the button for several, "the player can skip it" |
+| `stageMoments.ts`, `stageTimeline.ts`, `SceneStage.tsx`, `StageCanvas.tsx` | The stage: a moment for each part, playing them together, the bars |
+| `sceneMoments.ts`, `conversationProblems.ts`, `conversationScript.ts`, `scenePlay.ts`, `checkpoint.ts` | Notes, problems, text, "Play from here" |
+| Tests | `render/together.tsx`, `render/yard.tsx`, `scenes/together.mjs`, `world/world_together_test.rb`, `world/together_studio.rb` |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -432,7 +448,7 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 5b and 24. For
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
 - Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
-- H5.3c and H5.3c.1 playtest passed 2026-12-29. H5.3b playtest passed 2026-12-29. H5.1, H5.2 and H5.3a playtests passed 2026-12-28.
+- H5.3d playtest passed 2026-12-29. H5.3c and H5.3c.1 playtest passed 2026-12-29. H5.3b playtest passed 2026-12-29. H5.1, H5.2 and H5.3a playtests passed 2026-12-28.
 - "Play from here" behind a "Go to" on the same map: known only when the map of the start is certain (a tile, an area, somebody with places on one map).
 - H4.5b playtest passed 2026-12-28.
 - H4.5a playtest passed 2026-12-28.
@@ -446,4 +462,4 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 5b and 24. For
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-The owner's playtest of H5.3d ("Meanwhile, somewhere else"), then H5.4 (at the same time, skipping). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+The owner's playtest of H5.4 (at the same time, skipping, black bars), the last part of H5. Order after H5: HANDOFF.md, "Order agreed 2026-12-28".

@@ -1,5 +1,5 @@
-import type { StudioConversation, StudioConversationBlock, StudioElsewhereBlock, StudioExtra, StudioLook, StudioPersonBlock, StudioPoseBlock, StudioScreenBlock, StudioTurnBlock, StudioWalkBlock } from '@modelEntities/conversation';
-import { EVERYONE, innerLists } from '@modelEntities/conversation';
+import type { StudioConversation, StudioConversationBlock, StudioElsewhereBlock, StudioExtra, StudioLook, StudioPersonBlock, StudioPoseBlock, StudioScreenBlock, StudioTogetherBlock, StudioTurnBlock, StudioWalkBlock } from '@modelEntities/conversation';
+import { canBePart, EVERYONE, innerLists } from '@modelEntities/conversation';
 import type { StudioDirection } from '@modelEntities/eventPlacements';
 import type { StudioDoorTarget } from '@modelEntities/job';
 import type { StudioMap } from '@modelEntities/map';
@@ -12,6 +12,7 @@ import { groundAround, isInside, tileOnMap } from '@utils/map/linkedMaps';
 import { neighbours } from '@utils/map/mapThings';
 import { BY, groundOf, straight, type Ground, type Step } from '@utils/map/paths';
 import { joining } from '@utils/memory/companions';
+import { inOrder } from './together';
 import { secondsOf, wayThrough } from './walks';
 
 // A scene on the stage (Habitat H5.3): from one moment of the story, one start and one answer to every question, who stands where after
@@ -54,6 +55,8 @@ export type StageSnap = {
   camera: StageCamera;
   screen?: StudioScreenBlock;
   picture?: string;
+  /** black bars at the top and bottom (H5.4) */
+  bars?: boolean;
   music?: string;
   /** who a name means, once the scene had to do with them: "@sailor" is the same sailor until its end */
   named: ReadonlyMap<string, string>;
@@ -70,6 +73,8 @@ export type StageMoment = {
   /** who walks in this step; the first one is whom the step is about */
   ways: StageWay[];
   problem?: string;
+  /** “at the same time”: what each of its parts does, in the order in which they change something (H5.4) */
+  parts?: StageMoment[];
 };
 export type StageStart = {
   map: StudioMap;
@@ -642,6 +647,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
         return tile ? { state: { ...state, camera: { x: tile.x, y: tile.y } } } : { state, problem: state.away ? 'This is not on the map that is shown now: the game leaves this step out. Use another “meanwhile” first.' : 'The camera cannot look at another map than the one the player is on: the game leaves this step out. Use “meanwhile, somewhere else”, or “Go to” first.' };
       }
       case 'screen':
+        if (block.do === 'bars' || block.do === 'bars_away') return { state: { ...state, bars: block.do === 'bars' } };
         return { state: block.do === 'dark' || block.do === 'tone' ? { ...state, screen: block } : block.do === 'normal' ? { ...state, screen: undefined } : state };
       case 'picture':
         return { state: { ...state, picture: block.do === 'show' && block.file ? block.file : undefined } };
@@ -667,7 +673,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     }
   };
 
-  const snapOf = ({ map, before, people, along, camera, screen, picture, music, named, away }: State): StageSnap => ({ map, before, people, along, camera, screen, picture, music, named, ...(away && { elsewhere: away.home }) });
+  const snapOf = ({ map, before, people, along, camera, screen, picture, bars, music, named, away }: State): StageSnap => ({ map, before, people, along, camera, screen, picture, ...(bars && { bars }), music, named, ...(away && { elsewhere: away.home }) });
   /** Those who keep looking at somebody turn with them */
   const looks = (state: State): State => {
     let next = state;
@@ -682,6 +688,31 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     return next;
   };
 
+  /** Whom a step is about */
+  const about = (block: StudioConversationBlock, told: Told, state: State, before: StageSnap, scope: string) =>
+    'who' in block && block.who !== EVERYONE ? ((block.kind === 'walk' ? told.ways?.[0]?.who : undefined) ?? find(state, block.who, scope)?.key ?? find({ ...state, ...before }, block.who, scope)?.key) : undefined;
+  const momentOf = (block: StudioConversationBlock, told: Told, before: StageSnap, state: State, scope: string): StageMoment => {
+    const who = about(block, told, state, before, scope);
+    return { block, before, after: snapOf(state), ...(who && { who }), ways: told.ways ?? [], ...(told.problem && { problem: told.problem }) };
+  };
+  /** “At the same time”: one part after the other, in the order in which they change something (World::Together.each_in_order in the game) */
+  const together = (from: State, block: StudioTogetherBlock, scope: string): { state: State; parts: StageMoment[] } => {
+    let state = from;
+    const parts: StageMoment[] = [];
+    const whole = (part: StudioConversationBlock) => ('wait' in part ? ({ ...part, wait: true } as StudioConversationBlock) : part);
+    const length = (part: StudioConversationBlock) => {
+      const [way] = step(state, whole(part), scope).ways ?? [];
+      return way ? Math.round(secondsOfWay(way) * 60) : 0;
+    };
+    inOrder(block.blocks.filter(canBePart), length, (part) => {
+      const before = snapOf(state);
+      const told = step(state, whole(part), scope);
+      state = line(looks(told.state));
+      parts.push(momentOf(part, told, before, state, scope));
+    });
+    return { state, parts };
+  };
+
   /** @param inside scenes this one is played by; the steps of those inside are no steps of this page */
   const play = (blocks: StudioConversationBlock[], from: State, inside: string[]): State => {
     const scope = inside[inside.length - 1] ?? '';
@@ -689,11 +720,20 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     for (const block of blocks) {
       if (state.over) return state;
       const before = snapOf(state);
+      if (block.kind === 'together') {
+        const all = together(state, block, scope);
+        state = all.state;
+        if (!inside.length) {
+          all.parts.forEach((part) => moments.set(part.block.id, part));
+          moments.set(block.id, { block, before, after: snapOf(state), ways: all.parts.flatMap(({ ways }) => ways), parts: all.parts });
+          order.push(block.id);
+        }
+        continue;
+      }
       const told = step(state, block, scope);
       state = line(looks(told.state));
       if (!inside.length) {
-        const who = 'who' in block && block.who !== EVERYONE ? ((block.kind === 'walk' ? told.ways?.[0]?.who : undefined) ?? find(state, block.who, scope)?.key ?? find({ ...state, ...before }, block.who, scope)?.key) : undefined;
-        moments.set(block.id, { block, before, after: snapOf(state), ...(who && { who }), ways: told.ways ?? [], ...(told.problem && { problem: told.problem }) });
+        moments.set(block.id, momentOf(block, told, before, state, scope));
         order.push(block.id);
       }
       const lists = innerLists(block);

@@ -8,7 +8,7 @@ import { CHANNELS, type SoundFiles, type StepNames } from '@utils/dialogue/stepL
 import type { StudioSoundChannel } from '@modelEntities/conversation';
 
 /** Where something that is dragged would go: a line beside a step, or the end of a path */
-export type DropMark = { id: string; side: 'before' | 'after' } | { end: string };
+export type DropMark = { id: string; side: 'before' | 'after' } | { end: string } | { /** on a step: at the same time as that one (H5.4) */ onto: string };
 export type SceneView = {
   scene: SceneEditing;
   names: StepNames;

@@ -1,6 +1,6 @@
-import type { StudioBattleBlock, StudioChoiceOption, StudioConversationBlock, StudioLineBlock } from '@modelEntities/conversation';
+import type { StudioTogetherBlock, StudioBattleBlock, StudioChoiceOption, StudioConversationBlock, StudioLineBlock } from '@modelEntities/conversation';
 import { innerLists } from '@modelEntities/conversation';
-import { locate, moveBlocksTo, placeBefore, type ListRef, type Place } from './blockTree';
+import { findBlock, locate, moveBlocksTo, placeBefore, type ListRef, type Place } from './blockTree';
 
 // What the scene page shows for a list of blocks (H4.5): words as rows, everything else as chips that share a row, the paths of a
 // question, an "if" or a battle side by side. No React here: custom/tests/render/scene_rows.tsx tests it without a browser.
@@ -14,7 +14,9 @@ export type SceneRow =
   | { kind: 'heading'; id: string; label: string; /** the steps of its part, when it is folded */ hidden?: number }
   | { kind: 'line'; id: string; block: StudioLineBlock }
   | { kind: 'chips'; id: string; steps: Step[] }
-  | { kind: 'paths'; id: string; block: Block; paths: ScenePath[] };
+  | { kind: 'paths'; id: string; block: Block; paths: ScenePath[] }
+  /** the timeline of “at the same time”, while it or one of its parts is chosen (H5.4) */
+  | { kind: 'timeline'; id: string; block: StudioTogetherBlock };
 
 /** Seconds of "dark, go to, normal" directly behind each other, when one time fits both halves */
 const throughBlack = ([dark, to, normal]: Block[]): number | undefined =>
@@ -64,8 +66,11 @@ export const pathsOf = (block: Block, text: (id: number) => string = () => ''): 
   }
 };
 
-/** @param folded ids of the blocks whose part (heading) is folded */
-export const sceneRows = (blocks: Block[], text: (id: number) => string, folded: ReadonlySet<string> = new Set()): SceneRow[] => {
+/**
+ * @param folded ids of the blocks whose part (heading) is folded
+ * @param chosen the chosen step: “at the same time” is open with it
+ */
+export const sceneRows = (blocks: Block[], text: (id: number) => string, folded: ReadonlySet<string> = new Set(), chosen?: string): SceneRow[] => {
   const rows: SceneRow[] = [];
   let part: Extract<SceneRow, { kind: 'heading' }> | undefined;
   stepsOf(blocks).forEach((step) => {
@@ -83,7 +88,9 @@ export const sceneRows = (blocks: Block[], text: (id: number) => string, folded:
       if (last?.kind === 'chips') last.steps.push(step);
       else rows.push({ kind: 'chips', id, steps: [step] });
     }
-    if (innerLists(block).length || block.kind === 'choice') rows.push({ kind: 'paths', id, block, paths: pathsOf(block, text) });
+    if (block.kind === 'together') {
+      if (chosen !== undefined && (block.id === chosen || block.blocks.some((inner) => inner.id === chosen))) rows.push({ kind: 'timeline', id, block });
+    } else if (innerLists(block).length || block.kind === 'choice') rows.push({ kind: 'paths', id, block, paths: pathsOf(block, text) });
     return undefined;
   });
   return rows;
@@ -101,7 +108,7 @@ export const sideBySide = (width: number, paths: number) => paths <= 3 && pathWi
  */
 export const moveSteps = (blocks: Block[], ids: string[], by: -1 | 1): Block[] => {
   const first = ids.length ? locate(blocks, ids[0]) : undefined;
-  if (!first) return blocks;
+  if (!first || (first.list && findBlock(blocks, first.list.block)?.kind === 'together')) return blocks; // a part has a time, not a place
   const last = Math.max(...first.items.map(({ id }, i) => (ids.includes(id) ? i : -1)));
   const next = by > 0 ? stepsOf(first.items.slice(last + 1))[0] : stepsOf(first.items.slice(0, first.index)).pop();
   let place: Place | undefined;

@@ -113,6 +113,7 @@ export const sceneAsConversation = (speaker: StudioSpeaker, line: StudioLine): S
     character: speaker.klass === 'Character' ? speaker.dbSymbol : '',
     blocks: scene.blocks,
     ...('cast' in scene && scene.cast && { cast: scene.cast }),
+    ...('skip' in scene && scene.skip === false && { skip: false as const }),
     nextBlockId: scene.nextBlockId,
     nextTextId: speaker.nextTextId,
   };
@@ -120,7 +121,7 @@ export const sceneAsConversation = (speaker: StudioSpeaker, line: StudioLine): S
 
 /** Puts an edited scene back into its line */
 export const withScene = (source: StudioSpeaker, key: number, scene: StudioConversation): StudioSpeaker => ({
-  ...updateLine(source, key, { scene: { blocks: scene.blocks, ...(scene.cast && { cast: scene.cast }), nextBlockId: scene.nextBlockId } }),
+  ...updateLine(source, key, { scene: { blocks: scene.blocks, ...(scene.cast && { cast: scene.cast }), ...(scene.skip === false && { skip: false as const }), nextBlockId: scene.nextBlockId } }),
   nextTextId: Math.max(source.nextTextId, scene.nextTextId),
 });
 

@@ -11,7 +11,7 @@ import { useOpenUsage } from '@hooks/useProjectUsage';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { personName } from '@utils/dialogue/stepLabels';
 import { mapById } from '@utils/map/mapJobs';
-import { PlaceWindow, Seconds, usePlaceName } from './SceneBlocks';
+import { PlaceWindow, Seconds, useIsPart, usePlaceName } from './SceneBlocks';
 import { useScene } from './sceneContext';
 import { WhoField } from './WhoField';
 
@@ -30,7 +30,7 @@ const Side = ({ label, value, onChange }: { label: string; value: StudioDirectio
   </select>
 );
 
-const Meanwhile = ({ value, onChange }: { value: boolean; onChange: (wait: boolean) => void }) => (
+const Meanwhile = ({ block, value, onChange }: { block: string; value: boolean; onChange: (wait: boolean) => void }) => useIsPart(block) ? null : (
   <label className="muted" title="On: the next step begins at once. Before a battle, “Go to” and the end of the scene everybody arrives">
     <input type="checkbox" checked={!value} onChange={(e) => onChange(!e.target.checked)} /> the scene goes on meanwhile
   </label>
@@ -198,7 +198,7 @@ export const WalkForm = ({ block, set }: Form<StudioWalkBlock>) => {
         </div>
       )}
       <div className="form">
-        <Meanwhile value={block.wait} onChange={(wait) => set({ wait })} />
+        <Meanwhile block={block.id} value={block.wait} onChange={(wait) => set({ wait })} />
       </div>
       {kind === 'behind' && <div className="muted">For as long as that one walks: put this step before theirs. Whoever is led away leaves the picture with them.</div>}
       {kind === 'out' && <div className="muted">The nearest way out of what the camera shows; they are gone when they get there.</div>}
@@ -291,7 +291,7 @@ export const HopForm = ({ block, set }: Form<StudioHopBlock>) => (
   <div className="form">
     <WhoField label="Who hops" value={block.who} onChange={(who) => set({ who })} />
     <span className="muted">hops</span> <NumberField label="How often" value={block.times} min={1} max={5} onChange={(times) => set({ times: times ?? 1 })} /> <span className="muted">×</span>
-    <Meanwhile value={block.wait} onChange={(wait) => set({ wait })} />
+    <Meanwhile block={block.id} value={block.wait} onChange={(wait) => set({ wait })} />
   </div>
 );
 
@@ -342,7 +342,7 @@ export const PoseForm = ({ block, set }: Form<StudioPoseBlock>) => {
                 <span className="muted">the row in</span> <Seconds label="How long" value={block.seconds} onChange={(seconds) => set({ seconds })} />
               </>
             )}
-            {motion === 'once' && <Meanwhile value={block.wait} onChange={(wait) => set({ wait })} />}
+            {motion === 'once' && <Meanwhile block={block.id} value={block.wait} onChange={(wait) => set({ wait })} />}
           </div>
         </>
       )}
@@ -377,7 +377,7 @@ export const CameraForm = ({ block, set }: Form<StudioCameraBlock>) => (
         <option value="soft">softly</option>
         <option value="even">evenly</option>
       </select>
-      <Meanwhile value={block.wait} onChange={(wait) => set({ wait })} />
+      <Meanwhile block={block.id} value={block.wait} onChange={(wait) => set({ wait })} />
     </div>
     {block.do !== 'back' && <div className="muted">On the map that is shown, or one linked beside it; for another map there is “meanwhile, somewhere else”. It stays there until “back to the player” or the end of the scene.</div>}
   </>
