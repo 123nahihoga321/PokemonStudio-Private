@@ -20,6 +20,7 @@ import type { FileExistsInput, FileExistsOutput } from './backendTasks/fileExist
 import type { GeneratingMapOverviewInput } from './backendTasks/generatingMapOverview';
 import type { GetCompilationConfigOutput } from './backendTasks/getCompilationConfig';
 import type { GetFilePathsFromFolderInput, GetFilePathsFromFolderOutput } from './backendTasks/getFilePathsFromFolder';
+import type { ReadSoundLengthsInput, ReadSoundLengthsOutput } from './backendTasks/readSoundLengths';
 import type { GetStudioVersionOutput } from './backendTasks/getStudioVersion';
 import type { MigrateDataInput, MigrateDataOutput } from './backendTasks/migrateData';
 import type { OpenCompilationWindowInput } from './backendTasks/openCompilationWindow';
@@ -149,6 +150,7 @@ contextBridge.exposeInMainWorld('api', {
   worldStateImportSources: defineBackendTask(ipcRenderer, 'world-state-import-sources'),
   startupStudioFile: defineBackendTask(ipcRenderer, 'startup-studio-file'),
   getFilePathsFromFolder: defineBackendTask(ipcRenderer, 'get-file-paths-from-folder'),
+  readSoundLengths: defineBackendTask(ipcRenderer, 'read-sound-lengths'),
   copyTiledFiles: defineBackendTask(ipcRenderer, 'copy-tiled-files'),
   readRMXPMapInfo: defineBackendTask(ipcRenderer, 'read-rmxp-map-info'),
   readRMXPMap: defineBackendTask(ipcRenderer, 'read-rmxp-map'),
@@ -246,6 +248,7 @@ declare global {
       worldStateImportSources: BackendTaskWithGenericErrorAndNoProgress<WorldStateImportSourcesInput, WorldStateImportSourcesOutput>;
       startupStudioFile: BackendTaskWithGenericErrorAndNoProgress<AnyObj, StartupStudioFileOutput>;
       getFilePathsFromFolder: BackendTaskWithGenericErrorAndNoProgress<GetFilePathsFromFolderInput, GetFilePathsFromFolderOutput>;
+      readSoundLengths: BackendTaskWithGenericErrorAndNoProgress<ReadSoundLengthsInput, ReadSoundLengthsOutput>;
       copyTiledFiles: BackendTaskWithGenericErrorAndNoProgress<CopyTiledFilesInput, CopyTiledFilesOutput>;
       readRMXPMapInfo: BackendTaskWithGenericErrorAndNoProgress<ReadRMXPMapInfoInput, ReadRMXPMapInfoOutput>;
       readRMXPMap: BackendTaskWithGenericErrorAndNoProgress<ReadRMXPMapInput, ReadRMXPMapOutput>;

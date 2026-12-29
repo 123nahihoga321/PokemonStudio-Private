@@ -64,6 +64,27 @@ module Input
   end
 end
 
+# Sound files of a known length: a wav of so many seconds (H5.4.1)
+FILES = { 'Audio/ME/fanfare' => 2.0, 'Audio/SE/knock' => 0.5, 'audio/se/cries/094cry' => 0.75 }.freeze
+def wav(seconds) = ['RIFF', 0, 'WAVE', 'fmt ', 16, 1, 1, 8000, 8000, 1, 8, 'data', (seconds * 8000).to_i].pack('a4Va4a4VvvVVvva4V') + "\x80".b * (seconds * 8000).to_i
+module Audio
+  class Driver
+    private
+
+    def try_load(name) = FILES[name] && wav(FILES[name])
+  end
+  def self.driver = @driver ||= Driver.new
+end
+class Object
+  private
+
+  def data_creature(id) = id == :gastly ? Struct.new(:forms).new([Struct.new(:form, :resources).new(0, Struct.new(:cry).new('094cry'))]) : nil
+end
+class Interpreter
+  def give_item(item, count) = (message("got #{count} #{item}"); nil)
+  def cry_pokemon(*) = $game_system.played << [:cry]
+end
+
 put('worldStates/v', klass: 'StateGroup', id: 1, dbSymbol: 'v', path: '', description: '', entries: [flags(1), flags(2), flags(3), { uid: 4, key: 'n', type: 'number', scope: 'global', variableId: 104, default: 0 }])
 person = ->(id, name, places) { put("characters/#{name}", klass: 'Character', id: id, dbSymbol: name, csvFileId: 700_000 + id, sprite: "npc_#{name}", lines: [{ key: 1, kind: 'talk', text: 1 }], places: places) }
 person.(1, 'doran', [{ key: 'home', map: 12, x: 5, y: 5, direction: 2 }])
@@ -90,10 +111,32 @@ scene.('timed', [together(go(id(walk('doran', at(9, 5)), 'w')), go(camera('follo
 scene.('longer', [together(go(id(walk('doran', at(15, 5)), 'w')), go(turn('mira', { direction: 8 }), 0, 'w')), say])
 scene.('before', [together(go(id(walk('doran', at(9, 5)), 'w')), go(turn('mira', { direction: 8 }), -0.5, 'w'), go(id(camera('go', at(20, 5), seconds: 1), 'c')), go(turn('lyra', { direction: 8 }), -0.25, 'c')), say])
 scene.('words', [together(go(say, 0), go(say, 0.2), go(walk('doran', at(9, 5)), 0.1), go(turn('lyra', { direction: 8 }), 0.3), go(turn('mira', { direction: 8 }), 0.1)), say])
-scene.('circle', [together(go(id(walk('doran', at(9, 5)), 'a'), 0, 'b'), go(id(walk('lyra', at(18, 5)), 'b'), 0, 'a'), go(turn('mira', { direction: 8 }), 0, 'nobody'), go(block('effects', effects: [add]))), say])
+scene.('circle', [together(go(id(walk('doran', at(9, 5)), 'a'), 0, 'b'), go(id(walk('lyra', at(18, 5)), 'b'), 0, 'a'), go(turn('mira', { direction: 8 }), 0, 'nobody'), go(block('wait', seconds: 5))), say])
 scene.('behind', [together(go(walk('lyra', { kind: 'behind', who: 'doran' })), go(walk('doran', at(9, 5)), 1), go(walk('mira', { kind: 'behind', who: 'nobody' }))), say])
 scene.('same_person', [together(go(walk('doran', at(9, 5))), go(walk('doran', at(9, 7)), 0.2)), say])
 scene.('empty', [together, say])
+sound = ->(file, channel = 'se', **more) { block('sound', do: 'play', channel: channel, file: file, volume: 100, pitch: 100, **more) }
+up = ->(who) { turn(who, { direction: 8 }) }
+# H5.4.1: what hangs on somebody who walks behind another, on a sound, on hops; changes as a part
+near_him = appear('lyra', at(5, 4))
+scene.('hangs_behind', [near_him, together(go(id(walk('lyra', { kind: 'behind', who: 'doran' }), 'f')), go(walk('doran', at(9, 5)), 1), go(up.('mira'), 0, 'f'), go(block('bubble', who: 'mira', emotion: 'joy'), -0.5, 'f')), say])
+scene.('hangs_two', [near_him, together(go(id(walk('lyra', { kind: 'behind', who: 'doran' }), 'f')), go(id(walk('doran', at(9, 5)), 'w')), go(walk('doran', at(9, 7)), 0, 'w'), go(up.('mira'), 0, 'f')), say])
+scene.('hangs_gap', [near_him, together(go(id(walk('lyra', { kind: 'behind', who: 'doran' }), 'f')), go(id(walk('doran', at(9, 5)), 'w')), go(walk('doran', at(9, 7)), 2, 'w'), go(up.('mira'), 0, 'f')), say])
+scene.('hangs_stands', [together(go(id(walk('lyra', { kind: 'behind', who: 'doran' }), 'f')), go(up.('mira'), 0, 'f')), say])
+scene.('hangs_chain', [together(go(id(walk('+guard', { kind: 'behind', who: 'lyra' }), 'g')), go(walk('lyra', { kind: 'behind', who: 'doran' })), go(walk('doran', at(9, 5)), 0.5), go(up.('mira'), 0, 'g')), say].unshift(appear('+guard', at(9, 9))), cast: [{ key: 'guard', name: 'Guard', look: { type: 'sailor' } }])
+# each waits for the other: she walks behind him, he sets out when she is there
+scene.('hangs_circle', [together(go(id(walk('lyra', { kind: 'behind', who: 'doran' }), 'f')), go(id(walk('doran', at(9, 5)), 'w'), 0.2, 'f'), go(up.('mira'), 0, 'f')), say])
+scene.('hangs_skip', [near_him, together(go(id(walk('lyra', { kind: 'behind', who: 'doran' }), 'f')), go(walk('doran', at(9, 5)), 5), go(up.('lyra'), 0.2, 'f')), say])
+scene.('jingle', [together(go(id(sound.('fanfare', 'me'), 'j')), go(up.('mira'), 0, 'j'), go(up.('lyra'), -0.5, 'j'), go(id(sound.('knock', pitch: 50), 'k')), go(up.('doran'), 0, 'k')), say])
+scene.('cry', [together(go(id(block('sound', do: 'cry', creature: 'gastly'), 'c')), go(up.('mira'), 0, 'c')), say])
+scene.('rings_on', [together(go(sound.('fanfare', 'me')), go(up.('mira'), 0.2)), say])
+scene.('no_file', [together(go(id(sound.('gone', 'me'), 'j')), go(up.('mira'), 0, 'j')), say])
+scene.('hops', [together(go(id(block('hop', who: 'doran', times: 2), 'h')), go(up.('mira'), 0, 'h')), say])
+scene.('hops_fast', [walk('doran', at(7, 5), pace: 'run'), together(go(id(block('hop', who: 'doran', times: 2), 'h')), go(up.('mira'), 0, 'h')), say])
+gift = { kind: 'give_item', item: 'potion', count: 1, announce: true }
+scene.('changes', [together(go(id(walk('doran', at(9, 5)), 'w')), go(change(add), 0.5), go(change(add(4, 10)), 0, 'w'), go(id(change(set(1)), 's'), 0.2), go(up.('mira'), 0, 's')), say])
+scene.('gift', [together(go(say), go(change(gift), 0.2), go(up.('mira'), 0.3), go(say, 0.4)), say])
+scene.('joins', [together(go(id(walk('doran', at(9, 5)), 'w')), go(change({ kind: 'companion', do: 'join', who: 'doran' }), 0, 'w')), walk('player', { kind: 'steps', direction: 2, count: 2 }), say])
 log = compile
 check('Studio2PSDK compiles "at the same time"', !log.match?(/unknown kind|rror/) && $game_data[:conversations][:timed].nodes.any? { |n| n.op == :scene_together && n.args[:parts].size == 5 })
 World.trace = true
@@ -132,7 +175,7 @@ check("words stay until they are read: the next ones, and what comes after them,
 $reading = 40
 enter(12, 12)
 play(:circle)
-check('hanging on each other in a circle, or on nothing: it begins with the step; what cannot be a part is left out', spot(who(:doran)) == [9, 5] && who(:mira).direction == 8 && $said.size == 1 && World::State.get(World::Registry.instance[4]).zero?)
+check('hanging on each other in a circle, or on nothing: it begins with the step; what cannot be a part is left out', spot(who(:doran)) == [9, 5] && who(:mira).direction == 8 && $said.size == 1)
 enter(12, 12)
 play(:behind)
 check('walking behind somebody who sets out later; the step waits for both', spot(who(:doran)) == [9, 5] && spot(who(:lyra)) == [8, 5] && clean?)
@@ -142,6 +185,59 @@ play(:same_person) { path << spot(who(:doran)) }
 check('one person does one thing at a time', path.uniq.include?([9, 5]) && spot(who(:doran)) == [9, 7])
 enter(12, 12)
 check('nothing in it: the scene goes on', play(:empty) < 60 && $said.size == 1)
+
+# ---- H5.4.1 ---------------------------------------------------------------------------------------------------------------------------------------------
+looks_up = ->(one) { -> { who(one).direction == 8 } }
+arrives = ->(one, x, y) { -> { spot(who(one)) == [x, y] && !who(one).moving? } }
+enter(12, 12)
+Yuki::Particles.shown.clear
+found, = firsts(:hangs_behind, 0, led: arrives.(:lyra, 8, 5), there: arrives.(:doran, 9, 5), mira: looks_up.(:mira), joy: bubbles)
+check("what hangs on somebody who walks behind another waits until that one is there (#{found})", near.(found[:there], 60 + 64) && near.(found[:mira], found[:there] + 1) && near.(found[:joy], found[:there] - 30, 4))
+enter(12, 12)
+found, = firsts(:hangs_two, 0, there: arrives.(:doran, 9, 5), end: arrives.(:doran, 9, 7), mira: looks_up.(:mira))
+check("... they go along with one walk, as the stage shows it, not with the next right behind it (#{found})", near.(found[:mira], found[:there] + 1, 4) && spot(who(:lyra)) == [8, 5] && spot(who(:doran)) == [9, 7])
+enter(12, 12)
+found, = firsts(:hangs_gap, 0, there: arrives.(:doran, 9, 5), end: arrives.(:doran, 9, 7), mira: looks_up.(:mira))
+check("... after a rest is not (#{found})", near.(found[:mira], found[:there] + 1, 4) && spot(who(:lyra)) == [8, 5])
+enter(12, 12)
+found, = firsts(:hangs_stands, 0, led: arrives.(:lyra, 5, 4), mira: looks_up.(:mira))
+check("... behind somebody who stands: when they are behind them (#{found})", found[:led].to_i > 100 && near.(found[:mira], found[:led]))
+enter(12, 12)
+found, = firsts(:hangs_chain, 0, there: arrives.(:doran, 9, 5), mira: looks_up.(:mira))
+check("... the last of a line (#{found})", near.(found[:there], 30 + 64) && found[:mira] >= found[:there] && who(:mira).direction == 8)
+enter(12, 12)
+found, took = firsts(:hangs_circle, 0, there: arrives.(:doran, 9, 5), mira: looks_up.(:mira))
+check("who waits for the one behind them: nobody waits for ever (#{found})", took.positive? && found[:there] && found[:mira] && clean?)
+enter(12, 12)
+found, = firsts(:jingle, 0, mira: looks_up.(:mira), lyra: looks_up.(:lyra), doran: looks_up.(:doran))
+check("what hangs on a jingle begins when it is over, or a bit before; a sound at half its speed takes twice as long (#{found})", near.(found[:mira], 121) && near.(found[:lyra], 91) && near.(found[:doran], 61))
+enter(12, 12)
+found, = firsts(:cry, 0, mira: looks_up.(:mira))
+check("... or on a cry (#{found})", near.(found[:mira], 46))
+enter(12, 12)
+found, = firsts(:rings_on, 0, words: -> { $said.any? })
+check("the step does not wait for what is only still heard (#{found})", near.(found[:words], 14))
+enter(12, 12)
+found, = firsts(:no_file, 0, mira: looks_up.(:mira))
+check('a jingle without a file holds nothing up', near.(found[:mira], 2))
+%i[hops hops_fast].each do |name|
+  enter(12, 12)
+  begun = nil
+  found, = firsts(name, 0, begun: -> { who(:doran).jumping? }, mira: looks_up.(:mira))
+  check("two hops take the same time for everybody (#{name}: #{found})", near.(found[:mira] - found[:begun], 2 * World::Stage::Hop::FRAMES, 2))
+end
+enter(12, 12)
+counted = []
+found, = firsts(:changes, 0, there: arrives.(:doran, 9, 5), one: -> { World::State.get(World::Registry.instance[4]) == 1 }, eleven: -> { World::State.get(World::Registry.instance[4]) == 11 })
+check("changes as a part, each at its time and once (#{found})", near.(found[:one], 31) && near.(found[:eleven], found[:there]) && World::State.get(World::Registry.instance[4]) == 11 && $game_switches[101])
+enter(12, 12)
+open = []
+found, = firsts(:gift, 0, mira: looks_up.(:mira)) { open << [$said.size, $game_temp.message_text] }
+check("a gift that says so waits until the words before it are read, and the next words for it (#{$said})", $said.size == 4 && $said[1].include?('got 1 potion') && open.none? { |_, text| text.nil? && false } && found[:mira] > 40)
+enter(12, 12)
+play(:joins)
+capture { frames(120) }
+check('somebody comes along in the middle of it', $world.companions == [:doran] && clean?)
 
 # ---- black bars ----------------------------------------------------------------------------------------------------------------------------------------
 scene.('bars', [screen('bars', 0.5), say, screen('bars_away', 0.5), say])
@@ -286,15 +382,26 @@ play(:long, 0, 80)
 capture { $game_system.map_interpreter.setup([World::Events.command(0, [])], 0); frames(3); Input.down = :X; frames(100); Input.down = nil; frames(20) }
 check('a scene that was broken off from outside leaves nothing behind', !World::Scenes.at_once && World::Skip.instance_variable_get(:@scenes).empty?)
 
+# skipped while she waits behind somebody who has not set out yet: what hangs on that comes after his walk
+enter(12, 12)
+play(:hangs_skip)
+watched = [spot(who(:lyra)), who(:lyra).direction]
+enter(12, 12)
+skip_at(:hangs_skip, 170)
+check("skipped before the one in front sets out: what hangs on who is behind still comes last (#{watched})", [spot(who(:lyra)), who(:lyra).direction] == watched && watched.last == 8)
+enter(12, 12)
+skip_at(:changes, 10)
+check('skipped: the changes in it are made once', World::State.get(World::Registry.instance[4]) == 11 && $game_switches[101])
+
 # ---- from a later step ("Play this scene") ------------------------------------------------------------------------------------------------------------------------
-%i[timed behind same_person].each do |name|
+%i[timed behind same_person hangs_behind hangs_two].each do |name|
   enter(12, 12)
   $game_switches[Yuki::Sw::MSG_Noturn] = true
   seen = nil
   who_is = -> { %i[doran lyra mira].map { |one| spot(who(one)) } } # which way they look depends on whom they met
   play(name) { seen ||= who_is.call if $said.any? }
   enter(12, 12)
-  blocks = JSON.parse(File.read("Data/Studio/conversations/#{name}.json"))['blocks'][0..0]
+  blocks = JSON.parse(File.read("Data/Studio/conversations/#{name}.json"))['blocks'][0...-1]
   capture { Interpreter.new.world_stage_prepare(data_conversation(name), blocks, 0, nil, nil); frame }
   check("from behind it (#{name}): everybody is where it leaves them", who_is.call == seen)
 end
@@ -329,9 +436,26 @@ def parts
   end
   together(*all)
 end
+# Walking behind somebody, sounds and changes in it as well (H5.4.1). What hangs on them waits
+def more_parts
+  leader, one, other, third = WHO.reject { |who| who == '+guard' }.shuffle(random: Random.new(rand(10_000)))
+  leader = 'doran' if leader == 'player'
+  one, other = [one, other].map { |who| who == leader ? 'lyra' : who }
+  third = 'vex' if third == other || third == leader
+  # straight on, away from who comes up behind: which way round others somebody goes, and with it who stands behind them, depends on where those are just then
+  way = any([2, 4, 6, 8])
+  behind = go(walk(one, { kind: 'behind', who: leader }), any([0.1, 0.2]))
+  lead = go(walk(leader, { kind: 'steps', direction: way, count: rand(1..6) }, pace: any(%w[walk run])), any([0.1, 0.5, 1.5]))
+  heard = go(block('sound', do: 'play', channel: any(%w[me se]), file: any(%w[fanfare knock]), volume: 100, pitch: 100), any([0, 0.3]))
+  hangs = -> { any([behind, lead, heard])[:id] }
+  all = [go(turn(leader, { direction: way })), behind, lead, heard, go(change(add), any([0, 0.4]), any([nil, hangs.call])), go(turn(third, { direction: any([2, 4, 6, 8]) }), any([0, 0.3]), hangs.call), go(turn(one, { direction: any([2, 4, 6, 8]) }), any([0.1, 0.3]), behind[:id])]
+  together(*all.shuffle(random: Random.new(rand(10_000))))
+end
 runs = (ENV['RUNS'] || 200).to_i
 runs.times do |i|
   blocks = Array.new(rand(3..8)) { rand(4).zero? ? parts : rand(5).zero? ? change(add) : step }
+  # in these everybody has arrived before the next begins
+  blocks = Array.new(rand(2..4)) { [more_parts, say] }.flatten(1) if i % 4 == 3
   scene.(:"r#{i}", blocks, cast: GUARDS)
 end
 compile

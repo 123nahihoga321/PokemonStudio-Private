@@ -1,10 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
-import type { StudioConversationBlock, StudioPartStart, StudioTogetherBlock } from '@modelEntities/conversation';
+import { announces, type StudioConversationBlock, type StudioPartStart, type StudioTogetherBlock } from '@modelEntities/conversation';
 import { nameOf, PAGE } from '@hooks/useSceneEditing';
 import { createBlock, findBlock, locate, type ConversationIds } from '@utils/dialogue/blockTree';
 import { READING, readable } from '@utils/dialogue/stageTimeline';
+import type { MomentNote } from '@utils/dialogue/sceneMoments';
+import { isHeardOnce, soundFrames } from '@utils/dialogue/soundLengths';
 import { chipOf, personName } from '@utils/dialogue/stepLabels';
-import { lengthOf, startsOf, timesOf } from '@utils/dialogue/together';
+import { isBehind, leadsOf, lengthOf, startsOf, timesOf } from '@utils/dialogue/together';
 import { useScene } from './sceneContext';
 import { SceneLine } from './SceneLine';
 import { StepMenu } from './StepMenu';
@@ -28,20 +30,27 @@ export const hasLength = (block: Block): block is Extract<Block, { seconds: numb
   block.kind === 'camera' || block.kind === 'screen' || block.kind === 'picture' || (block.kind === 'person' && block.seconds > 0) || (block.kind === 'pose' && block.do === 'take' && block.motion === 'once');
 
 /** How long each part takes, and when: what is certain of the walks, words as long as they are read */
-export const usePartTimes = (block: StudioTogetherBlock) => {
-  const { scene, moments } = useScene();
+export const partTimes = (block: StudioTogetherBlock, moments: ReadonlyMap<string, MomentNote>, words: (text: number) => string) => {
+  const unknown = new Set<string>();
+  const times = timesOf(block.blocks, (part) => {
+    if (part.kind === 'line') return Math.max(READING.least, readable(words(part.text)));
+    if (part.kind === 'effects') return READING.least; // the box it opens
+    const walk = moments.get(part.id)?.walk;
+    if (isBehind(part)) return walk?.seconds ?? 0; // until they are behind them: known on the stage
+    if (!walk) unknown.add(part.id);
+    return walk?.seconds ?? UNKNOWN;
+  });
+  // whoever walks behind somebody takes as long as that one
+  leadsOf(block.blocks).forEach((walks, id) => walks.some((walk) => unknown.has(walk)) && unknown.add(id));
+  block.blocks.forEach((part) => part.kind === 'sound' && isHeardOnce(part) && (part.file || part.creature) && soundFrames(part) === undefined && unknown.add(part.id));
+  return { times, unknown, seconds: lengthOf(times) };
+};
+const usePartTimes = (block: StudioTogetherBlock) => {
+  const { scene, moments, sounds } = useScene();
   const { words } = scene;
-  return useMemo(() => {
-    const unknown = new Set<string>();
-    const times = timesOf(block.blocks, (part) => {
-      if (part.kind === 'line') return Math.max(READING.least, readable(words(part.text)));
-      const walk = moments.get(part.id)?.walk;
-      if (!walk) unknown.add(part.id);
-      return walk?.seconds ?? UNKNOWN;
-    });
-    return { times, unknown, seconds: lengthOf(times) };
-    // the words of a line are looked up when the scene or its texts change: both draw this again
-  }, [block, moments, words]);
+  // the words of a line are looked up when the scene or its texts change: both draw this again
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => partTimes(block, moments, words), [block, moments, words, sounds]);
 };
 const tenth = (value: number) => Math.round(value * 10) / 10;
 
@@ -55,7 +64,9 @@ export const TogetherLine = ({ block, width }: { block: StudioTogetherBlock; wid
   const [drag, setDrag] = useState<Drag | undefined>();
   const moved = useRef(false);
   const room = Math.max(120, width - NAMES - 12);
-  const scale = drag?.scale ?? (room - LEAST) / Math.max(2, seconds + 0.2);
+  /** a sound may be heard longer than the step takes */
+  const reach = Math.max(seconds, ...[...times.values()].map(({ end }) => end));
+  const scale = drag?.scale ?? (room - LEAST) / Math.max(2, reach + 0.2);
   const starts = useMemo(() => startsOf(block.blocks), [block]);
   const chosenPart = block.blocks.find(({ id }) => chosen?.path === undefined && chosen?.ids.includes(id));
 
@@ -66,10 +77,11 @@ export const TogetherLine = ({ block, width }: { block: StudioTogetherBlock; wid
       if (part.kind === 'camera') return { key: 'camera', name: 'camera', icon: '🎥' };
       if (part.kind === 'sound') return { key: 'sound', name: 'sound', icon: '♪' };
       if (part.kind === 'screen' || part.kind === 'picture') return { key: 'screen', name: 'screen', icon: '◼' };
+      if (part.kind === 'effects') return { key: 'changes', name: 'changes', icon: '✦' };
       const who = 'who' in part ? part.who || 'this' : part.kind;
       return { key: `who:${who}`, name: 'who' in part ? personName(who, names) : part.kind, icon: '' };
     };
-    const order = ['camera', 'sound', 'screen', 'words'];
+    const order = ['camera', 'sound', 'screen', 'words', 'changes'];
     block.blocks.forEach((part) => {
       const own = row(part);
       const known = all.get(own.key) ?? { ...own, lanes: [] };
@@ -131,7 +143,7 @@ export const TogetherLine = ({ block, width }: { block: StudioTogetherBlock; wid
     window.addEventListener('pointercancel', end);
   };
 
-  const step = seconds > 24 ? 5 : seconds > 10 ? 2 : 1;
+  const step = reach > 24 ? 5 : reach > 10 ? 2 : 1;
   const marks = Array.from({ length: Math.floor((room - 8) / scale / step) + 1 }, (_, i) => i * step);
   const shownMenu = menu?.list?.block === block.id;
   const hung = drag?.hang ? times.get(drag.hang)?.end : undefined;
@@ -157,6 +169,7 @@ export const TogetherLine = ({ block, width }: { block: StudioTogetherBlock; wid
               const wrong = problems.get(part.id)?.join('\n');
               const { at = 0, after } = starts.get(part.id) ?? {};
               const other = after && findBlock(block.blocks, after);
+              const heard = times.get(part.id)?.rings && end - start > 0.05;
               const when = other ? `${at ? `${Math.abs(at)} s ${at < 0 ? 'before' : 'after'}` : 'when'} “${chipOf({ ids: [other.id], block: other }, names).text}” is over` : at ? `after ${at} s` : 'at once';
               return (
                 <button
@@ -167,7 +180,7 @@ export const TogetherLine = ({ block, width }: { block: StudioTogetherBlock; wid
                   aria-pressed={chosenPart?.id === part.id}
                   className={`part${chosenPart?.id === part.id ? ' picked' : ''}${wrong ? ' wrong' : ''}${unknown.has(part.id) ? ' unknown' : ''}${after ? ' hangs' : ''}${drag?.id === part.id ? ' dragged' : ''}`}
                   style={{ left: NAMES + start * scale, width: Math.max(LEAST, (end - start) * scale), top: n * LANE + 1 }}
-                  title={`${text}: ${when}${end - start > 0.05 ? `, ${unknown.has(part.id) ? 'nobody can say how long' : `${tenth(end - start)} s`}` : ''}${wrong ? `\n⚠ ${wrong}` : ''}`}
+                  title={`${text}: ${when}${end - start > 0.05 ? `, ${unknown.has(part.id) ? 'nobody can say how long' : `${tenth(end - start)} s`}` : ''}${heard ? '. The scene does not wait for its end' : ''}${announces(part) ? '. Its box waits its turn among the words' : ''}${wrong ? `\n⚠ ${wrong}` : ''}`}
                   onPointerDown={(e) => grab(e, part, 'move')}
                   onClick={() => {
                     if (moved.current) return;

@@ -2,7 +2,8 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { getUntrackedObject } from 'react-tracked';
 import type { ScenePlay } from '@hooks/useScenePlay';
 import { DRAFT, headingField, PAGE, useSceneEditing, type Chosen, type SceneActions, type SceneSource } from '@hooks/useSceneEditing';
-import { findBlock, joinSteps, listAt, locate, type ListRef, type Place } from '@utils/dialogue/blockTree';
+import { findBlock, joinSteps, listAt, locate, type CopiedPart, type ListRef, type Place } from '@utils/dialogue/blockTree';
+import { useSoundLengths } from '@hooks/useSoundLengths';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { sceneMoments, type MomentNote } from '@utils/dialogue/sceneMoments';
 import { wholeSteps } from '@utils/dialogue/sceneRows';
@@ -12,6 +13,7 @@ import { usePlaceName } from './SceneBlocks';
 import { ScenePageStyle } from './ScenePageStyle';
 import { StepList } from './StepList';
 import { StepSettings } from './StepSettings';
+import { partTimes } from './TogetherLine';
 import { ExtraList } from './WhoField';
 
 type Props = {
@@ -30,6 +32,8 @@ type Props = {
   walks?: ReadonlyMap<string, MomentNote['walk']>;
 };
 
+/** The time of a copied bar on the clipboard, beside its text */
+const PART = 'text/x-scene-part';
 const SIDE = 272;
 /** Below this there is no room for settings beside the words */
 const SIDE_FROM = 680;
@@ -58,6 +62,7 @@ export const ScenePage = ({ source, inline, request, actions, play, onChosen, wa
     [projectData.eventPlacements, source.data],
   );
   const names = useMemo(() => ({ data: source.data, place, extras: cast, spots }), [source.data, place, cast, spots]);
+  const sounds = useSoundLengths(source.conversation.blocks, projectData.pokemon);
   const always = useMemo(() => sceneMoments(source.conversation, projectData, (who) => personName(who, names)), [source.conversation, projectData, names]);
   const moments = useMemo(() => {
     const all = new Map(always);
@@ -188,6 +193,22 @@ export const ScenePage = ({ source, inline, request, actions, play, onChosen, wa
     });
   };
 
+  /** When the chosen bar begins: goes with it to another place of a timeline */
+  const chosenPart = (): CopiedPart | undefined => {
+    if (!chosen || chosen.ids.length !== 1) return undefined;
+    const at = locate(source.conversation.blocks, chosen.ids[0]);
+    const around = at?.list && findBlock(source.conversation.blocks, at.list.block);
+    if (!at || around?.kind !== 'together') return undefined;
+    const { id, start = { at: 0 } } = at.items[at.index];
+    return { scene: source.conversation.dbSymbol, together: around.id, start, at: partTimes(around, moments, scene.words).times.get(id)?.start ?? 0 };
+  };
+  const readPart = (text: string): CopiedPart | undefined => {
+    try {
+      return text ? (JSON.parse(text) as CopiedPart) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
   /** @returns true: the page took it */
   const clipboard = (e: ClipboardEvent): boolean => {
     const active = document.activeElement;
@@ -196,6 +217,8 @@ export const ScenePage = ({ source, inline, request, actions, play, onChosen, wa
     if (e.type !== 'paste') {
       if (area || !chosen) return false; // words of a line: the browser copies them
       e.clipboardData.setData('text/plain', act.copied());
+      const part = chosenPart();
+      if (part) e.clipboardData.setData(PART, JSON.stringify(part));
       if (e.type === 'cut') act.removeChosen();
       return true;
     }
@@ -204,7 +227,7 @@ export const ScenePage = ({ source, inline, request, actions, play, onChosen, wa
     if (!text.trim() || (area?.value.trim() && !text.trim().includes('\n'))) return false;
     const id = area?.dataset.words;
     const at = id && act.placeOf(id);
-    if (!at) act.paste(text, placeNow());
+    if (!at) act.paste(text, placeNow(), undefined, readPart(e.clipboardData.getData(PART)));
     else if (area?.value.trim()) {
       act.flush();
       act.paste(text, { list: at.list, after: id });
@@ -249,7 +272,7 @@ export const ScenePage = ({ source, inline, request, actions, play, onChosen, wa
   };
   const sameMark = (a: DropMark | undefined, b: DropMark | undefined) => JSON.stringify(a) === JSON.stringify(b);
 
-  const view: SceneView = { scene, names, side, problems, moments, menu, openMenu, drop, play };
+  const view: SceneView = { scene, names, side, problems, moments, sounds, menu, openMenu, drop, play };
   const writing = side ? width - SIDE - 16 : width;
   return (
     <SceneProvider value={view}>

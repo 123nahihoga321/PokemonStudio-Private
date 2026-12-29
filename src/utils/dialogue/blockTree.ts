@@ -1,4 +1,4 @@
-import { canBePart, innerLists, walkConversationBlocks, withInnerLists, type StudioConversation, type StudioConversationBlock, type StudioConversationBlockKind, type StudioExtra } from '@modelEntities/conversation';
+import { canBePart, innerLists, walkConversationBlocks, withInnerLists, type StudioConversation, type StudioConversationBlock, type StudioConversationBlockKind, type StudioExtra, type StudioPartStart, type StudioTogetherBlock } from '@modelEntities/conversation';
 import { ALWAYS } from '@modelEntities/worldLogic';
 import { beginOrder } from './together';
 
@@ -126,23 +126,29 @@ export const moveBlocksTo = (blocks: Lists, ids: string[], place: Place): Lists 
 };
 
 /** A step that is no part of “at the same time” any more has no time of its own */
-const alone = (block: StudioConversationBlock): StudioConversationBlock => {
+export const alone = (block: StudioConversationBlock): StudioConversationBlock => {
   if (!block.start) return block;
   const { start: _, ...plain } = block;
   return plain as StudioConversationBlock;
 };
 
+const fits = (block: StudioConversationBlock) => block.kind === 'together' || canBePart(block);
+/** Of the chosen steps: those that can be at the same time, and those that stay steps of their own */
+export const joinable = (blocks: Lists, ids: string[]): { parts: Lists; stay: Lists } => {
+  const chosen = ids.length ? (locate(blocks, ids[0])?.items.filter(({ id }) => ids.includes(id)) ?? []) : [];
+  return { parts: chosen.filter(fits), stay: chosen.filter((block) => !fits(block)) };
+};
 /**
  * Several steps as one, “at the same time” (H5.4): the chosen ones, or some that are dropped on another. Those that are one already give their parts;
  * what cannot be a part stays where it is
  * @param onto the step they are dropped on
  */
 export const joinSteps = (blocks: Lists, ids: string[], make: () => string, onto?: string): { blocks: Lists; id: string } | undefined => {
-  const base = locate(blocks, onto ?? ids[0]);
+  // the first chosen one may be one that cannot be a part
+  const base = locate(blocks, onto ?? joinable(blocks, ids).parts[0]?.id ?? '');
   const target = base?.items[base.index];
   if (!base || !target || (onto !== undefined && ids.includes(onto))) return undefined;
   const chosen = onto === undefined ? base.items.filter(({ id }) => ids.includes(id)) : ids.flatMap((id) => findBlock(blocks, id) ?? []);
-  const fits = (block: StudioConversationBlock) => block.kind === 'together' || canBePart(block);
   const added = chosen.filter(fits);
   if (!fits(target) || added.length + Number(onto !== undefined) < 2) return undefined;
   // what goes on meanwhile in the scene does so here by itself
@@ -158,6 +164,25 @@ export const joinSteps = (blocks: Lists, ids: string[], make: () => string, onto
   const plain = gone.reduce((now, one) => (findBlock(now, one)?.label ? updateBlock(now, one, (block) => ({ ...block, label: undefined })) : now), blocks);
   const before = base.items.slice(0, base.items.findIndex((block) => block.id === first)).filter((block) => !gone.includes(block.id));
   return { blocks: insertAt(removeBlocks(plain, gone), { list: base.list, after: before[before.length - 1]?.id ?? null }, [joined]), id };
+};
+/** The bar that was copied: when it began, there (`start`) and as it was seen (`at`), for a timeline that has not what it hung on */
+export type CopiedPart = { scene: string; together: string; start: StudioPartStart; at: number };
+/**
+ * Steps that are pasted into a timeline (H5.4.1). What cannot be a part goes behind “at the same time”
+ * @param after the chosen bar: single steps begin when it is over, one after the other
+ * @param copied the only one of them was a bar, and keeps its time
+ */
+export const asParts = (added: Lists, around: StudioTogetherBlock, after: string | null, copied?: CopiedPart, scene?: string): { parts: Lists; behind: Lists } => {
+  let last = after && around.blocks.some(({ id }) => id === after) ? after : undefined;
+  const parts = added.flatMap((block): Lists => {
+    if (block.kind === 'together') return block.blocks;
+    if (!canBePart(block)) return [];
+    const same = copied && copied.scene === scene && copied.together === around.id && (!copied.start.after || around.blocks.some(({ id }) => id === copied.start.after));
+    const start = copied ? (same ? copied.start : { at: Math.round(copied.at * 10) / 10 }) : { at: 0, ...(last && { after: last }) };
+    last = block.id;
+    return [{ ...block, label: undefined, start }];
+  });
+  return { parts, behind: added.filter((block) => !fits(block)) };
 };
 /** The parts as steps of their own again, in the order they begin */
 export const splitTogether = (blocks: Lists, id: string): Lists => {

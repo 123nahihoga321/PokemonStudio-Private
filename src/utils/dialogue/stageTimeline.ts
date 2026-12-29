@@ -1,6 +1,6 @@
 import type { StudioConversationBlock } from '@modelEntities/conversation';
 import type { Tile } from '@utils/map/mapEdits';
-import { isLate, lengthOf, timesOf } from './together';
+import { HOP, isLate, isWords, lengthOf, timesOf } from './together';
 import { everyoneAt, lookedAt, PLAYER, secondsOfWay, type StageCamera, type StageMoment, type StagePerson, type StagePlay, type StageSnap, type StageWay } from './stageMoments';
 
 // A scene played on the stage (Habitat H5.3): when each step begins, and what is to be seen at any time in between. Ways and the camera take as long as in the
@@ -40,7 +40,7 @@ export const lasts = (moment: StageMoment, words: (block: StudioConversationBloc
     case 'person':
       return Math.max(0.2, block.seconds);
     case 'hop':
-      return block.times * 0.35;
+      return (block.times * HOP) / 60;
     case 'bubble':
       return 1;
     case 'turn':
@@ -51,6 +51,7 @@ export const lasts = (moment: StageMoment, words: (block: StudioConversationBloc
       return block.do === 'take' && block.motion === 'once' ? block.seconds : 0.25;
     // what the game does and the stage only tells
     case 'effects':
+      return isWords(block) ? READING.least : 0.7;
     case 'go_to':
       return 0.7;
     case 'battle':

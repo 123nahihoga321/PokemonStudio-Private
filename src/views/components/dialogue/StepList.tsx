@@ -24,6 +24,8 @@ export const StepList = ({ list, blocks, width, depth = 0 }: Props) => {
   const { act, chosen, folded, words, draftId, source } = scene;
   const open = chosen?.path === undefined ? chosen?.ids[0] : undefined;
   const rows = sceneRows(blocks, words, folded, open);
+  /** below which step the settings are: below the last one of several, so that nothing moves away under the mouse */
+  const settled = chosen && (chosen.path === undefined ? chosen.ids[chosen.ids.length - 1] : chosen.ids[0]);
   const last = blocks[blocks.length - 1];
   const sameList = (other: ListRef) => other?.block === list?.block && other?.path === list?.path;
   const end = list ? `${list.block}>${list.path}` : 'scene';
@@ -87,7 +89,7 @@ export const StepList = ({ list, blocks, width, depth = 0 }: Props) => {
         const ids = row.kind === 'chips' ? row.steps.flatMap((step) => step.ids) : [row.id];
         const paths = (rows[i + 1]?.kind === 'paths' || rows[i + 1]?.kind === 'timeline') && rows[i + 1].id === behind;
         const settings =
-          !side && row.kind !== 'heading' && chosen?.open && (row.kind === 'timeline' ? row.id === chosen.ids[0] || partsOf(row.block).includes(chosen.ids[0]) : ids.includes(chosen.ids[0]) && (row.kind !== 'paths' || row.block.kind === 'choice') && !(paths && rows[i + 1].kind === 'timeline' && behind === chosen.ids[0]));
+          !side && row.kind !== 'heading' && chosen?.open && settled && (row.kind === 'timeline' ? row.id === settled || partsOf(row.block).includes(settled) : ids.includes(settled) && (row.kind !== 'paths' || row.block.kind === 'choice') && !(paths && rows[i + 1].kind === 'timeline' && behind === settled));
         return (
           <React.Fragment key={`${row.kind}${row.id}`}>
             <div className="row">

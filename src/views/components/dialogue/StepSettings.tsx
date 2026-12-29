@@ -8,7 +8,7 @@ import { tellingOption } from '@components/worldLogic/FactFields';
 import { StatePicker } from '@components/worldLogic/StatePicker';
 import { CommitInput } from '@components/worldLogic/WorldShell';
 import { nameOf } from '@hooks/useSceneEditing';
-import { conversationLabels, findBlock, joinSteps, locate } from '@utils/dialogue/blockTree';
+import { conversationLabels, findBlock, joinable, locate } from '@utils/dialogue/blockTree';
 import { firstOf } from '@utils/dialogue/scenePlay';
 import { headingWords, stepsOf } from '@utils/dialogue/sceneRows';
 import { chipOf, STEP_LABELS } from '@utils/dialogue/stepLabels';
@@ -32,7 +32,9 @@ export const StepSettings = () => {
   const first = firstOf(blocks, chosen);
   const around = at.list && findBlock(blocks, at.list.block);
   const together = around?.kind === 'together' ? around : undefined;
-  const joinable = Number(several) > 1 && !together && !!joinSteps(blocks, chosen.ids, () => '');
+  const joining = Number(several) > 1 && !together ? joinable(blocks, chosen.ids) : undefined;
+  /** those that stay steps of their own, as the page shows them: “through black” is one */
+  const staying = joining ? stepsOf(at.items).filter(({ ids }) => joining.stay.some(({ id }) => ids.includes(id))) : [];
   const answer = chosen.path !== undefined && block.kind === 'choice' ? block.options[chosen.path] : undefined;
   const { icon, name } = STEP_LABELS[step.block.kind];
   const wrong = answer ? [] : step.ids.flatMap((id) => problems.get(id) ?? []);
@@ -69,11 +71,16 @@ export const StepSettings = () => {
       ))}
       {Number(several) > 1 ? (
         <>
-          {joinable && (
+          {joining && (
             <div className="form">
-              <button type="button" className="primary" title="As one step, with a timeline. Dropping a step on another does the same" onClick={() => act.together(chosen.ids)}>
+              <button type="button" className="primary" disabled={joining.parts.length < 2} title="As one step, with a timeline. Dropping a step on another does the same" onClick={() => act.together(chosen.ids)}>
                 ⧉ At the same time
               </button>
+            </div>
+          )}
+          {staying.length > 0 && (
+            <div className="muted" aria-label="What stays">
+              {staying.map((one) => `“${chipOf(one, names).text}”`).join(', ')} {joining && joining.parts.length < 2 ? 'cannot be at the same time as something else' : `stay${staying.length > 1 ? '' : 's'} beside it`}: questions, battles, “Go to”, waits, conditions and other scenes are always steps of their own.
             </div>
           )}
           <div className="muted">Copy, cut, move or delete them together. Pasting works in another scene too.</div>

@@ -198,9 +198,11 @@ export type StudioElsewhereBlock = BlockBase & {
 
 /** Several things at once, each with a `start` of its own (H5.4). Game: World::Together (821) */
 export type StudioTogetherBlock = BlockBase & { kind: 'together'; blocks: StudioConversationBlock[] };
-/** What can be a part: not a question, a battle, “go to”, changes, another scene (World::Together::KINDS) */
-export const TOGETHER_KINDS = ['line', 'walk', 'turn', 'person', 'hop', 'pose', 'camera', 'sound', 'screen', 'bubble', 'picture'] as const;
+/** What can be a part: not a question, a battle, “go to”, a wait, another scene (World::Together::KINDS) */
+export const TOGETHER_KINDS = ['line', 'walk', 'turn', 'person', 'hop', 'pose', 'camera', 'sound', 'screen', 'bubble', 'picture', 'effects'] as const;
 export const canBePart = (block: { kind: string }) => (TOGETHER_KINDS as readonly string[]).includes(block.kind);
+/** Changes that open a box of their own: a gift with the game's jingle and message. They take their turn among the words (World::Together::Part#announces?) */
+export const announces = (block: StudioConversationBlock) => block.kind === 'effects' && block.effects.some((effect) => effect.kind === 'give_item' && !!effect.announce);
 
 export type StudioConversationBlock =
   | StudioLineBlock | StudioChoiceBlock | StudioBranchBlock | StudioEffectsBlock | StudioJumpBlock | StudioEndBlock | StudioWaitBlock | StudioSoundBlock

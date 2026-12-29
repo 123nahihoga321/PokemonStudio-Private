@@ -1,6 +1,6 @@
 # Habitat H5 — Cutscenes
 
-Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 done, playtested OK 2026-12-28 (section 18). H5.2 done, playtested OK 2026-12-28 (section 19). H5.3a, scenes that start in an area, done, playtested OK 2026-12-28 (section 20). H5.3b, the stage, done, playtested OK 2026-12-29 (section 21). H5.3c, "Try every start", built 2026-12-29 (section 22); the owner's playtest found that the stage did not know the people of a map beside this one: repaired the same day (H5.3c.1, section 23); both playtested OK 2026-12-29. H5.3d, "Elsewhere" ("Meanwhile, somewhere else"), built 2026-12-29 (section 24), playtested OK the same day. H5.4, at the same time, skipping and black bars, built 2026-12-29 (section 25), waiting for the playtest**; these sections say how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
+Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 done, playtested OK 2026-12-28 (section 18). H5.2 done, playtested OK 2026-12-28 (section 19). H5.3a, scenes that start in an area, done, playtested OK 2026-12-28 (section 20). H5.3b, the stage, done, playtested OK 2026-12-29 (section 21). H5.3c, "Try every start", built 2026-12-29 (section 22); the owner's playtest found that the stage did not know the people of a map beside this one: repaired the same day (H5.3c.1, section 23); both playtested OK 2026-12-29. H5.3d, "Elsewhere" ("Meanwhile, somewhere else"), built 2026-12-29 (section 24), playtested OK the same day. H5.4, at the same time, skipping and black bars, built 2026-12-29 (section 25), playtested OK 2026-12-30 with fixes 1 and 2: H5 is done. H5.4.1, "At the same time" repaired, built 2026-12-30 (section 26), waiting for the playtest**; these sections say how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
 opened on a scene) and scenes that start in an area; H5.4 things at the same time, and skipping.
 Follows H4.4 (`H4_MEMORY_AND_CONSOLIDATION.md`, sections 8 and 19) and H4.5 (`H4_5_SCENE_PAGE.md`, section 4). H3 (schedules) comes next and uses the same walking.
 
@@ -144,7 +144,7 @@ For most scenes "goes on meanwhile" is enough. This step is for exact timing.
 - One row per person, plus camera, sound, screen and words. The length of a walk is its real length: it follows from the way and the pace, so only its start is dragged. Camera and screen can be made longer or shorter.
 - **A bar can hang on another:** dropped at the end of a bar it starts "when that is over", plus or minus a bit. If the way gets longer later, everything behind it moves along. This is why it isn't only seconds.
 - **Words wait for the reader.** They stay until the player presses the key, as always. If the next words are due while a box is still open, the clock stops until it is read. The step is over when everything is over.
-- Not inside: questions, battles, "Go to", changes, other scenes, another "At the same time". They go before or after it.
+- Not inside: questions, battles, "Go to", other scenes, another "At the same time". They go before or after it. (Changes can be inside since H5.4.1, section 26.)
 
 ## 7. The stage (H5.3)
 **The map view, opened on a scene.** A button *Stage* on the scene page and at scenes in line cards; from the map view the scene of a line opens in place. The side panel holds the ordinary scene page (it already works at that width), the
@@ -515,6 +515,40 @@ Two more choices of "Screen": **gets black bars**, **loses the black bars** (als
 the frame), one in `world_elsewhere_test.rb`; `custom/tests/render/together.tsx` (24; `yard.tsx` has the ground and people it shares with `scene_moments.tsx`); `custom/tests/scenes/together.mjs` (21, mouse and keyboard).
 **Untested until the playtest:** everything drawn (the ring, the dark, the key's picture, the bars and what is in front of them), closing PSDK's message box in the middle of a word, skipping over a real "Go to" and before a real battle, the feel of holding the key for a second, a gamepad.
 
+## 26. H5.4.1 as built: "At the same time" repaired (2026-12-30)
+Found in a review after H5.4; the owner agreed to all of it. Skipping works as before (one hold: up to the next question or battle).
+
+| Was | Is |
+|---|---|
+| The button for several chosen steps was missing where the settings are not at the side (narrow page, line cards) | Choosing several (Shift+click, Shift+arrows) opens their settings **below the last one**, with the button |
+| It was missing, without a word, when the first chosen step cannot be a part | The others are joined; the page says which steps stay beside it, or why nothing can be joined |
+| A bar behind "Lyra walks behind Doran": Studio showed it at once, the game waited | Both: it begins when Lyra is there, which is when Doran's walk is over. Her bar is as long as that. Behind somebody who stands: when she is behind him. Only his **first** walk counts, as she goes along only with that one |
+| What hangs on a jingle began at once | When it was heard to its end; the same for a sound and a cry. Their bars are as long as their files. **The step itself does not wait for a sound**, as nowhere in a scene. `.mid` and missing files: at once |
+| A copied bar lost its time (words) or got it as raw data (all else) | Pasted into the same timeline it begins as the first one did, also when that hung on something; into another one at the second at which it was seen; outside it is an ordinary step |
+| Two hops were drawn 0.67 s and took 0.5 s | 14 frames a hop in both, for everybody (PSDK's own is shorter for those told to run) |
+| Changes (Then) could not be a part | They can: "/" and ＋ offer them, chips can be dropped, a row "changes". A gift that says so opens a box: it takes its turn among the words |
+
+Also: steps pasted into a timeline begin one after the other behind the chosen bar; what cannot be a part goes behind the whole. Copied parts are short as text (`[walk ...] [at 0.5]`).
+
+**Found while testing, older than this:**
+- Skipping crashed the game (`Follow#go_to`) when somebody who walks behind another was just taking their last step; and when the one in front was, the other ended on the same tile. Both repaired.
+- Whether somebody went along with a second walk right behind the first depended on who came first on the map. Now never, as the stage shows it.
+- Studio took a walk without a way for as long as it is drawn; the game puts them there at once.
+
+**How it works**
+- `World::Together.leads` / `leadsOf`: the walks somebody goes along with who is behind another, over several people; never one that waits for them itself, so nobody waits for ever. `Order#span` / `spanOf`: from when to when a part takes.
+- `World::SoundLength` (821) and `src/utils/soundLength.ts` read the length from the file (ogg, wav, mp3). PSDK's drivers know it only while it plays, each in its own unit, and a skipped scene plays nothing. Nothing is saved in the scene, so a replaced file is right by itself. Studio reads in Electron's main process (`readSoundLengths`), because a media player gives no length for files that come through `project://`.
+- `Part` (821) is kept in `psdk.dat`: another member would make every compiled project unreadable. What is worked out from the parts is kept beside them.
+
+**Limits**
+- Whoever is far away when the one in front sets out arrives later than drawn (the game waits for them).
+- Somebody who leaves the picture behind another is gone about a quarter of a second after that one; the bar ends with the first.
+- Several bars cannot be chosen at once.
+
+**Tests:** `world_together_test.rb` (about 20 new; a quarter of the random scenes now have somebody who walks behind another, a sound and changes, with something hanging on them; of six seeds of 300 scenes 6 scenes differed, those looked at because somebody stood in the way), `together_studio.rb` (the same in Studio's scenes, whose random numbers had come round again after 80 scenes; and the lengths of nine sound files),
+`custom/tests/render/together.tsx` (41), `sound_lengths.mjs` (3), `custom/tests/scenes/together.mjs` (33).
+**Untested until the playtest:** the length of real jingles against what is heard; Studio reading them in Electron; a gift with its box inside a timeline in the real message window.
+
 ## Not in H5
 A partner in battles; schedules, crowds, walking between maps (H3); zoom; weather and light as steps (world kit); several pictures at once; recorded voices; scenes during battles; using the timeline for screens (screen editor).
 
@@ -583,3 +617,13 @@ A partner in battles; schedules, crowds, walking between maps (H3); zoom; weathe
 6. Tap the menu key once in a scene: is "Hold to skip" shown with the right key? Is a second the right time?
 7. Black bars, two lines, a picture, bars away. Are the words in front of them?
 8. Switch "the player can skip it" off for one scene.
+
+## Playtest H5.4.1
+1. In a line card (Characters or map view): Shift+click two steps. Is the button "At the same time" below them? Does it still work on the wide page?
+2. Choose a wait or a question first, then two walks. Does it say what stays?
+3. Vex walks; a guard walks behind him; Doran looks up when "guard behind Vex" is over. Does the bar begin at the end of Vex's walk, and is it so in the game?
+4. A jingle, and words that begin when it is over. Do they come when you no longer hear it?
+5. Click a bar, Ctrl+C, Ctrl+V: is the copy at the same time as the first?
+6. Doran hops twice and somebody looks at him when that is over: the same on the stage and in the game?
+7. Add "Give, take or change something" to a timeline, once a flag or money, once an item with its message. Does the item's box wait for the words before it?
+8. Skip a scene in which somebody walks behind another, a few times at different moments: no crash, and everybody where they are after watching?

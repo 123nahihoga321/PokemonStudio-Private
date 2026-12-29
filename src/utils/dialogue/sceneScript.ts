@@ -190,7 +190,8 @@ const make = (word: string, main: string, words: string[]): Record<string, unkno
 
 /** The command that reads back as exactly this block (what follows a battle is written below it) */
 export const writeCommand = (block: Short): string => {
-  const { id: _, label: __, ...plain } = block;
+  // the time of a part of “at the same time” is written behind it (conversationScript.ts)
+  const { id: _, label: __, start: ___, ...plain } = block;
   const bare = block.kind === 'battle' ? { ...plain, win: [], lose: [], flee: [] } : plain;
   const short = shortForm(block);
   const back = short ? readCommand(short) : undefined;

@@ -13,9 +13,8 @@ type Props = {
   /** only what can happen at the same time as something else (H5.4) */
   parts?: boolean;
 };
-/** Whatever changes the world, asks, or decides what comes next is a step of its own */
-const isPart = ({ id, group, special }: MenuEntry) => group !== 'Change the world' && group !== 'Order' && special !== 'answer' && !/^(elsewhere|join|stay|leave|wait)/.test(id);
-
+/** What asks, takes the player somewhere, or decides what comes next is a step of its own */
+const isPart = ({ id, group, special }: MenuEntry) => (group !== 'Change the world' || id === 'effects') && group !== 'Order' && special !== 'answer' && !/^(elsewhere|wait)/.test(id);
 
 /** Everything a scene can do: opened by "/" on an empty line and by ＋ */
 export const StepMenu = ({ query, onPick, onClose, keys, parts }: Props) => {

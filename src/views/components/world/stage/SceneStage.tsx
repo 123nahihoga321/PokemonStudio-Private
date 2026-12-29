@@ -30,6 +30,7 @@ import type { StartPoint } from '@utils/dialogue/everyStart';
 import { bend, bendsOf, newStep, personTarget, placeBehind, placeTarget, withoutBend } from '@utils/dialogue/stageEdits';
 import { callOf, everyoneAt, lookedAt, personAt, PLAYER, secondsOfWay, sideTo, stageMoments, type StageMoment, type StagePlay, type StageSnap } from '@utils/dialogue/stageMoments';
 import { comesAlong, stageStart, type StageWhere, type StoryMoment } from '@utils/dialogue/stageStart';
+import { useSoundLengths } from '@hooks/useSoundLengths';
 import { stageTimeline, type Film, type FilmFrame } from '@utils/dialogue/stageTimeline';
 import { BUBBLE_LABELS, chipOf, personName, type StepNames } from '@utils/dialogue/stepLabels';
 import { tileOnMap, tileSeenFrom } from '@utils/map/linkedMaps';
@@ -128,7 +129,9 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
   useEffect(() => {
     if (Object.entries(needed).some(([id, path]) => assume[id] !== path)) setAssume({ ...assume, ...needed });
   }, [needed, assume]);
-  const told = useMemo(() => start && stageMoments(conversation, projectData, start, { ...assume, ...needed }), [conversation, projectData, start, assume, needed]);
+  const sounds = useSoundLengths(blocks, projectData.pokemon);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const told = useMemo(() => start && stageMoments(conversation, projectData, start, { ...assume, ...needed }), [conversation, projectData, start, assume, needed, sounds]);
   /** the steps that are played, those that are one thing to the author together */
   const steps = useMemo(() => {
     const seen = new Set<string>();

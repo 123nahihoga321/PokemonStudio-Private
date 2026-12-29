@@ -63,7 +63,7 @@ export type StageSnap = {
   /** another place is shown without the player: the map they are on (H5.3d) */
   elsewhere?: StudioMap;
 };
-export type StageWay = { who: string; from: Step; steps: Step[]; pace: StudioWalkBlock['pace']; /** they are gone at its end */ out: boolean; /** behind somebody who walks */ behind: boolean };
+export type StageWay = { who: string; from: Step; steps: Step[]; pace: StudioWalkBlock['pace']; /** they are gone at its end */ out: boolean; /** behind somebody who walks */ behind: boolean; /** there is no way: the game puts them there at once */ put?: boolean };
 export type StageMoment = {
   block: StudioConversationBlock;
   before: StageSnap;
@@ -465,6 +465,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     const people = inTheWay(state, one.key);
     const via = to.kind === 'steps' ? [] : (block.via ?? []).flatMap(({ map, x, y }) => tileOf(state, { map, x, y, direction: 0, door: 0, spot: '' }) ?? []);
     let steps: Step[] = [];
+    let nowhere = false;
     if (ground && !blind(state, one) && !(otherwise && blind(state, otherwise))) {
       let way = wayThrough(ground, one, via, goals[0], people);
       for (const more of goals.slice(1)) if (!way.steps && more.length) way = wayThrough(ground, one, via, more, people);
@@ -472,6 +473,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
       steps = way.steps ?? way.reached;
       const at = steps[steps.length - 1] ?? one;
       if (!way.steps) {
+        nowhere = true;
         problem ??= to.kind === 'out' ? 'There is no way out of the picture: the game takes them away at once.' : `There is no way from ${tileText(at)} to there: the game puts them there at once.`;
         if (otherwise && !same(otherwise, at)) steps = [...steps, { x: otherwise.x, y: otherwise.y, direction: at.direction }];
       }
@@ -481,7 +483,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     let end: StagePerson = { ...one, ...(steps[steps.length - 1] ?? {}), here: !out };
     if (person) end = { ...end, direction: sideTo(end, person) ?? end.direction };
     if (block.look && !out) end = lookTo(put(state, end), end, block.look, scope);
-    const ways: StageWay[] = [{ who: one.key, from: found, steps, pace: block.pace, out, behind: false }];
+    const ways: StageWay[] = [{ who: one.key, from: found, steps, pace: block.pace, out, behind: false, ...(nowhere && { put: true }) }];
     state = leave(put(state, end), one, [one, ...steps.slice(0, -1)].slice(0, steps.length));
     if (out) state = leave(state, one, [end]);
     if (steps.length || out) state = followOn(state, one.key, block.pace, out, ways);
@@ -702,7 +704,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     const whole = (part: StudioConversationBlock) => ('wait' in part ? ({ ...part, wait: true } as StudioConversationBlock) : part);
     const length = (part: StudioConversationBlock) => {
       const [way] = step(state, whole(part), scope).ways ?? [];
-      return way ? Math.round(secondsOfWay(way) * 60) : 0;
+      return way && !way.put ? Math.round(secondsOfWay(way) * 60) : 0;
     };
     inOrder(block.blocks.filter(canBePart), length, (part) => {
       const before = snapOf(state);

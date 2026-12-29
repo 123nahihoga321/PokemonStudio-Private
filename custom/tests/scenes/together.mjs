@@ -124,6 +124,48 @@ try {
   expect('... and on: nothing is left in the data', !('skip' in (await scene())));
   await page.setViewportSize({ width: 820, height: 768 }); await settle(250); await page.locator('.chip', { hasText: '+' }).first().click(); await settle(150); await shot('119-narrow');
   expect('without room at the side the settings open below the timeline', (await page.locator('.settings-below').count()) === 1);
+
+  // ---- H5.4.1 -------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  // without room at the side; the first chosen one is a wait
+  await settings().getByRole('button', { name: 'Take apart' }).click(); await settle(150);
+  await chip('wait 1 s').click(); await settle(80); await chip('black bars').click({ modifiers: ['Shift'] }); await settle(120);
+  const order = (await blocks()).map(({ kind }) => kind); await shot('120-several-narrow');
+  const button = settings().getByRole('button', { name: /At the same time/ });
+  expect('without room at the side: several that are chosen have the button too', (await page.locator('.settings-below').count()) === 1 && (await button.count()) === 1 && (await button.isEnabled()) === false, order);
+  expect('... and it is said why they cannot be joined', /“wait 1 s” cannot be at the same time/.test(await settings().getByLabel('What stays').textContent()), await settings().textContent());
+  await chip('follows Vex').click({ modifiers: ['Shift'] }); await settle(120); await shot('121-first-cannot');
+  const under = await page.locator('.settings-below').boundingBox(); const last = await chip('follows Vex').boundingBox();
+  expect('... one more: now two can be, the wait stays', (await button.isEnabled()) && /“wait 1 s” stays beside it/.test(await settings().getByLabel('What stays').textContent()) && under.y > last.y, [under, last]);
+  await button.click(); await settle(150);
+  one = await joined(); expect('... pressed: they are joined, the wait is where it was', one?.blocks.map(({ kind }) => kind).join() === 'screen,line,walk,camera' && (await blocks()).findIndex(({ kind }) => kind === 'wait') < (await blocks()).findIndex(({ kind }) => kind === 'together'), (await blocks()).map(({ kind }) => kind));
+  await page.setViewportSize({ width: 1366, height: 768 }); await settle(250);
+
+  // a bar that is copied
+  const walks = one.blocks.find(({ kind }) => kind === 'walk').id;
+  await part('follows').click(); await settle(80); await settings().getByLabel('After what').selectOption(walks); await settings().getByLabel('Seconds', { exact: true }).first().fill('0.5'); await press('Enter'); await page.locator('[data-scene]').focus(); await part('follows').click(); await settle(80);
+  await press('Control+c'); await press('Control+v'); await settle(120);
+  one = await joined(); expect('a copied bar keeps its time: it hangs where the first one did', one.blocks.length === 5 && is(one.blocks[4].start, { at: 0.5, after: walks }) && one.blocks[4].id !== one.blocks[3].id, one.blocks); await shot('122-copied');
+  await press('Control+z'); one = await joined(); expect('... one Ctrl+Z', one.blocks.length === 4);
+  const open = async () => { await page.locator('.chip', { hasText: '+' }).first().click(); await settle(100); };
+  await open(); await part('follows').click(); await press('Control+c'); await chip('wait 1 s').click(); await settle(80); await press('Control+v'); await settle(120);
+  expect('... pasted outside it is an ordinary step', (await blocks()).filter(({ kind }) => kind === 'camera').length === 1 && !('start' in (await blocks()).find(({ kind }) => kind === 'camera')), await blocks());
+  await press('Control+z');
+
+  // a jingle and what hangs on it; somebody who walks behind another; a change
+  const add = async (words) => { await page.locator('.together').getByRole('button', { name: /＋/ }).click(); await settle(80); await page.getByLabel('Find a step').fill(words); await settle(60); await press('Enter'); await settle(150); };
+  await page.locator('.chip', { hasText: '+' }).first().click(); await settle(100);
+  await add('jingle fanfare'); one = await joined(); const jingle = one.blocks.find(({ kind }) => kind === 'sound');
+  expect('a jingle on the timeline is as long as its file', /, 2 s\. The scene does not wait/.test(await part('fanfare').getAttribute('title')), await part('fanfare').getAttribute('title'));
+  await add('give'); one = await joined(); const change = one.blocks.find(({ kind }) => kind === 'effects');
+  expect('＋: a change can be a part; it begins when the jingle is over', change && is(change.start, { at: 0, after: jingle.id }), one.blocks); await settle(100);
+  const rang = await part('fanfare').boundingBox(); const gave = await page.locator(`[data-part="${change.id}"]`).boundingBox();
+  expect('... and is drawn there', Math.abs(gave.x - rang.x - rang.width) < 3, [rang, gave]); await shot('123-jingle');
+  await page.locator('.chip', { hasText: '+' }).first().click(); await settle(100);
+  await add('doran behind vex'); one = await joined(); const led = one.blocks.find(({ kind, who }) => kind === 'walk' && who === 'doran');
+  expect('(Doran walks behind Vex)', led?.to?.kind === 'behind', one.blocks);
+  await add('lyra looks doran'); await settle(100); await shot('124-behind');
+  const vex = await part('→ yard').boundingBox(); const behind = await page.locator(`[data-part="${led.id}"]`).boundingBox(); const looking = await part('looks').boundingBox();
+  expect('somebody who walks behind another takes as long as that one, and what hangs on them begins then', Math.abs(behind.x + behind.width - vex.x - vex.width) < 3 && Math.abs(looking.x - vex.x - vex.width) < 3, [vex, behind, looking]);
 } catch (e) {
   failed++;
   console.log('FAIL stopped:', e.message.split('\n').slice(0, 6).join(' | '), e.stack?.split('\n').find((r) => r.includes('together.mjs')));

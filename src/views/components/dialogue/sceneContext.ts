@@ -17,6 +17,8 @@ export type SceneView = {
   problems: Map<string, string[]>;
   /** where people are at each step, as far as that is certain (H5.1) */
   moments: Map<string, MomentNote>;
+  /** another number each time more is known of how long sounds are (H5.4.1) */
+  sounds: number;
   /** the menu that ＋ opened */
   menu: Place | undefined;
   openMenu: (place: Place | undefined) => void;

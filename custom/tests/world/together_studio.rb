@@ -55,6 +55,14 @@ wrong.first((ENV['SHOW'] || 3).to_i).each do |i, step, wanted, got|
 end
 puts "  different: #{wrong.size}" unless wrong.empty?
 
+# Sound files Studio has read (custom/tests/render/sound_lengths.mjs): the game reads the same
+sounds = File.join(ARGV[3], 'sounds')
+if File.exist?("#{sounds}/read.json")
+  read = JSON.parse(File.read("#{sounds}/read.json"))
+  game = read['names'].to_h { |name| [name, World::SoundLength.measure(Dir["#{sounds}/#{name}.*"].first&.then { |one| File.binread(one) }) || 0] }
+  check('Studio and the game read the same lengths of sound files', read['names'].size == 9 && game.all? { |name, seconds| (seconds - (read['seconds'][name] || 0)).abs < 0.0005 })
+end
+
 # The scene made with the mouse (custom/tests/scenes/together.mjs)
 made = "#{ARGV[3]}-together/scene.json"
 return puts('SKIP Studio -> game: the scene made on the timeline (run custom/tests/scenes/together.mjs first)') unless File.exist?(made)

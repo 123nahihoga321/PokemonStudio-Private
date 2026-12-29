@@ -69,6 +69,7 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | 805, 806, 807, 810, 811, 812, 815, 816, 818 (H5.2) | Effect `companion`, question `with_player`, save version 7; `PlacedEvent#companion` (talk, depth); fewer barks; their places and jobs rest; checkpoint fact `with:`; blocks `pose` and "everyone"; `Stage::Pose`, `Stage.present`, `Stage.step` |
 | 815, 818 (H5.3b) | `via` of a walk (`Stage::Walk`: piece by piece, a tile without a way is left out); "appears" and "is gone" end walking behind somebody; "this person" who left under their own name is not there |
 | `scripts/4_Systems_821_World_Together.rb` (new, H5.4), `script_index.txt` (after 820) | `World::Together`: several blocks at once, each in a fiber of its own; `Interpreter#world_scene_together` |
+| 818, 821 (H5.4.1) | See "H5.4.1" near the end of this file |
 | `scripts/4_Systems_822_World_Skip.rb` (new, H5.4), `script_index.txt` (after 821) | `World::Skip` (key, dark, ring: `Veil`); aliases on `Interpreter#message`, `#world_conversation`, `#world_node`, `#world_line`, `#world_menu`, `#world_scene_battle`, `Scene_Map#update_map_logic`, `#update_graphics` |
 | 807, 809, 810, 813, 815, 816, 818, 820 (H5.4) | `Conversation#skip`; `Places.pass_over`, `put_down`; `Scenes.at_once`, `bars_to`, `World::Bars` (aliases on `Spriteset_Map#update`, `Scene_Map#update_map_logic`); black bars of a start from a step; `Stage.hurry`, `bring_along`, `look_again`, `Follow#catch_up`, `Walk#left`; boxes about meters are in front of the bars |
 | `scripts/4_Systems_820_World_Elsewhere.rb` (new, H5.3d), `script_index.txt` (after 819) | `World::Elsewhere`: a scene shows another map without the player. `Game_Player#world_keep`, `world_look_on`, `world_be_back`; aliases on `Game_Event#can_parallel_execute?`, `#check_event_trigger_auto`, `Yuki::FollowMe.update`, `.init`; save hooks `:world_elsewhere` (first before, last after) |
@@ -448,7 +449,7 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 6, 8 and 25. F
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
 - Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
-- H5.3d playtest passed 2026-12-29. H5.3c and H5.3c.1 playtest passed 2026-12-29. H5.3b playtest passed 2026-12-29. H5.1, H5.2 and H5.3a playtests passed 2026-12-28.
+- H5.4 playtest passed 2026-12-30 (with fixes 1 and 2). H5.3d playtest passed 2026-12-29. H5.3c and H5.3c.1 playtest passed 2026-12-29. H5.3b playtest passed 2026-12-29. H5.1, H5.2 and H5.3a playtests passed 2026-12-28.
 - "Play from here" behind a "Go to" on the same map: known only when the map of the start is certain (a tile, an area, somebody with places on one map).
 - H4.5b playtest passed 2026-12-28.
 - H4.5a playtest passed 2026-12-28.
@@ -469,5 +470,19 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 6, 8 and 25. F
 - Fork 822: the ring and "Hold to skip" stayed for ever when the key was pressed just before the scene ended (nobody counted them down any more). They now go with the scene (`Skip.leave`), when a question comes, and before a battle or any other screen (`Skip.put_away`, new alias on `Scene_Map#visible=`: the map stays visible behind other screens, so what lies above it has to be put away).
 - Tests: five cases in `world_together_test.rb`; the harness's `Scene_Map` has `visible=`.
 
+### H5.4.1: "At the same time" repaired (2026-12-30)
+Why and how: `milestones/H5_CUTSCENES.md`, section 26.
+- Fork 821: `World::Together.leads`, `Order` (was the body of `each_in_order`), `Running#arrived?`; block kind `effects` as a part; `World::SoundLength` (new module: length of ogg, wav, mp3 from the file, found by PSDK's own `Audio.driver#try_load`).
+- Fork 818: `Follow` goes along with one walk (`leader_arrived`), `distance`, `left`; `Hop::FRAMES` (14 for everybody); two repairs of skipping while somebody walks behind another (`Follow#go_to`, `Actor#put`). `world_stage_prepare_companions` takes the effects, not the block.
+
+| File | Purpose |
+|---|---|
+| `soundLength.ts`, `readSoundLengths.ts` (new; `preload.ts`, `main/index.ts`), `soundLengths.ts`, `useSoundLengths.ts` (new) | How long sound files are: read in the main process, known to whoever works out times |
+| `together.ts`, `conversation.ts` | `leadsOf`, `spanOf`; sounds, changes, hops; `announces`; `effects` in `TOGETHER_KINDS` |
+| `blockTree.ts`, `useSceneEditing.ts`, `ScenePage.tsx`, `sceneScript.ts` | `joinable`, `asParts` (pasting into a timeline), the time of a copied bar (`text/x-scene-part` on the clipboard), no raw data in the text of parts |
+| `StepList.tsx`, `StepSettings.tsx`, `StepMenu.tsx`, `TogetherLine.tsx` | Settings of several below the last one, what stays and why, changes in ＋, bars as long as their sound or their leader's walk |
+| `stageMoments.ts`, `stageTimeline.ts`, `SceneStage.tsx`, `scenePlay.ts` | The same on the stage; who comes along inside of it for "Play from here" |
+| Tests | `render/sound_lengths.mjs` (new), `render/together.tsx`, `scenes/together.mjs`, `world/world_together_test.rb`, `world/together_studio.rb` |
+
 ## Next
-The owner's playtest of H5.4 (at the same time, skipping, black bars), the last part of H5. Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+H5.4 was playtested OK on 2026-12-30: H5 is done. The owner's playtest of H5.4.1 (steps at the end of `milestones/H5_CUTSCENES.md`). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".

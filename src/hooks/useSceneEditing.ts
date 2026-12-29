@@ -9,7 +9,7 @@ import {
   type StudioLineBlock,
 } from '@modelEntities/conversation';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
-import { ConversationIds, conversationLabels, findBlock, insertAt, isPlace, joinSteps, listAt, locate, moveBlocksTo, removeBlocks, splitTogether, updateBlock, type Place } from '@utils/dialogue/blockTree';
+import { alone, asParts, ConversationIds, conversationLabels, findBlock, insertAt, isPlace, joinSteps, listAt, locate, moveBlocksTo, removeBlocks, splitTogether, updateBlock, type CopiedPart, type Place } from '@utils/dialogue/blockTree';
 import type { ConversationProblem } from '@utils/dialogue/conversationProblems';
 import type { ScriptProblem } from '@utils/dialogue/conversationScript';
 import { headingLabel, moveSteps, stepsBetween, wholeSteps } from '@utils/dialogue/sceneRows';
@@ -290,16 +290,27 @@ export const useSceneEditing = (source: SceneSource) => {
       return undefined;
     };
 
-    /** Text at a place: steps, written the way they are copied */
-    const paste = (script: string, place: Place, replaced?: string): string[] => {
+    /** Text at a place: steps, written the way they are copied. `copied`: it was a bar of a timeline */
+    const paste = (script: string, place: Place, replaced?: string, copied?: CopiedPart): string[] => {
       const { source: from, draftId: empty } = now.current;
       const { conversation: scene } = from;
       const gone = replaced && replaced !== empty ? [replaced] : [];
       const trial = readSteps(script, new ConversationIds(scene), from);
       if (!trial.blocks.length) return [];
-      edit((all, ids) => insertAt(removeBlocks(all, gone), place, readSteps(script, ids, from).blocks));
+      const around = place.list ? findBlock(scene.blocks, place.list.block) : undefined;
+      let made = trial.blocks.map(({ id }) => id);
+      if (around?.kind === 'together' && place.list) {
+        // into a timeline (H5.4.1)
+        const outside = locate(scene.blocks, around.id)?.list ?? null;
+        const into = (added: Block[]) => asParts(added, around, place.after, copied, scene.dbSymbol);
+        edit((all, ids) => {
+          const { parts, behind } = into(readSteps(script, ids, from).blocks);
+          return insertAt(insertAt(removeBlocks(all, gone), { list: outside, after: around.id }, behind), place, parts);
+        });
+        const { parts, behind } = into(trial.blocks);
+        made = (parts.length ? parts.slice(0, 1) : behind).map(({ id }) => id);
+      } else edit((all, ids) => insertAt(removeBlocks(all, gone), place, readSteps(script, ids, from).blocks.map(alone)));
       setUnread(trial.problems);
-      const made = trial.blocks.map(({ id }) => id);
       choose({ ids: made, anchor: made[0] });
       setDraft(undefined);
       focus(PAGE);
@@ -481,7 +492,8 @@ export const useSceneEditing = (source: SceneSource) => {
         const { chosen: which, source: from } = now.current;
         const anchor = which?.anchor ?? to;
         const ids = stepsBetween(from.conversation.blocks, anchor, to);
-        if (ids.length) choose({ ids, anchor });
+        // where there is no room at the side the settings of several open too: they have the button “At the same time”
+        if (ids.length) choose({ ids, anchor, open: ids.length > 1 || which?.open });
         focus(PAGE);
       },
       move: (by: -1 | 1, stay?: FocusWish) => {

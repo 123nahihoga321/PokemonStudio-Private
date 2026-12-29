@@ -97,7 +97,7 @@ const leave = (left: SceneBefore, block: StudioConversationBlock, conversations:
       // on the same map only the player goes somewhere else, and the camera with them
       if ((left.goTo?.map ?? map) === block.to.map) return { ...left, goTo: block.to, stage: backFirst(left, block.id).stage?.filter((one) => one.kind !== 'camera' && !('who' in one && one.who === 'player')) };
       // on another one people are where their places say again; who came along is there too
-      return { ...left, goTo: block.to, stage: left.stage?.filter(({ kind }) => kind === 'effects') };
+      return { ...left, goTo: block.to, stage: left.stage?.flatMap((one) => (one.kind === 'together' ? beginOrder(one.blocks).filter(({ kind }) => kind === 'effects') : one.kind === 'effects' ? one : [])) };
     case 'effects':
     case 'line': {
       const effects = block.effects.filter(({ kind }) => kind === 'companion');
@@ -115,7 +115,9 @@ const leave = (left: SceneBefore, block: StudioConversationBlock, conversations:
       return backFirst(left, block.id);
     case 'together': {
       // people and the camera by the game, in the order it all would have been over; the rest as anywhere
-      const known = inside.length ? block.blocks.filter((part) => !peopleIn(part).some((who) => who.startsWith('+'))) : block.blocks;
+      const seen = inside.length ? block.blocks.filter((part) => !peopleIn(part).some((who) => who.startsWith('+'))) : block.blocks;
+      // of the changes only who comes along; the empty ones stay, as others may hang on them
+      const known = seen.map((part) => (part.kind === 'effects' ? { ...part, effects: part.effects.filter(({ kind }) => kind === 'companion') } : part));
       const moved = { ...left, stage: [...(left.stage ?? []), { ...block, blocks: known }] };
       return beginOrder(block.blocks).reduce((now, part) => (['screen', 'picture', 'sound', 'line'].includes(part.kind) ? leave(now, part, conversations, inside, map) : now), moved as SceneBefore);
     }
