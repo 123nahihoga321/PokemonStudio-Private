@@ -465,5 +465,9 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 6, 8 and 25. F
 - Fork 821: a part says itself that it is through (`@through`). `Fiber#alive?` is only built in from Ruby 3.1 on; the game runs 3.0 and stopped with NoMethodError at the first "at the same time".
 - Tests: `psdk_loader.rb` takes `Fiber#alive?` away on every Ruby and says which Ruby is used; two test files read by Ruby 3.0 again. All 1053 world checks pass with Ruby 3.0.7 and 3.3.6.
 
+### H5.4 fix 2 (2026-12-30)
+- Fork 822: the ring and "Hold to skip" stayed for ever when the key was pressed just before the scene ended (nobody counted them down any more). They now go with the scene (`Skip.leave`), when a question comes, and before a battle or any other screen (`Skip.put_away`, new alias on `Scene_Map#visible=`: the map stays visible behind other screens, so what lies above it has to be put away).
+- Tests: five cases in `world_together_test.rb`; the harness's `Scene_Map` has `visible=`.
+
 ## Next
 The owner's playtest of H5.4 (at the same time, skipping, black bars), the last part of H5. Order after H5: HANDOFF.md, "Order agreed 2026-12-28".

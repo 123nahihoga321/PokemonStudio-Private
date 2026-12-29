@@ -69,7 +69,7 @@ end
 class Sprite; end # RPG::Sprite's parent (not extracted)
 Tone = Struct.new(:red, :green, :blue, :gray)
 Color = Struct.new(:red, :green, :blue, :alpha)
-class Scene_Map; end
+class Scene_Map; def visible=(value); @seen = value; end; end
 module GamePlay
   class Save
     BEFORE_SAVE_HOOKS = {}

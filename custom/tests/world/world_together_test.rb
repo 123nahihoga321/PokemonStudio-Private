@@ -178,6 +178,7 @@ long = ->(inner = []) { [north('doran', 3), say, change(add), camera('go', at(20
 scene.('long', long.call)
 scene.('asks', long.call([block('choice', options: [{ text: 1, effects: [add(4, 10)], blocks: [] }, { text: 1, effects: [add(4, 100)], blocks: [] }])]))
 scene.('fight', long.call([block('battle', with: 'wild', creature: 'gastly', level: 5, canLose: true, win: [], lose: [], flee: [])]))
+scene.('soon', [say, block('battle', with: 'wild', creature: 'gastly', level: 5, canLose: true, win: [], lose: [], flee: []), say])
 scene.('seen', long.call, skip: false)
 scene.('plays_seen', [say, change(add), block('scene', scene: 'seen'), say, change(add)])
 scene.('dark_change', [screen('dark', 0.5), say, change(set(1)), block('wait', seconds: 1), screen('normal', 0.5), say])
@@ -206,6 +207,32 @@ check('a tap skips nothing and says what holding does', took == full && $said ==
 enter(12, 12)
 took = skip_at(:long, 70, held: 50)
 check('... nor does letting go too early', took == full && $said == plain)
+# What the key shows never outlives what it belongs to (owner's playtest 2026-12-30)
+shown = -> { ($veils || []).size > $gone.to_i }
+[['tapped', 8], ['held half way', 60]].each do |how, held|
+  enter(12, 12)
+  $veils = $gone = nil
+  skip_at(:long, full - 25, held: held)
+  seen = shown.call
+  capture { frames(3) }
+  check("#{how} just before the end: what the key showed is gone with the scene (#{$veils.to_a.size} shown)", $veils && !shown.call)
+  puts "  (it was #{seen ? 'still' : 'not'} there in the last frame)" if ENV['LOG']
+end
+enter(12, 12)
+$veils = $gone = nil
+over = []
+$answers = [1]
+skip_at(:asks, 10, held: 8) { over << shown.call if $game_temp.choice_max.to_i.positive? }
+$answers.clear
+check('a question comes: the words of the key go, it cannot be skipped', $veils && over.size > 5 && over.drop(1).none?)
+enter(12, 12)
+$veils = $gone = nil
+over = []
+skip_at(:long, 70, held: 8) do |n|
+  over << shown.call if n.between?(100, 110)
+  $scene.visible = false if n == 100
+end
+check('another screen opens: they are not on top of it and do not come back', over.size == 11 && over.first && over.drop(1).none?)
 enter(12, 12)
 $answers = [1]
 skip_at(:asks, 10) { |n| $asked ||= n if $game_temp.choice_max.to_i.positive? }
@@ -215,13 +242,17 @@ enter(12, 12)
 $at_once = nil
 Interpreter.class_eval do
   alias_method :kept_wild, :world_scene_wild
-  define_method(:world_scene_wild) { |_| $at_once = World::Scenes.at_once; $game_temp.battle_proc = nil; true }
+  define_method(:world_scene_wild) { |_| $at_once = World::Scenes.at_once; $over_battle = ($veils || []).size > $gone.to_i; $game_temp.battle_proc = nil; true }
   alias_method :kept_result, :world_scene_battle_result
   define_method(:world_scene_battle_result) { |_| 0 }
 end
 class FakeTemp; attr_accessor :battle_proc, :battle_can_lose; end
 skip_at(:fight, 10)
 check('it stops before a battle; what comes after it is seen', $at_once == false && number.call == 2 && $said.size == 4)
+enter(12, 12)
+$veils = $gone = $over_battle = nil
+skip_at(:soon, 10, held: 8)
+check('a tap just before a battle: nothing of the key is on top of it', $veils && $over_battle == false && !shown.call)
 enter(12, 12)
 took = skip_at(:seen, 70)
 check('a scene the author wants to be seen cannot be skipped', took == full && $said == plain)
