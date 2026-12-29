@@ -66,8 +66,11 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **H5.2, somebody comes along, poses, everyone in the picture: done, playtested OK 2026-12-28** (same file, section 19).
 - **H5.3a, scenes that start in an area, "The player is in …": done, playtested OK 2026-12-28** (same file, section 20).
 - **H5.3b, the stage (the map view opened on a scene): done, playtested OK 2026-12-29** (same file, section 21).
-- **H5.3c, "Try every start": built 2026-12-29** (same file, section 22). The owner's playtest found that the stage did not know people of a linked map; **repaired in H5.3c.1 (section 23), waiting for his next look** ("Playtest H5.3c.1" near the end).
-- **Maps side by side (H5.3c.1):** the game has people near the border of a linked map on this one too. In Studio ask `peopleAround`, not `peopleOn`, and `groundAround`, not `groundOf`, for anybody but the player. It was split: **next after the playtest, in a new chat: H5.3d, "Elsewhere"** (another map without the player: asked for twice; section 5b), then H5.4.
+- **H5.3c, "Try every start", and H5.3c.1, maps side by side: done, playtested OK 2026-12-29** (same file, sections 22 and 23).
+- **H5.3d, "Meanwhile, somewhere else": built 2026-12-29, waiting for the owner's playtest** (same file, section 24; "Playtest H5.3d" near the end). **Next, in a new chat: H5.4** (at the same time, skipping, black bars; sections 6 and 8).
+- **Another place without the player (H5.3d):** fork 820 (`World::Elsewhere`) puts a second `Game_Map` in place of the first. In the game "the map" of a question or a quest is `World.map_id`, never `$game_map.map_id`; whatever looks at the player every frame needs `return if World.elsewhere?`; a module that
+  keeps something about the current map has to be in `Elsewhere::PARTS`. In Studio: `State.away` of `stageMoments.ts` (the rules exist twice, `elsewhere_studio.rb` fails when they differ).
+- **Maps side by side (H5.3c.1):** the game has people near the border of a linked map on this one too. In Studio ask `peopleAround`, not `peopleOn`, and `groundAround`, not `groundOf`, for anybody but the player.
 - **Where a scene can begin (H5.3c):** `startGroups` in `src/utils/dialogue/everyStart.ts`. A new way to start a scene needs a group there. What it plays are the rules of `stageMoments.ts`, never a copy of them. Whoever is talked to turns to the player first (`StageStart.turned`).
 - **The stage (H5.3b):** `src/utils/dialogue/stageMoments.ts` works out who stands where after each step, exactly as fork 818 does; **the rules exist twice, change both** (`moments_checks.rb` fails when they differ). A new step that moves somebody or changes what is seen needs a case in `step` there, in `lasts`
   (`stageTimeline.ts`) and, when it is only told, nothing more. What the mouse writes goes through `add` / `update` of `SceneStage.tsx` as ordinary steps; the stage never writes places. `sceneMoments.ts` stays for what is certain without a moment. Open it with `useStage().open`.
@@ -134,7 +137,8 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   graphs in a real Chromium; `CHROMIUM` = path of the browser, `PLAYWRIGHT` = a file next to a global playwright's node_modules)
 - `node custom/tests/scenes/run.mjs [screenshot folder]` (the scene page in Chromium; before `custom/tests/world/run.sh`, which plays what it wrote)
 - `node custom/tests/scenes/stage.mjs [screenshot folder]` (people and camera in a scene, in Chromium; before `custom/tests/world/run.sh`, which plays what it wrote). Use a complete Chromium (`CHROMIUM`): the headless shell has no clipboard.
-- `node custom/tests/scenes/along.mjs`, `starts.mjs`, `arrange.mjs`, `every.mjs [screenshot folder]` (coming along; scenes that start in an area; the stage with the mouse; "Try every start"; also before `run.sh`)
+- `node custom/tests/scenes/along.mjs`, `starts.mjs`, `arrange.mjs`, `every.mjs`, `elsewhere.mjs [screenshot folder]` (coming along; scenes that start in an area; the stage with the mouse; "Try every start"; another place without the player; also before `run.sh`)
+- `world/run.sh` stops at the first file with a failure, also a timing check: on a slow machine run it without `set -e`, else later files are silently left out.
 - `npm i --no-save esbuild playwright && node custom/tests/map/run.mjs [screenshot folder]` (the map view in Chromium; run it before
   `custom/tests/world/run.sh`, which plays what it saved). Close other programs first: the speed checks are sensitive.
 - New screens can also be looked at for real: bundle the page with Vite against `custom/tests/render/world_stub.tsx` and drive it with

@@ -190,3 +190,4 @@ Kernel.load(File.join(dir, '4_Systems_816_World_Scene_Play.rb')) # all files tog
 Kernel.load(File.join(dir, '4_Systems_817_World_Paths.rb'))
 Kernel.load(File.join(dir, '4_Systems_818_World_Stage.rb'))
 Kernel.load(File.join(dir, '4_Systems_819_World_Companions.rb'))
+Kernel.load(File.join(dir, '4_Systems_820_World_Elsewhere.rb'))

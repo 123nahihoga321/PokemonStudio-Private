@@ -1,5 +1,5 @@
 import type { StudioCameraBlock, StudioConversation, StudioConversationBlock, StudioWalkBlock, StudioWalkTarget } from '@modelEntities/conversation';
-import { EVERYONE, innerLists, walkConversationBlocks } from '@modelEntities/conversation';
+import { EVERYONE, innerLists, peopleIn, walkConversationBlocks } from '@modelEntities/conversation';
 import type { StudioDirection } from '@modelEntities/eventPlacements';
 import type { StudioDoorTarget } from '@modelEntities/job';
 import type { StudioMap } from '@modelEntities/map';
@@ -64,7 +64,7 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
   const targets = new Set<string>();
   walkConversationBlocks(conversation.blocks, (block) => block.kind === 'jump' && targets.add(block.target));
 
-  type State = { at: Map<string, Whereabouts>; /** other scenes or ways may have moved anybody */ unsure: boolean; /** map of the scene */ map?: StudioMap };
+  type State = { at: Map<string, Whereabouts>; /** other scenes or ways may have moved anybody */ unsure: boolean; /** map of the scene */ map?: StudioMap; /** another map is shown without the player (H5.3d); 'unsure': perhaps */ away?: StudioMap | 'unsure' };
   const where = (state: State, who: string): Whereabouts => (state.at.has(who) ? state.at.get(who) : state.unsure || who.startsWith('+') ? undefined : home(who));
   const arrival = (at: StudioDoorTarget): Standing | undefined => {
     const to = arrivalOf(project, at);
@@ -135,7 +135,7 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
       const at = arrival(to.at);
       if (!at) return;
       state.at.set(who, at);
-      state.map = at.map;
+      if (!state.away) state.map = at.map;
       onTile(state, block.id, who, at);
       if (known(from) && from.map !== at.map && !besides(from.map, at.map)) return void note(block.id, { problem: `${nameOf(who)} is on another map: add “${nameOf(who)} appears” first, or “Go to”.` });
     }
@@ -175,18 +175,36 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
   /** The game has one map at a time, and those linked to it: the camera cannot look at another (H5.1; "Elsewhere" is H5.3) */
   const camera = (state: State, { id, do: action, to }: StudioCameraBlock) => {
     const player = where(state, 'player');
-    const map = known(player) ? player.map : state.map ?? startMap ?? home(conversation.character)?.map;
+    if (state.away === 'unsure') return;
+    const map = state.away ?? (known(player) ? player.map : state.map ?? startMap ?? home(conversation.character)?.map);
     const at = to?.kind === 'place' && action !== 'back' ? arrival(to.at) : undefined;
     if (!at || !map || at.map === map || !data.mapLinks) return;
     if (besides(map, at.map)) return;
-    note(id, { problem: 'The camera cannot look at another map than the one the player is on: the game leaves this step out. Use “Go to” first.' });
+    note(id, { problem: state.away ? 'This is not on the map that is shown now: the game leaves this step out. Use another “meanwhile” first.' : 'The camera cannot look at another map than the one the player is on: the game leaves this step out. Use “meanwhile, somewhere else”, or “Go to” first.' });
+  };
+
+  /** Steps that need the player, while a place is only shown */
+  const absent = (block: StudioConversationBlock) => {
+    if (block.kind === 'choice') note(block.id, { problem: 'The player is not there to answer: put “back to the player” before the question.' });
+    if (block.kind === 'battle') note(block.id, { problem: 'The player is not there to fight: the game goes back to them first. Put “back to the player” before it.' });
+    if (peopleIn(block).includes('player')) note(block.id, { problem: 'The player is not there: the place is only shown, and the game leaves this step out. Put “back to the player” before it.' });
+  };
+  /** Does a scene, or one it plays, show another place, or come back from one? */
+  const showsElsewhere = (scene: string, inside: string[] = []): boolean => {
+    let found = false;
+    walkConversationBlocks((!inside.includes(scene) && data.conversations?.[scene]?.blocks) || [], (block) => (found ||= block.kind === 'elsewhere' || (block.kind === 'scene' && showsElsewhere(block.scene, [...inside, scene]))));
+    return found;
   };
 
   const play = (blocks: StudioConversationBlock[], before: State): State => {
     let state = before;
     for (const block of blocks) {
       // "back to" may come here from anywhere
-      if (block.label && targets.has(block.label)) state = { at: new Map(), unsure: true };
+      if (block.label && targets.has(block.label)) state = { at: new Map(), unsure: true, away: 'unsure' };
+      if (state.away && state.away !== 'unsure') {
+        absent(block);
+        if ('who' in block && block.who === 'player') continue;
+      }
       if (block.kind === 'effects' || block.kind === 'line') change(state, block.effects);
       switch (block.kind) {
         case 'camera':
@@ -222,25 +240,29 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
           const standing = { ...at, direction: block.direction || at.direction };
           onTile(state, block.id, who, standing);
           state.at.set(who, standing);
-          state.map = at.map;
+          if (!state.away) state.map = at.map;
           break;
         }
+        case 'elsewhere':
+          state = { ...state, at: new Map(state.at), away: block.do === 'back' ? undefined : (block.to && arrival(block.to)?.map) ?? state.away };
+          break;
         case 'go_to': {
           const at = block.to ? arrival(block.to) : undefined;
           const player = where(state, 'player');
           const map = known(player) ? player.map : state.map ?? startMap;
           // on another map everybody is where their places say again, and extras stay behind; on the same one they stay where they are
-          state = at && at.map === map ? { ...state, at: new Map(state.at).set('player', at), map } : { at: new Map(at ? [['player', at]] : []), unsure: false, map: at?.map };
+          state = at && at.map === map ? { ...state, at: new Map(state.at).set('player', at), map, away: undefined } : { at: new Map(at ? [['player', at]] : []), unsure: false, map: at?.map };
           break;
         }
         case 'scene':
-          state = { at: new Map(), unsure: true, map: state.map };
+          state = { at: new Map(), unsure: true, map: state.map, away: showsElsewhere(block.scene) ? 'unsure' : state.away };
           break;
         case 'end':
           return state;
         default: {
           const lists = innerLists(block);
           if (!lists.length) break;
+          if (block.kind === 'battle') state = { ...state, away: undefined };
           const ends = lists.map((list, i) => {
             const inside = { ...state, at: new Map(state.at) };
             if (block.kind === 'choice') change(inside, block.options[i].effects);
@@ -252,7 +274,7 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
             const fits = others.every((other) => other === first || (known(first) && known(other) && first.map === other.map && same(first, other)));
             return fits ? first : undefined;
           };
-          state = { at: new Map([...everyone].map((who) => [who, agree(who)])), unsure: ends.some(({ unsure }) => unsure), map: ends.every(({ map }) => map === ends[0].map) ? ends[0].map : undefined };
+          state = { at: new Map([...everyone].map((who) => [who, agree(who)])), unsure: ends.some(({ unsure }) => unsure), map: ends.every(({ map }) => map === ends[0].map) ? ends[0].map : undefined, away: ends.every(({ away }) => away === ends[0].away) ? ends[0].away : 'unsure' };
         }
       }
     }

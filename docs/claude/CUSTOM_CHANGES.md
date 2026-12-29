@@ -68,6 +68,9 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_819_World_Companions.rb` (new, H5.2), `script_index.txt` (after 818) | `World::Companions`: who comes along with the player. Alias on `Scene_Map#update_map_logic`; a task at `on_warp_end` (after PSDK's own followers). Uses PSDK's `set_follower` and works with `Yuki::FollowMe`; no core file changed |
 | 805, 806, 807, 810, 811, 812, 815, 816, 818 (H5.2) | Effect `companion`, question `with_player`, save version 7; `PlacedEvent#companion` (talk, depth); fewer barks; their places and jobs rest; checkpoint fact `with:`; blocks `pose` and "everyone"; `Stage::Pose`, `Stage.present`, `Stage.step` |
 | 815, 818 (H5.3b) | `via` of a walk (`Stage::Walk`: piece by piece, a tile without a way is left out); "appears" and "is gone" end walking behind somebody; "this person" who left under their own name is not there |
+| `scripts/4_Systems_820_World_Elsewhere.rb` (new, H5.3d), `script_index.txt` (after 819) | `World::Elsewhere`: a scene shows another map without the player. `Game_Player#world_keep`, `world_look_on`, `world_be_back`; aliases on `Game_Event#can_parallel_execute?`, `#check_event_trigger_auto`, `Yuki::FollowMe.update`, `.init`; save hooks `:world_elsewhere` (first before, last after) |
+| 805, 808, 810, 811, 813, 814 (H5.3d) | `World.map_id`, `World.elsewhere?`, `World.home_map`: questions about the map mean the player's own; no place is entered, no job looks, nobody is missing "under the player" meanwhile |
+| 815, 816, 818, 819 (H5.3d) | Block `elsewhere`; music of the scene's own is noted; a start from a step that is somewhere else; the player and who is with them are not found meanwhile; `Companions.catch_up`; "this person appears" on another map; no step over a corner behind somebody |
 | 816 (H5.3c) | A test start takes `side` (from which side of somebody the player stands) and `turn: false` (nobody was talked to) |
 | 805, 806, 810, 812, 813 (H5.3a) | Question `inside`; signal `place.left`; situations with a scene that ask for a place play when a game begins there, not after a test start |
 | 807, 809, 810, 815, 816 (H5.1) | Extras of a scene (`cast`); borrowed people stay where they are in the dark, and over a border; the new blocks and the end of a scene; people and camera of a start from a step |
@@ -405,6 +408,17 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 7 and 22.
 ### BB.1 H5.3c.1: maps side by side (2026-12-29, Studio only)
 `milestones/H5_CUTSCENES.md`, section 23. New: `src/utils/map/linkedMaps.ts`; tests `render/linked_maps.tsx`, `world/world_linked_maps_test.rb`. Changed: `paths.ts` (`Ground` with grounds beside it, `index`, `within`), `mapThings.ts` (`neighbours` tells the side), `stageStart.ts` (`peopleAround`, `farFrom`, `strip`), `stageMoments.ts`, `sceneMoments.ts`, `stageEdits.ts`, `SceneStage.tsx`, `StageCanvas.tsx`.
 
+## CC. Habitat H5.3d: "Meanwhile, somewhere else" (2026-12-29)
+Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 5b and 24. Fork: file 820 and the lines marked H5.3d above.
+| File | Purpose |
+|---|---|
+| `conversation.ts`, `blockTree.ts`, `stepLabels.ts`, `sceneScript.ts` | The step `elsewhere` (`do`, `to`, `seconds`, `name`): data, chip, menu, text |
+| `StageBlocks.tsx` (`ElsewhereForm`), `StepSettings.tsx` | Its settings; the window for a place begins with the map that is shown at that step |
+| `stageMoments.ts`, `stageTimeline.ts`, `SceneStage.tsx` | The stage: maps that are shown, as the scene left them; the note in the bar |
+| `sceneMoments.ts`, `conversationProblems.ts` | What is told on the page |
+| `scenePlay.ts` | "Play from here" |
+| Tests | `render/elsewhere.tsx`, `scenes/elsewhere.mjs`, `world/world_elsewhere_test.rb`, `world/elsewhere_studio.rb`, `world/scene_play_checks.rb` |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -418,7 +432,7 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 7 and 22.
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
 - Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
-- H5.3b playtest passed 2026-12-29. H5.1, H5.2 and H5.3a playtests passed 2026-12-28.
+- H5.3c and H5.3c.1 playtest passed 2026-12-29. H5.3b playtest passed 2026-12-29. H5.1, H5.2 and H5.3a playtests passed 2026-12-28.
 - "Play from here" behind a "Go to" on the same map: known only when the map of the start is certain (a tile, an area, somebody with places on one map).
 - H4.5b playtest passed 2026-12-28.
 - H4.5a playtest passed 2026-12-28.
@@ -432,4 +446,4 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 7 and 22.
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-The owner's look at H5.3c.1 (people of linked maps on the stage), then H5.3d ("Elsewhere"). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+The owner's playtest of H5.3d ("Meanwhile, somewhere else"), then H5.4 (at the same time, skipping). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { StudioCameraBlock, StudioConversationBlock, StudioHopBlock, StudioLook, StudioPersonBlock, StudioPersonTarget, StudioPlaceTarget, StudioPoseBlock, StudioTurnBlock, StudioWalkBlock, StudioWalkTarget } from '@modelEntities/conversation';
+import type { StudioCameraBlock, StudioConversationBlock, StudioElsewhereBlock, StudioHopBlock, StudioLook, StudioPersonBlock, StudioPersonTarget, StudioPlaceTarget, StudioPoseBlock, StudioTurnBlock, StudioWalkBlock, StudioWalkTarget } from '@modelEntities/conversation';
 import { EVERYONE, walkConversationBlocks } from '@modelEntities/conversation';
 import type { StudioDirection } from '@modelEntities/eventPlacements';
 import type { StudioDoorTarget } from '@modelEntities/job';
@@ -42,8 +42,15 @@ const useStartMap = (id: string) => {
   const { conversation } = useScene().scene.source;
   let map: number | undefined = mapOfScene(projectData, conversation.dbSymbol) ?? projectData.characters?.[conversation.character]?.places[0]?.map;
   let over = false;
+  let home: number | undefined;
   walkConversationBlocks(conversation.blocks, (block) => {
     over ||= block.id === id;
+    if (block.kind === 'elsewhere' && !over) {
+      if (block.do === 'back') map = home ?? map;
+      else if (block.to) [home, map] = [home ?? map, block.to.map];
+      if (block.do === 'back') home = undefined;
+      return;
+    }
     const to = block.kind === 'go_to' ? block.to : 'to' in block && block.to && 'at' in block.to ? block.to.at : null;
     if (to && !over) map = to.map;
   });
@@ -372,6 +379,33 @@ export const CameraForm = ({ block, set }: Form<StudioCameraBlock>) => (
       </select>
       <Meanwhile value={block.wait} onChange={(wait) => set({ wait })} />
     </div>
-    {block.do !== 'back' && <div className="muted">On the map the player is on, or one linked beside it. It stays there until “back to the player” or the end of the scene.</div>}
+    {block.do !== 'back' && <div className="muted">On the map that is shown, or one linked beside it; for another map there is “meanwhile, somewhere else”. It stays there until “back to the player” or the end of the scene.</div>}
+  </>
+);
+
+/** Another place without the player, and back (H5.3d) */
+export const ElsewhereForm = ({ block, set }: Form<StudioElsewhereBlock>) => (
+  <>
+    <div className="form">
+      <select aria-label="Shows what" value={block.do} onChange={(e) => set({ do: e.target.value as StudioElsewhereBlock['do'], ...(e.target.value === 'back' && { to: null, name: false }) })}>
+        <option value="show">meanwhile, somewhere else</option>
+        <option value="back">back to the player</option>
+      </select>
+      {block.do === 'show' && <PlaceField id={block.id} at={block.to ?? undefined} title="Which place is shown?" onChange={(to) => set({ to })} />}
+    </div>
+    <div className="form">
+      <span className="muted">through black, each way</span> <Seconds label="Through black" value={block.seconds} onChange={(seconds) => set({ seconds })} /> <span className="muted">(0: a cut)</span>
+      {block.do === 'show' && (
+        <label className="muted" title="The sign the game shows when one walks into a place that has one">
+          <input type="checkbox" checked={block.name} onChange={(e) => set({ name: e.target.checked })} /> with the name of the place
+        </label>
+      )}
+    </div>
+    <div className="muted">
+      {block.do === 'show'
+        ? 'The people who are there at this moment, without the player. It is no visit: no quest hears of it, and one cannot fly there because of it. Until “back to the player”, another “meanwhile”, or the end of the scene.'
+        : 'On the very tile they were on, with everybody around them as the scene left them.'}
+    </div>
+    {block.do === 'show' && <div className="muted">The game does not count it as something the player knows: for that, let the player learn a fact.</div>}
   </>
 );

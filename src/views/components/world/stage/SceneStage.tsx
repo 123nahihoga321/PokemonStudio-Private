@@ -247,6 +247,7 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownMap]);
   useEffect(() => {
+    if (picked === PLAYER && snap?.elsewhere) setPicked(undefined);
     if (picked && picked !== PLAYER && snap && !personAt(snap, picked) && !cast?.some(({ key }) => `+${key}` === picked) && !projectData.characters?.[picked]) setPicked(undefined);
   }, [picked, snap, cast, projectData.characters]);
 
@@ -384,7 +385,8 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
       peopleIn(block).forEach((one) => one !== 'this' && one !== EVERYONE && !one.startsWith('@') && one && all.add(one));
       if (block.kind === 'line' && block.speaker.type === 'character' && block.speaker.character) all.add(block.speaker.character);
     });
-    return snap ? [...all].filter((key) => !shown.people.some((one) => one.key === key)) : [];
+    // the player is where they are while another place is shown
+    return snap ? [...all].filter((key) => !shown.people.some((one) => one.key === key) && !(snap.elsewhere && key === PLAYER)) : [];
   }, [blocks, cast, who, snap, shown.people]);
   const forks = told?.forks ?? [];
   const problem = !frame && now?.problem;
@@ -400,6 +402,11 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
         <span className="muted" title="Everything done here is a step of the scene: nobody's place on the map changes">
           {view.data.mapName(shown.map.id)}
         </span>
+        {snap?.elsewhere && (
+          <span aria-label="Meanwhile" title="The place is only shown: the player is not there, and it is no visit" style={{ padding: '1px 8px', borderRadius: 10, border: '1px solid var(--primary)' }}>
+            ◫ meanwhile; the player is {snap.elsewhere === shown.map ? 'in another part of it' : `on ${view.data.mapName(snap.elsewhere.id)}`}
+          </span>
+        )}
         <AsIf view={view} onStage />
         <span style={{ display: 'inline-flex', gap: 2, alignItems: 'center' }}>
           <button type="button" aria-label="To the start" title="Before the first step" disabled={!told || (!now && !film)} onClick={() => go(-1)}>

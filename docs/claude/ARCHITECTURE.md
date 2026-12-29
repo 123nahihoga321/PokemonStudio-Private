@@ -204,6 +204,7 @@ A cutscene is a scene (section 1C) with actors, camera and audio, written on the
 arranged on a timeline inside one step ("At the same time"). There is no separate cutscene database:
 - **Actors**: roles bound to characters, the player, the follower Pokémon, or temporary actors spawned for the scene.
   Move (path-found or exact), face, run/walk, jump, emote, appear/disappear. A scene borrows them until it ends.
+- **Elsewhere** (H5.3d): a scene shows another map without the player; no visit. The player's `Game_Map` waits untouched, a second one takes its place (`World::Elsewhere`).
 - **Camera**: pan to tile/actor, follow actor, hold, return to player; easing; shake. No zoom (H5 spec, section 5).
 - **Screen**: fade, tone, flash, letterbox bars, weather, dynamic light, pictures and overlays, particles.
 - **Audio**: music cross-fade, sound effects, Pokémon cries, ambience, music ducking under dialogue.

@@ -35,6 +35,7 @@ export const STEP_LABELS: Record<StudioConversationBlockKind, { icon: string; na
   hop: { icon: '⤴', name: 'Hop' },
   pose: { icon: '🧎', name: 'Pose' },
   camera: { icon: '🎥', name: 'Camera' },
+  elsewhere: { icon: '◫', name: 'Meanwhile' },
 };
 /** Somebody comes along with the player, or stays behind: a change like others, but one about people */
 const ALONG = '👣';
@@ -147,6 +148,8 @@ export const chipOf = ({ block, through }: Step, names: StepNames): { icon: stri
     case 'camera':
       if (block.do === 'back') return say('back');
       return say(`${block.do === 'follow' ? 'follows ' : ''}${targetName(block.to, names)}${block.wait ? '' : ' …'}`);
+    case 'elsewhere':
+      return say(block.do === 'back' ? 'back to the player' : `meanwhile: ${(block.to && names.place(block.to)) || '?'}`);
     case 'line':
     case 'choice':
       return say(STEP_LABELS[block.kind].name);
@@ -200,6 +203,8 @@ export const STEP_MENU: MenuEntry[] = [
   { id: 'camera', group: 'Show', icon: '🎥', name: 'Camera looks at a place', words: 'scroll pan view', make: block('camera') },
   { id: 'camera_follow', group: 'Show', icon: '🎥', name: 'Camera follows somebody', words: 'scroll view', make: block('camera', { do: 'follow' }) },
   { id: 'camera_back', group: 'Show', icon: '🎥', name: 'Camera back to the player', words: 'scroll view', make: block('camera', { do: 'back' }) },
+  { id: 'elsewhere', group: 'Show', icon: '◫', name: 'Meanwhile, somewhere else', words: 'elsewhere another map place cutaway without the player villain', make: block('elsewhere') },
+  { id: 'elsewhere_back', group: 'Show', icon: '◫', name: 'Back to the player, from somewhere else', words: 'elsewhere meanwhile return', make: block('elsewhere', { do: 'back' }) },
 
   { id: 'dark', group: 'Show', icon: '◼', name: 'Screen goes dark', words: 'black fade out', make: screen('dark') },
   { id: 'normal', group: 'Show', icon: '◻', name: 'Screen back to normal', words: 'light fade in', make: screen('normal') },
@@ -301,6 +306,7 @@ export const directedEntries = (query: string, names: StepNames): MenuEntry[] =>
       camera(`go:${key}`, `looks at ${personName(key, names)}`, 'scroll', { to: { kind: 'person', who: key, side: 'any' } }),
     ]),
     ...places.map(({ name, at }) => camera(`${at.map}:${at.spot}`, `looks at ${name}`, 'scroll', { to: { kind: 'place', at } })),
+    ...places.map(({ name, at }): MenuEntry => ({ id: `elsewhere:${at.map}:${at.spot}`, group: 'Show', icon: '◫', name: `Meanwhile, at ${name}`, words: 'elsewhere another map show cutaway', make: block('elsewhere', { to: at }) })),
   ];
 };
 

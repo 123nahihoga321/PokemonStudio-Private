@@ -1,6 +1,6 @@
 # Habitat H5 — Cutscenes
 
-Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 done, playtested OK 2026-12-28 (section 18). H5.2 done, playtested OK 2026-12-28 (section 19). H5.3a, scenes that start in an area, done, playtested OK 2026-12-28 (section 20). H5.3b, the stage, done, playtested OK 2026-12-29 (section 21). H5.3c, "Try every start", built 2026-12-29 (section 22); the owner's playtest found that the stage did not know the people of a map beside this one: repaired the same day (H5.3c.1, section 23), waiting for his next look. Next: H5.3d, "Elsewhere" (section 5b)**; these sections say how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
+Status: **spec answered by the owner 2026-12-28 (section 16). H5.1 done, playtested OK 2026-12-28 (section 18). H5.2 done, playtested OK 2026-12-28 (section 19). H5.3a, scenes that start in an area, done, playtested OK 2026-12-28 (section 20). H5.3b, the stage, done, playtested OK 2026-12-29 (section 21). H5.3c, "Try every start", built 2026-12-29 (section 22); the owner's playtest found that the stage did not know the people of a map beside this one: repaired the same day (H5.3c.1, section 23); both playtested OK 2026-12-29. H5.3d, "Elsewhere" ("Meanwhile, somewhere else"), built 2026-12-29 (section 24), waiting for the playtest. Then H5.4**; these sections say how it was built and what differs. Four parts, each with a playtest: H5.1 people walk and the camera moves; H5.2 somebody comes along with the player, and poses; H5.3 the stage (the map view
 opened on a scene) and scenes that start in an area; H5.4 things at the same time, and skipping.
 Follows H4.4 (`H4_MEMORY_AND_CONSOLIDATION.md`, sections 8 and 19) and H4.5 (`H4_5_SCENE_PAGE.md`, section 4). H3 (schedules) comes next and uses the same walking.
 
@@ -436,6 +436,41 @@ Speed here: the moments of 200 walks about 15 to 40 ms; the next step of a scene
 
 **Tests:** `custom/tests/render/linked_maps.tsx` (13), `custom/tests/world/world_linked_maps_test.rb` (PSDK's own map linker: the owner's scene from every tile of its area, and 150 random scenes near two borders, are in the game as on the stage; five more seeds were run once), `custom/tests/scenes/every.mjs` (three more).
 
+## 24. H5.3d as built: "Meanwhile, somewhere else" (2026-12-29)
+**In Studio**
+- Two steps in the "/" menu: **Meanwhile, somewhere else** (also "/meanwhile gate" for a named spot) and **Back to the player**. Settings: the place, seconds through black each way (0: a cut), with or without the sign of the place's name. As text: `[meanwhile 13 6 6, 0 s, with name]`, `[back]`.
+- The stage goes to that map with the step: its people, no player, a note in the bar where the player is. Everything can be arranged there as usual. ▶ On the map, "Try every start" and "Play from here" know it.
+- Told: a step, a question or a battle that needs the player while they are not there; a place on another map than the one shown; "back" when nothing is shown.
+
+**Rules** (the same in the game and on the stage)
+- *Who is there:* everybody whose place it is at this moment of the story. Not the player, not who comes along with them, on their own map neither (another part of it). "The nearest sailor" is the nearest to the tile that is shown.
+- *A map stays as the scene left it* until the scene is over or the player goes somewhere: one can cut back and forth, also over "back to the player".
+- *The player's map waits:* nobody on it moves, not a pixel. What the story changed meanwhile has happened when it is seen again. Who joins or stays behind meanwhile does it then.
+- *Music:* the place's own, then what was played before, from where it was. Music the scene has put on goes on over all of it.
+- The end of the scene, a battle and "Go to" go back by themselves. A question works there too, but Studio says that nobody is there to answer.
+- *Nothing starts by itself* on a map that is only shown: no autorun, no parallel process, no trainer who sees somebody.
+
+**How it works (game):** `World::Elsewhere` (820). Not the map change of "Go to" with everything put back, as planned, but a **second `Game_Map`** in place of the first, which is not touched: with it go what the game's modules know about a map (`PARTS`: who is watched, who listens to
+signals, jobs, the stage, PSDK's map linker and path requests), the zone and the weather. So the way back is exact by construction, and nothing has to be recognised and undone. The player's own values are kept and given back (`Game_Player#world_keep`).
+- `World.map_id` is the map the player is really on, `World.elsewhere?` whether another place is shown. **Every question about "the map" asks `World.map_id`, never `$game_map.map_id`.**
+- `PFM::Environment#load_zone_information` is used for light and weather, with a copy of the lists of known places.
+- PSDK's events of a warp (`on_warp_start` …) are not called: they are what makes a visit. A save written meanwhile (scripts only, the menu is closed) has the player on their own map.
+- Studio: `show`, `comeBack` and `changeTo` in `stageMoments.ts` (`State.away`, `State.others`, `State.company`), `away` in `sceneMoments.ts`, `backFirst` in `scenePlay.ts`, `ElsewhereForm`.
+
+**Found and fixed on the way**
+- Somebody told to walk behind another cut the last corner in one diagonal step when they had to go round somebody (game); the stage did not see that they go round people.
+- The stage lost somebody who comes along after "Go to" when the scene had had them do something before, and moved them when the player only turned.
+- "This person appears" on another map did nothing in the game.
+
+**Limits**
+- A map with parallel events for its atmosphere (lights switched by an event, for example) stands still while it is only shown.
+- The dark of a cave with lamps (PSDK's DynamicLight) is that of the player's map: it is switched off meanwhile, and a cave that is shown is not dark by itself. "Screen takes a colour" helps.
+- Loading a map for the first time takes as long as "Go to" does; coming back is only drawing.
+
+**Tests:** `custom/tests/world/world_elsewhere_test.rb` (57, with PSDK's own environment, weather and followers: everything that is saved is compared before and after) with `elsewhere_studio.rb` (250 random scenes that cut between three maps, two of them side by side: after every step the game shows what the stage
+shows; nine more seeds were run once: at most two scenes in 250 differed, none because of this step — somebody whose place is the tile "Go to" puts the player on, somebody still on their way behind another, a companion whose tile is taken), five in `scene_play_checks.rb`; `custom/tests/render/elsewhere.tsx` (25); `custom/tests/scenes/elsewhere.mjs` (17, keyboard and mouse).
+**Untested until the playtest:** everything on the real screen (the moment of the cut, fog and panorama of the other map, weather, the sign with the name, a Pokémon that follows after the way back), how long a big map takes on the target PC, music from where it was.
+
 ## Not in H5
 A partner in battles; schedules, crowds, walking between maps (H3); zoom; weather and light as steps (world kit); several pictures at once; recorded voices; scenes during battles; using the timeline for screens (screen editor).
 
@@ -487,6 +522,13 @@ A partner in battles; schedules, crowds, walking between maps (H3); zoom; weathe
 
 ## Playtest H5.3d
 1. "Meanwhile" on a map you have never visited, with two people talking, then back. Are you on the same tile? Is the place still unknown to the fly map, and does a quest "reach that map" stay open?
+2. The same with 0 s: a hard cut. Does anything flicker? How long is the wait the first time on your PC?
+3. There, here, there again: do people there stand where they were left?
+4. With Doran along, and with a Pokémon that follows: are both behind you afterwards, and nobody seen meanwhile?
+5. Another part of the map you are on.
+6. Music: does yours go on afterwards? With music of the scene's own over both places?
+7. ▦ Stage: go through it with ◀ ▶|, drag somebody on the other map. ▶ Play from here in the middle of it.
+8. Save after the scene, load: is all as it should be?
 
 ## Playtest H5.4
 1. Vex walks and the camera follows while the guards go round Doran. Write it without the timeline first, then with it. Which was easier?

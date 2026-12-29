@@ -42,6 +42,8 @@ const lasts = (moment: StageMoment, words: (block: StudioConversationBlock) => s
       return 1;
     case 'turn':
       return 0.25;
+    case 'elsewhere':
+      return problem ? 0 : Math.max(0.7, block.seconds * 2);
     case 'pose':
       return block.do === 'take' && block.motion === 'once' ? block.seconds : 0.25;
     // what the game does and the stage only tells
@@ -109,12 +111,12 @@ export const stageTimeline = (play: StagePlay, words: (block: StudioConversation
     const { block, who, ways } = moment;
     const everyone = Math.max(clock, ...busy.values());
     let start = clock;
-    if (block.kind === 'go_to' || block.kind === 'battle' || block.kind === 'end') start = everyone;
+    if (block.kind === 'go_to' || block.kind === 'elsewhere' || block.kind === 'battle' || block.kind === 'end') start = everyone;
     else if (block.kind === 'camera') start = Math.max(clock, busy.get('camera') ?? 0);
     else if (who) start = Math.max(clock, busy.get(who) ?? 0);
     const seconds = lasts(moment, words);
     if (block.kind === 'camera' && !moment.problem && (block.do === 'back' || block.to)) cameras.push({ at: start, until: start + seconds, from: at(start).camera, to: moment.after.camera, soft: block.soft });
-    if (block.kind === 'go_to') cameras.push({ at: start, until: start, from: { x: 0, y: 0 }, to: moment.after.camera, soft: false });
+    if (block.kind === 'go_to' || (block.kind === 'elsewhere' && !moment.problem)) cameras.push({ at: start, until: start, from: { x: 0, y: 0 }, to: moment.after.camera, soft: false });
     entries.push({ id, at: start, until: start + seconds, moment });
     ways.forEach((way) => busy.set(way.who, start + seconds));
     if (block.kind === 'camera') busy.set('camera', start + seconds);

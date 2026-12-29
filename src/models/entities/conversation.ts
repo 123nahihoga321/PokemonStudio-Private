@@ -181,10 +181,23 @@ export type StudioCameraBlock = BlockBase & {
   wait: boolean;
 };
 
+/** Another map, or another part of this one, without the player ("meanwhile, in the camp"); it is no visit (H5.3d). Game: World::Elsewhere (820) */
+export type StudioElsewhereBlock = BlockBase & {
+  kind: 'elsewhere';
+  /** back: to the player, on the very tile they were on. The end of the scene does it by itself */
+  do: 'show' | 'back';
+  /** show: the tile the camera looks at */
+  to: StudioDoorTarget | null;
+  /** through black, this long each way; 0: a cut */
+  seconds: number;
+  /** show: with the name of the place, as when one walks in */
+  name: boolean;
+};
+
 export type StudioConversationBlock =
   | StudioLineBlock | StudioChoiceBlock | StudioBranchBlock | StudioEffectsBlock | StudioJumpBlock | StudioEndBlock | StudioWaitBlock | StudioSoundBlock
   | StudioScreenBlock | StudioBubbleBlock | StudioPictureBlock | StudioGoToBlock | StudioBattleBlock | StudioSceneBlock
-  | StudioWalkBlock | StudioTurnBlock | StudioPersonBlock | StudioHopBlock | StudioPoseBlock | StudioCameraBlock;
+  | StudioWalkBlock | StudioTurnBlock | StudioPersonBlock | StudioHopBlock | StudioPoseBlock | StudioCameraBlock | StudioElsewhereBlock;
 export type StudioConversationBlockKind = StudioConversationBlock['kind'];
 
 /**
@@ -194,7 +207,7 @@ export type StudioConversationBlockKind = StudioConversationBlock['kind'];
  */
 export const BLOCK_ROLES: Record<StudioConversationBlockKind, 'say' | 'show' | 'place' | 'change' | 'flow'> = {
   line: 'say', choice: 'say',
-  wait: 'show', bubble: 'show', sound: 'show', screen: 'show', picture: 'show', hop: 'show', camera: 'show',
+  wait: 'show', bubble: 'show', sound: 'show', screen: 'show', picture: 'show', hop: 'show', camera: 'show', elsewhere: 'show',
   walk: 'place', turn: 'place', person: 'place', pose: 'place',
   effects: 'change', go_to: 'change', battle: 'change',
   branch: 'flow', scene: 'flow', jump: 'flow', end: 'flow',
@@ -321,6 +334,7 @@ export const CONVERSATION_BLOCK_VALIDATOR: z.ZodType<StudioConversationBlock, z.
       soft: z.boolean().default(true),
       wait: z.boolean().default(true),
     }),
+    z.object({ ...BASE, kind: z.literal('elsewhere'), do: z.enum(['show', 'back']).default('show'), to: DOOR_TARGET_VALIDATOR.nullable().default(null), seconds: SECONDS.default(0.5), name: z.boolean().default(false) }),
   ]),
 );
 

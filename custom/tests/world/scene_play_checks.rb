@@ -198,6 +198,31 @@ check('from a step behind "comes along": she is with the player', $world.compani
 start_scene.({ name: 'quay', who: 'lyra', nextTo: 'lyra' }, { 'with:nobody_at_all' => true })
 check('somebody who does not exist: said', World::Checkpoints.problems.any? { |text| text.include?('there is no character nobody_at_all') })
 
+# From a step behind "meanwhile": the other place is shown at once, without the player (H5.3d)
+far_ = [
+  { id: 'e1', kind: 'walk', who: 'this', to: place_.(6, 8), pace: 'walk', look: { direction: 8 }, wait: true },
+  { id: 'e2', kind: 'elsewhere', do: 'show', to: { map: 13, x: 5, y: 5, direction: 0, door: 0, spot: '' }, seconds: 0.5, name: true },
+  { id: 'e3', kind: 'walk', who: 'clerk', to: { kind: 'place', at: { map: 13, x: 4, y: 6, direction: 0, door: 0, spot: '' } }, pace: 'walk', look: nil, wait: true }
+]
+back_ = { id: 'e5', kind: 'elsewhere', do: 'back', to: nil, seconds: 0, name: false }
+scene_.('far', 10, [*far_, say_.('e4', 1), back_, { id: 'e6', kind: 'turn', who: 'this', look: { who: 'player' }, keep: false }, say_.('e7', 6)])
+capture { compile.call }
+$game_data[:quests][:__undef__] = undefined_quest
+World::Registry.reset!
+start_scene.({ name: 'far', who: 'lyra', nextTo: 'lyra', from: 'e4', before: { stage: far_ } })
+clerk = on_map.('clerk') || $game_map.events.each_value.find { |event| event.is_a?(World::PlacedEvent) && event.world_event.character == :clerk }
+lyra_ = on_map.('lyra')
+check('from a step behind "meanwhile": the other map, its people where the steps before left them, without the player', $game_map.map_id == 13 && [clerk.x, clerk.y] == [4, 6] && $game_player.transparent && view.call == [5.0, 5.0] && World::Checkpoints.problems.empty?)
+check('... the visit that is counted is that of the player', $world.happened.keys.any? { |key| key.end_with?('map.entered:12') } && $world.happened.keys.none? { |key| key.end_with?('map.entered:13') } && World.map_id == 12)
+run.call(World::ScenePlay::QUIET - 2)
+check('... and it stays so until the scene goes on', $game_map.map_id == 13 && said.call.empty? && !lyra_.nil?)
+text = run.call(200)
+check('... it goes on there and comes back; "this person" is who it was, and free afterwards', said.call == ['The quay.', 'The end.'] && $game_map.map_id == 12 && on_map.('lyra').equal?(lyra_) && [lyra_.x, lyra_.y] == [6, 8] && !lyra_.lock? && !$game_player.transparent && !text.include?('[Scene] this'))
+puts [said.call, $game_map.map_id, lyra_ && [lyra_.x, lyra_.y, lyra_.lock?], text.lines.grep(/Scene/)].inspect unless said.call == ['The quay.', 'The end.'] && !lyra_.lock?
+start_scene.({ name: 'far', who: 'lyra', nextTo: 'lyra', from: 'e7', before: { stage: [*far_, back_] } })
+check('... behind "back to the player": with them', $game_map.map_id == 12 && !$game_player.transparent && [on_map.('lyra').x, on_map.('lyra').y] == [6, 8] && !World.elsewhere?)
+run.call(200)
+
 # ---- what ▶ wrote in Studio (custom/tests/scenes/run.mjs) --------------------------------------------------------------------------------------------
 from_studio = "#{ENV['VERDIA_EXPORT'] || '/tmp/verdia-studio-export'}-play"
 if Dir.exist?(from_studio)

@@ -1,4 +1,4 @@
-import type { StudioConversation, StudioConversationBlock, StudioExtra, StudioLook, StudioPersonBlock, StudioPoseBlock, StudioScreenBlock, StudioTurnBlock, StudioWalkBlock } from '@modelEntities/conversation';
+import type { StudioConversation, StudioConversationBlock, StudioElsewhereBlock, StudioExtra, StudioLook, StudioPersonBlock, StudioPoseBlock, StudioScreenBlock, StudioTurnBlock, StudioWalkBlock } from '@modelEntities/conversation';
 import { EVERYONE, innerLists } from '@modelEntities/conversation';
 import type { StudioDirection } from '@modelEntities/eventPlacements';
 import type { StudioDoorTarget } from '@modelEntities/job';
@@ -57,6 +57,8 @@ export type StageSnap = {
   music?: string;
   /** who a name means, once the scene had to do with them: "@sailor" is the same sailor until its end */
   named: ReadonlyMap<string, string>;
+  /** another place is shown without the player: the map they are on (H5.3d) */
+  elsewhere?: StudioMap;
 };
 export type StageWay = { who: string; from: Step; steps: Step[]; pace: StudioWalkBlock['pace']; /** they are gone at its end */ out: boolean; /** behind somebody who walks */ behind: boolean };
 export type StageMoment = {
@@ -186,7 +188,15 @@ type State = StageSnap & {
   busy: ReadonlySet<string>;
   /** the scene has ended, or went back to a heading */
   over: boolean;
+  /** while another place is shown: how the player and those with them stood, and the tile the camera goes "back" to */
+  away?: { home: StudioMap; player: StagePerson; along: readonly string[]; seen: readonly StagePerson[]; tile: Tile };
+  /** everyone who comes along with the player, also those the scene has to itself now ($world.companions): their places do not count */
+  company: readonly string[];
+  /** maps that were shown before, as the scene left them: until its end, or until the player goes somewhere else */
+  others: ReadonlyMap<StudioMap, Scenery>;
 };
+/** All a scene knows about one map */
+type Scenery = Pick<State, 'map' | 'before' | 'people' | 'named' | 'trails' | 'followers' | 'looking'>;
 
 type Project = Pick<ProjectData, 'maps' | 'mapLinks' | 'eventPlacements' | 'conversations'>;
 /**
@@ -211,6 +221,10 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     state.along.forEach((key, i) => {
       const own = personAt(state, key) ?? somebody(key);
       if (!own) return;
+      if (!leader.here) return void people.set(key, { ...own, here: false }); // nobody walks behind somebody who is not shown
+      // the player only looks somewhere else: nobody moves
+      const front = i ? people.get(state.along[i - 1]) ?? leader : leader;
+      if (state.people.has(key) && own.here && !own.solid && Math.abs(own.x - front.x) + Math.abs(own.y - front.y) === 1) return;
       const left = trail[trail.length - 1 - i];
       const behind = beside(leader, back(leader.direction), i + 1 - trail.length);
       const tile = left ?? (ground && !ground.open(behind.x, behind.y, 0) ? leader : behind);
@@ -243,6 +257,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
 
   /** Why a step cannot find somebody */
   const missing = (state: State, who: string, scope: string) => {
+    if (state.away && keyOf(who, scope) === PLAYER) return 'The player is not there: the place is only shown';
     const far = start.farFrom?.(state.map, keyOf(who, scope));
     return far ? `${nameOf(who, scope)} is on ${far}, too far from the border to be here as well` : `${nameOf(who, scope)} is not here at this moment`;
   };
@@ -252,6 +267,8 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
   const borrow = (state: State, one: StagePerson, who: string, scope: string): State => {
     const key = keyOf(who, scope);
     const next = state.named.has(key) ? state : { ...state, named: new Map(state.named).set(key, one.key) };
+    // somebody who is with the player appears in another part of their map
+    if (state.away?.along.includes(one.key) && state.map === state.away.home) return { ...next, away: { ...state.away, along: state.away.along.filter((other) => other !== one.key) } };
     return state.along.includes(one.key) ? { ...next, along: next.along.filter((other) => other !== one.key) } : next;
   };
   const lookTo = (state: State, one: StagePerson, look: StudioLook, scope: string): StagePerson => {
@@ -348,6 +365,8 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
 
   // ---- walking ----------------------------------------------------------------------------------------------------------------------------------
 
+  /** Whom somebody goes round; who set out meanwhile is somewhere else by then */
+  const inTheWay = (state: State, walker: string) => everyoneAt(state).filter((other) => other.key !== walker && other.solid && !state.busy.has(other.key));
   const leave = (state: State, one: StagePerson, tiles: readonly Tile[]): State => ({ ...state, trails: new Map(state.trails).set(one.key, [...(state.trails.get(one.key) ?? []), ...tiles.map(({ x, y }) => ({ x, y }))]) });
   /** Those behind somebody go where that one went; whoever is behind them too */
   const followOn = (state: State, leader: string, pace: StudioWalkBlock['pace'], out: boolean, ways: StageWay[]): State => {
@@ -367,7 +386,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
         const direction = sideTo(at, tile) ?? at.direction;
         if (Math.abs(tile.x - at.x) + Math.abs(tile.y - at.y) > 1) {
           const ground = groundFor(next, one);
-          steps.push(...((ground && wayThrough(ground, at, [], [tile]).steps) ?? [{ ...tile, direction: at.direction }])); // no way: put there
+          steps.push(...((ground && wayThrough(ground, at, [], [tile], inTheWay(next, one.key)).steps) ?? [{ ...tile, direction: at.direction }])); // no way: put there
         } else if (!same(at, tile)) steps.push({ ...tile, direction });
         at = steps[steps.length - 1] ?? at;
       });
@@ -403,7 +422,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
       state = { ...state, followers: [...others, { who: one.key, leader: leader.key, place, from }], looking: without(state.looking, one.key) };
       const tile = beside(leader, back(leader.direction), place);
       if (same(tile, one) || !open(ground, state, tile) || standsOn(state, tile, one.key)) return { state: put(state, one) };
-      const steps = (ground && wayThrough(ground, one, [], [tile]).steps) ?? [{ ...tile, direction: one.direction }];
+      const steps = (ground && wayThrough(ground, one, [], [tile], inTheWay(state, one.key)).steps) ?? [{ ...tile, direction: one.direction }];
       const end = steps[steps.length - 1] ?? one;
       return { state: leave(put(state, { ...one, ...end }), one, [one, ...steps.slice(0, -1)]), ways: [{ who: one.key, from: found, steps, pace: 'walk', out: false, behind: true }] };
     }
@@ -438,8 +457,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
 
     if (one.key === PLAYER && otherwise && beyond(state, otherwise)) problem ??= 'The player cannot walk over the border of two maps in a scene: use “Go to”.';
 
-    // round those who stand there; who set out meanwhile is somewhere else by then
-    const people = everyoneAt(state).filter((other) => other.key !== one.key && other.solid && !state.busy.has(other.key));
+    const people = inTheWay(state, one.key);
     const via = to.kind === 'steps' ? [] : (block.via ?? []).flatMap(({ map, x, y }) => tileOf(state, { map, x, y, direction: 0, door: 0, spot: '' }) ?? []);
     let steps: Step[] = [];
     if (ground && !blind(state, one) && !(otherwise && blind(state, otherwise))) {
@@ -471,6 +489,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     const { to } = block;
     if (!to) return { state };
     const key = keyOf(block.who, scope);
+    if (state.away && key === PLAYER) return { state, problem: `${missing(state, PLAYER, scope)}. Put “back to the player” before it.` };
     let tile: Tile | undefined;
     let direction = 0;
     if (to.kind === 'place') {
@@ -498,14 +517,19 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     // someone who was put somewhere: who walks behind them goes there as well
     const ways: StageWay[] = [];
     const moved = one.here ? followOn(leave(next, one, [one]), one.key, 'walk', false, ways) : next;
-    return { ways, state: { ...put(moved, { ...one, x: tile.x, y: tile.y, direction: block.direction || ((direction || 2) as StudioDirection), here: true, solid: true }), looking: without(moved.looking, one.key), followers: moved.followers.filter(({ who }) => who !== one?.key) }, problem };
+    // who comes along does not walk back along the way to there
+    const trails = key === PLAYER ? without(moved.trails, PLAYER) : moved.trails;
+    return { ways, state: { ...put({ ...moved, trails }, { ...one, x: tile.x, y: tile.y, direction: block.direction || ((direction || 2) as StudioDirection), here: true, solid: true }), looking: without(moved.looking, one.key), followers: moved.followers.filter(({ who }) => who !== one?.key) }, problem };
   };
   const change = (state: State, effects: StudioEffect[]): State =>
     joining(effects, start.self).reduce((now, { who, joins }) => {
+      const company = [...now.company.filter((key) => key !== who), ...(joins ? [who] : [])];
+      // seen when the player is seen again
+      if (now.away) return { ...now, company, away: { ...now.away, along: [...now.away.along.filter((key) => key !== who), ...(joins ? [who] : [])] } };
       const along = now.along.filter((key) => key !== who);
-      if (joins) return { ...now, along: [...along, who], followers: now.followers.filter((one) => one.who !== who), looking: without(now.looking, who), named: without(now.named, who) };
+      if (joins) return { ...now, company, along: [...along, who], followers: now.followers.filter((one) => one.who !== who), looking: without(now.looking, who), named: without(now.named, who) };
       const one = personAt(now, who);
-      return along.length === now.along.length || !one ? now : { ...put(now, { ...one, solid: true }), along };
+      return along.length === now.along.length || !one ? { ...now, company } : { ...put(now, { ...one, solid: true }), along, company };
     }, state);
 
   // ---- the steps ---------------------------------------------------------------------------------------------------------------------------------------
@@ -521,7 +545,49 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     return Math.max(0, lists.findIndex((list) => !list.some(({ kind }) => kind === 'end' || kind === 'jump')));
   };
 
-  const goTo = (state: State, to: StudioDoorTarget | null): Told => {
+  // ---- somewhere else (World::Elsewhere) --------------------------------------------------------------------------------------------------------------------
+
+  const sceneryOf = ({ map, before, people, named, trails, followers, looking }: State): Scenery => ({ map, before, people, named, trails, followers, looking });
+  /** Everyone at their places, without those who are with the player by now */
+  const placesOn = ({ company }: State, map: StudioMap) => new Map([...baseOf(map)].map(([key, one]) => [key, company.includes(key) ? { ...one, here: false } : one]));
+  /** The map as the scene left it, or as it is at this moment; the one shown before stays as it is */
+  const changeTo = (state: State, map: StudioMap): State => {
+    if (map === state.map) return state;
+    const others = new Map(state.others).set(state.map, sceneryOf(state));
+    const known = others.get(map) ?? { map, before: placesOn(state, map), people: new Map(), named: new Map(), trails: new Map(), followers: [], looking: new Map() };
+    others.delete(map);
+    return { ...state, ...known, others };
+  };
+  const show = (state: State, { to }: StudioElsewhereBlock): Told => {
+    const at = to && arrivalOf(data, to);
+    const own = state.away?.player ?? personAt(state, PLAYER);
+    if (!at || !own) return { state, problem: to ? 'This map does not exist: the game leaves this step out.' : undefined };
+    const tile = { x: at.x, y: at.y };
+    let next: State = settled(state);
+    if (next.away) next = { ...next, away: { ...next.away, tile } };
+    else {
+      const seen = next.along.flatMap((key) => personAt(next, key) ?? []);
+      next = { ...seen.reduce((now, one) => put(now, { ...one, here: false }), next), along: [], away: { home: state.map, player: own, along: state.along, seen, tile } };
+    }
+    next = changeTo(next, at.map);
+    // they are only looked for where the camera is: "the nearest sailor"
+    return { state: { ...put(next, { ...own, ...tile, here: false, solid: false }), camera: tile } };
+  };
+  const comeBack = (state: State): State => {
+    const { away } = state;
+    if (!away) return state;
+    let next = changeTo(settled(state), away.home);
+    next = { ...put(next, away.player), away: undefined, along: away.along, camera: { who: PLAYER } };
+    // who was with them is again, or has stayed behind meanwhile and stands there until the scene is over
+    const lent = new Set(next.named.values());
+    next = away.seen.filter(({ key }) => !lent.has(key)).reduce((now, one) => put(now, { ...one, solid: !away.along.includes(one.key) }), next);
+    const joined = away.along.filter((key) => !away.seen.some((one) => one.key === key));
+    return joined.reduce((now, key) => ({ ...now, followers: now.followers.filter(({ who }) => who !== key), looking: without(now.looking, key), named: without(now.named, key) }), next);
+  };
+
+  const goTo = (now: State, to: StudioDoorTarget | null): Told => {
+    // the player goes from where they really are; what was shown is forgotten
+    const state: State = to && arrivalOf(data, to) ? { ...comeBack(now), others: new Map() } : now;
     const at = to && arrivalOf(data, to);
     const own = personAt(state, PLAYER);
     if (!at || !own) return { state, problem: to ? 'This map does not exist: the game leaves this step out.' : undefined };
@@ -529,7 +595,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     const clean = { ...settled(state), camera: { who: PLAYER }, trails: without(state.trails, PLAYER) };
     // on the same map everybody stays where they are
     if (at.map === state.map) return { state: put(clean, placed) };
-    return { state: { ...clean, map: at.map, before: baseOf(at.map), people: new Map([[PLAYER, placed]]), named: new Map(), trails: new Map(), followers: [], looking: new Map() } };
+    return { state: { ...clean, along: state.company, map: at.map, before: placesOn(state, at.map), people: new Map([[PLAYER, placed]]), named: new Map(), trails: new Map(), followers: [], looking: new Map() } };
   };
 
   /** One step without what is inside of it */
@@ -565,7 +631,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
         return one ? { state: { ...borrow(state, one, block.who, scope), followers: state.followers.filter(({ who }) => who !== one.key) } } : { state, problem: `${missing(state, block.who, scope)}: the game leaves this step out.` };
       }
       case 'camera': {
-        if (block.do === 'back') return { state: { ...state, camera: { who: PLAYER } } };
+        if (block.do === 'back') return { state: { ...state, camera: state.away?.tile ?? { who: PLAYER } } };
         if (!block.to) return { state };
         if (block.to.kind === 'person') {
           const one = find(state, block.to.who, scope);
@@ -573,7 +639,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
           return { state: { ...state, camera: block.do === 'follow' ? { who: one.key } : { x: one.x, y: one.y } } };
         }
         const tile = tileOf(state, block.to.at);
-        return tile ? { state: { ...state, camera: { x: tile.x, y: tile.y } } } : { state, problem: 'The camera cannot look at another map than the one the player is on: the game leaves this step out. Use “Go to” first.' };
+        return tile ? { state: { ...state, camera: { x: tile.x, y: tile.y } } } : { state, problem: state.away ? 'This is not on the map that is shown now: the game leaves this step out. Use another “meanwhile” first.' : 'The camera cannot look at another map than the one the player is on: the game leaves this step out. Use “meanwhile, somewhere else”, or “Go to” first.' };
       }
       case 'screen':
         return { state: block.do === 'dark' || block.do === 'tone' ? { ...state, screen: block } : block.do === 'normal' ? { ...state, screen: undefined } : state };
@@ -588,16 +654,20 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
         return { state: change(state, block.effects) };
       case 'go_to':
         return goTo(state, block.to);
+      case 'elsewhere':
+        if (block.do === 'show') return show(state, block);
+        return state.away ? { state: comeBack(state) } : { state, problem: 'The player is here already: the game leaves this step out.' };
+      case 'battle':
+        return state.away ? { state: comeBack(state), problem: 'The player is not there to fight: the game goes back to them first. Put “back to the player” before it.' } : { state: settled(state) };
       case 'wait':
       case 'choice':
-      case 'battle':
         return { state: settled(state) };
       default:
         return { state };
     }
   };
 
-  const snapOf = ({ map, before, people, along, camera, screen, picture, music, named }: State): StageSnap => ({ map, before, people, along, camera, screen, picture, music, named });
+  const snapOf = ({ map, before, people, along, camera, screen, picture, music, named, away }: State): StageSnap => ({ map, before, people, along, camera, screen, picture, music, named, ...(away && { elsewhere: away.home }) });
   /** Those who keep looking at somebody turn with them */
   const looks = (state: State): State => {
     let next = state;
@@ -649,7 +719,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
   const self = start.turned && before.get(start.self);
   const first = line({
     map: start.map, before, people: new Map([[PLAYER, player(start.player)], ...(self ? [[self.key, { ...self, direction: start.turned as StudioDirection }] as const] : [])]), along: start.along, camera: { who: PLAYER },
-    named: new Map(), trails: new Map(), followers: [], looking: new Map(), busy: new Set(), over: false,
+    named: new Map(), trails: new Map(), followers: [], looking: new Map(), busy: new Set(), over: false, others: new Map(), company: start.along,
   });
   play(conversation.blocks, first, []);
   return { start: snapOf(first), moments, order, forks };

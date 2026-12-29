@@ -15,7 +15,7 @@ import { chipOf, STEP_LABELS } from '@utils/dialogue/stepLabels';
 import { TextMarkers } from './MarkerTextArea';
 import { BattleForm, BubbleForm, GoToForm, PictureForm, SceneForm, ScreenForm, Seconds, SoundForm } from './SceneBlocks';
 import { useScene } from './sceneContext';
-import { CameraForm, HopForm, PersonForm, PoseForm, TurnForm, WalkForm } from './StageBlocks';
+import { CameraForm, ElsewhereForm, HopForm, PersonForm, PoseForm, TurnForm, WalkForm } from './StageBlocks';
 
 /** The settings of the chosen step: at the side, or below its row where there is no side */
 export const StepSettings = () => {
@@ -143,6 +143,8 @@ const Form = ({ block, through, ids }: { block: StudioConversationBlock; through
       return <PoseForm block={block} set={set} />;
     case 'camera':
       return <CameraForm block={block} set={set} />;
+    case 'elsewhere':
+      return <ElsewhereForm block={block} set={set} />;
     case 'effects':
       return <EffectEditor value={block.effects} onChange={(effects) => set({ effects })} data={data} />;
     case 'branch':

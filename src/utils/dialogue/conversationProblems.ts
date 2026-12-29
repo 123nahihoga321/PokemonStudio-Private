@@ -151,6 +151,11 @@ export const conversationProblems = (
         if (block.do !== 'back' && !block.to) add(block.do === 'follow' ? 'Choose whom the camera follows.' : 'Choose what the camera looks at.');
         if (block.do !== 'back') place(block.to, add);
         break;
+      case 'elsewhere':
+        if (block.do === 'back') break;
+        if (!block.to) add('Choose which place is shown.');
+        else if (around.maps && !Object.values(around.maps).some((map) => map.id === block.to?.map)) add('It shows a map that does not exist.');
+        break;
       case 'pose':
         if (block.do === 'take' && !block.picture) add('No picture is chosen for the pose: the step is left out.');
         break;

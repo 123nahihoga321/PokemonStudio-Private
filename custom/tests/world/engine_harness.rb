@@ -96,6 +96,9 @@ def load_real_engine(engine)
       @fog_ox = @fog_oy = @fog_sx = @fog_sy = @fog_tone_duration = @fog_opacity_duration = @scroll_rest = 0
     end
 
+    # no music on the small maps
+    def autoplay_bgm? = false
+    def autoplay_bgs? = false
     def system_tag(*, **) = 0
     def system_tag_here?(*) = false
     def get_tile(x, y) = data[x, y, 0]

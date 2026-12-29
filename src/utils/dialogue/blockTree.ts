@@ -207,6 +207,8 @@ export const createBlock = (kind: StudioConversationBlockKind, ids: Conversation
       return { id, kind, do: 'take', who: 'this', picture: '', direction: 0, column: 1, motion: 'still', seconds: 1, wait: true };
     case 'camera':
       return { id, kind, do: 'go', to: null, seconds: 1, soft: true, wait: true };
+    case 'elsewhere':
+      return { id, kind, do: 'show', to: null, seconds: 0.5, name: false };
   }
 };
 

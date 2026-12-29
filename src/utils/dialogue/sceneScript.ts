@@ -22,12 +22,13 @@ import type { StudioDoorTarget } from '@modelEntities/job';
 //   [appear vex 12 7 8 down, 0.5 s]  [appear +guard next to vex]  [gone vex, 0.5 s]
 //   [hop lyra 2]
 //   [pose doran kneeling 2]  [pose doran kneeling 2, row left]  [pose vex laughing, loops, 0.5 s]  [pose doran fall, once, go on]  [pose doran over]
+//   [meanwhile 12 7 8]  [meanwhile 12 7 8, 0 s, with name]  [back]    another place without the player, and back
 //   [camera 12 7 8, 2 s, evenly]  [camera on vex]  [camera follows vex, go on]  [camera back, 0.5 s]
 //
 // "go on" = the scene does not wait for it. What the short form cannot say is written as [block {json}].
 
-type Short = Extract<StudioConversationBlock, { kind: 'wait' | 'sound' | 'screen' | 'bubble' | 'picture' | 'go_to' | 'battle' | 'scene' | 'walk' | 'turn' | 'person' | 'hop' | 'pose' | 'camera' }>;
-const SHORT_KINDS = ['wait', 'sound', 'screen', 'bubble', 'picture', 'go_to', 'battle', 'scene', 'walk', 'turn', 'person', 'hop', 'pose', 'camera'];
+type Short = Extract<StudioConversationBlock, { kind: 'wait' | 'sound' | 'screen' | 'bubble' | 'picture' | 'go_to' | 'battle' | 'scene' | 'walk' | 'turn' | 'person' | 'hop' | 'pose' | 'camera' | 'elsewhere' }>;
+const SHORT_KINDS = ['wait', 'sound', 'screen', 'bubble', 'picture', 'go_to', 'battle', 'scene', 'walk', 'turn', 'person', 'hop', 'pose', 'camera', 'elsewhere'];
 export const isSceneBlock = (block: StudioConversationBlock): block is Short => SHORT_KINDS.includes(block.kind);
 
 const CHANNEL_WORDS: Record<StudioSoundChannel, string> = { se: 'sound', me: 'jingle', bgm: 'music', bgs: 'noise' };
@@ -38,7 +39,7 @@ export const BATTLE_WORDS = { won: 'win', lost: 'lose', away: 'flee' } as const;
 export type BattleWord = keyof typeof BATTLE_WORDS;
 export const isBattleWord = (text: string): text is BattleWord => text in BATTLE_WORDS;
 
-const COMMAND = /^\[(wait|sound|jingle|music|noise|stop|map music|cry|screen|bubble|picture|go to|play|battle|block|walk|turn|appear|gone|hop|pose|camera)\b\s*([\s\S]*)\]$/;
+const COMMAND = /^\[(wait|sound|jingle|music|noise|stop|map music|cry|screen|bubble|picture|go to|play|battle|block|walk|turn|appear|gone|hop|pose|camera|meanwhile|back)\b\s*([\s\S]*)\]$/;
 /** Is this whole line one of the commands above? */
 export const looksLikeCommand = (text: string) => COMMAND.test(text);
 
@@ -78,6 +79,7 @@ export const readCommand = (line: string): { block: Omit<Short, 'id'> } | { prob
     else if (word === 'camera' && option === 'evenly') more.soft = false;
     else if (word === 'pose' && option in MOTION_WORDS) more.motion = MOTION_WORDS[option];
     else if (word === 'pose' && FACINGS[option.replace(/^row /, '')] && option.startsWith('row ')) more.direction = FACINGS[option.slice(4)];
+    else if (word === 'meanwhile' && option === 'with name') more.name = true;
     else if (option === 'may lose') more.canLose = true;
     else if (option === 'no escape') more.canFlee = false;
     else if (option) bad = option;
@@ -144,6 +146,12 @@ const make = (word: string, main: string, words: string[]): Record<string, unkno
     }
     case 'play':
       return { kind: 'scene', scene: main };
+    case 'meanwhile': {
+      const to = readTarget(main);
+      return to?.kind === 'place' ? { kind: 'elsewhere', do: 'show', to: to.at } : undefined;
+    }
+    case 'back':
+      return main ? undefined : { kind: 'elsewhere', do: 'back' };
     case 'walk': {
       const to = readWalk(words.slice(1).join(' '));
       return to && { kind: 'walk', who: words[0], to };
@@ -215,6 +223,11 @@ const shortForm = (block: Short): string | undefined => {
     }
     case 'scene':
       return line(`play ${block.scene}`);
+    case 'elsewhere': {
+      const time = block.seconds !== 0.5 && `${block.seconds} s`;
+      if (block.do === 'back') return line('back', time);
+      return block.to ? line(`meanwhile ${block.to.map} ${block.to.x} ${block.to.y}`, time, block.name && 'with name') : undefined;
+    }
     case 'walk':
       return block.to ? line(`walk ${block.who} ${walkWords(block.to)}`, ...(block.via ?? []).map(({ map, x, y }) => `through ${map} ${x} ${y}`), block.pace !== 'walk' && (block.pace === 'run' ? 'runs' : 'slowly'), !!block.look && `looks ${lookWords(block.look, 'at')}`, !block.wait && 'go on') : undefined;
     case 'turn':

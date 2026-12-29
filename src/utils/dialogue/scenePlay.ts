@@ -80,13 +80,21 @@ export const peopleOfScene = (data: Data, names: WorldLogicData, scene: string, 
 
 // ---- from a step ---------------------------------------------------------------------------------------------------------------
 
+/** Is another place shown behind these steps? */
+const isElsewhere = (left: SceneBefore) => {
+  const last = [...(left.stage ?? [])].reverse().find(({ kind }) => kind === 'elsewhere');
+  return last?.kind === 'elsewhere' && last.do === 'show';
+};
+/** The game goes back to the player by itself before a battle and “Go to” (H5.3d) */
+const backFirst = (left: SceneBefore, id: string): SceneBefore =>
+  isElsewhere(left) ? { ...left, stage: [...(left.stage ?? []), { id, kind: 'elsewhere', do: 'back', to: null, seconds: 0, name: false }] } : left;
 /** What one step leaves behind for those after it. A scene inside the scene: what its own steps leave (not inside its answers) */
 const leave = (left: SceneBefore, block: StudioConversationBlock, conversations: Conversations, inside: string[], map?: number): SceneBefore => {
   switch (block.kind) {
     case 'go_to':
       if (!block.to) return left;
       // on the same map only the player goes somewhere else, and the camera with them
-      if ((left.goTo?.map ?? map) === block.to.map) return { ...left, goTo: block.to, stage: left.stage?.filter((one) => one.kind !== 'camera' && !('who' in one && one.who === 'player')) };
+      if ((left.goTo?.map ?? map) === block.to.map) return { ...left, goTo: block.to, stage: backFirst(left, block.id).stage?.filter((one) => one.kind !== 'camera' && !('who' in one && one.who === 'player')) };
       // on another one people are where their places say again; who came along is there too
       return { ...left, goTo: block.to, stage: left.stage?.filter(({ kind }) => kind === 'effects') };
     case 'effects':
@@ -99,8 +107,11 @@ const leave = (left: SceneBefore, block: StudioConversationBlock, conversations:
     case 'person':
     case 'pose':
     case 'camera':
+    case 'elsewhere':
       // done at once when the game starts. Extras belong to the scene they are in: those of a scene inside this one are not known out here
       return inside.length && peopleIn(block).some((who) => who.startsWith('+')) ? left : { ...left, stage: [...(left.stage ?? []), block] };
+    case 'battle':
+      return backFirst(left, block.id);
     case 'screen':
       if (block.do === 'dark' || block.do === 'tone') return { ...left, screen: block };
       return block.do === 'normal' ? { ...left, screen: undefined } : left;
