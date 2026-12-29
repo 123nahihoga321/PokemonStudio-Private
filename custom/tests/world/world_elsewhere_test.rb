@@ -35,7 +35,7 @@ ZONES = [Zone.new(1, [12, 14], Warp.new(1, 1), 1, [0], false, true, nil), Zone.n
 class Object
   private
 
-  def each_data_zone(&) = ZONES.each(&)
+  def each_data_zone(&block) = ZONES.each(&block)
   def data_zone(id) = ZONES.find { |zone| zone.id == id }
 end
 MUSIC = { 12 => 'town', 13 => 'cellar', 14 => 'town', 15 => nil }.freeze

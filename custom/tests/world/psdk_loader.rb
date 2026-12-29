@@ -5,6 +5,10 @@ require 'json'
 module Boolean; end # from PSDK's game loader (tools/GameLoader/31_ruby_dependencies.rb), used by Studio2PSDK
 [TrueClass, FalseClass].each { |klass| klass.include(Boolean) }
 
+# The game runs Ruby 3.0: what came later must not work here either, or a test passes and the game stops (H5.4, Fiber#alive?)
+warn "Tested with Ruby #{RUBY_VERSION}; the game runs 3.0" unless RUBY_VERSION.start_with?('3.0')
+Fiber.undef_method(:alive?) if Fiber.method_defined?(:alive?)
+
 module PsdkLoader
   module_function
 

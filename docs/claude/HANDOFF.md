@@ -68,7 +68,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - **H5.3b, the stage (the map view opened on a scene): done, playtested OK 2026-12-29** (same file, section 21).
 - **H5.3c, "Try every start", and H5.3c.1, maps side by side: done, playtested OK 2026-12-29** (same file, sections 22 and 23).
 - **H5.3d, "Meanwhile, somewhere else": done, playtested OK 2026-12-29** (same file, section 24). H5.3 is done.
-- **H5.4, at the same time, skipping, black bars: built 2026-12-29, waiting for the owner's playtest** (same file, section 25; "Playtest H5.4" at the end). It is the last part of H5. **Then:** the owner builds one or two Act 1 scenes as a test, then H3 (schedules), its spec first, in a new chat.
+- **H5.4, at the same time, skipping, black bars: built 2026-12-29, being playtested** (same file, section 25; "Playtest H5.4" at the end). The first "at the same time" crashed the game (`Fiber#alive?`, not in Ruby 3.0): repaired in the fork the same day, H5.4 fix 1. The owner keeps skipping as it is: one hold skips to the next question or battle. It is the last part of H5. **Then:** the owner builds one or two Act 1 scenes as a test, then H3 (schedules), its spec first, in a new chat.
 - **At the same time (H5.4):** fork 821 (`World::Together`), Studio `together.ts` and `TogetherLine.tsx`. **The order in which parts change something exists twice** (`each_in_order` / `inOrder`): change both; `together_studio.rb` fails when they differ. What can be a part: `TOGETHER_KINDS` (Studio) and `KINDS` (821).
   In a list inside "at the same time" there is no empty line to write in: `writeAt` goes behind it.
 - **Skipping (H5.4):** fork 822 (`World::Skip`) only has the key and the ring; the steps ask `World::Scenes.at_once`. Every new kind of step needs its answer: wait for nothing, show nothing, leave the same as watching. `world_together_test.rb` compares watched and skipped: add the new step to its `step`.
@@ -120,7 +120,8 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
   (it exports the editor's files for the Studio -> game round trip).
 - World system (milestone 1, done and playtested 2026-12-25): fork `scripts/4_Systems_805_World.rb`, Studio World › Memory.
   New code uses world state by uid, conditions/effects JSON (`worldLogic.ts`) and signals; never raw switch numbers.
-  Fork Ruby must stay Ruby 3.0-compatible (PSDK ships Ruby 3.0.1).
+  Fork Ruby must stay Ruby 3.0-compatible (PSDK ships Ruby 3.0.1). **Run the world tests with Ruby 3.0**, or they pass and the game crashes (H5.4): built for Ubuntu at
+  `https://github.com/ruby/ruby-builder/releases/download/toolcache/ruby-3.0.7-ubuntu-22.04.tar.gz`; unpack, then set `LD_LIBRARY_PATH`=`x64/lib`, `RUBYLIB`=`x64/lib/ruby/3.0.0` and its `x86_64-linux`, `PATH`=`x64/bin` first.
   Hook PSDK methods with `alias_method` chaining (guarded by `unless method_defined?`), never `prepend`: project scripts
   alias the same methods and alias + prepend loops forever. Test new hooks with `world_compat_test.rb`.
 - Story events is gone (H4.4). `src/backendTasks/retireStoryEvents.ts` moves its script and data of a project into `backup_story_events/` when the project opens.
@@ -136,7 +137,7 @@ factions and world state, NPC and trainer AI, maps and encounters, save/load, me
 - `npx tsc --noEmit -p .` (one upstream error in `@electron-forge/plugin-vite` is expected)
 - `npx eslint` on the changed files (0 errors)
 - `npm i --no-save esbuild jsdom && sh custom/tests/render/run.sh` (every line PASS, no THROWN)
-- `sh custom/tests/world/run.sh <PSDK fork scripts folder>` (needs Ruby 3.x; world, event, dialogue, quest and scene tests + benchmarks + Studio -> game round trips; every line PASS)
+- `sh custom/tests/world/run.sh <PSDK fork scripts folder>` (with Ruby 3.0, see above; world, event, dialogue, quest and scene tests + benchmarks + Studio -> game round trips; every line PASS)
 - `npm i --no-save esbuild playwright && node custom/tests/graph/run.mjs [screenshot folder]` (mouse and keyboard on the three
   graphs in a real Chromium; `CHROMIUM` = path of the browser, `PLAYWRIGHT` = a file next to a global playwright's node_modules)
 - `node custom/tests/scenes/run.mjs [screenshot folder]` (the scene page in Chromium; before `custom/tests/world/run.sh`, which plays what it wrote)

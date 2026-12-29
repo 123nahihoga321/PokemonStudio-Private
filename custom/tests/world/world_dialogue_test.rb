@@ -170,7 +170,9 @@ def play_in_fiber(interp, conversation)
   interp.instance_variable_set(:@event_id, 20_001)
   interp.send(:create_fiber, proc { interp.send(:world_conversation, conversation) })
   fiber = interp.instance_variable_get(:@fiber)
-  fiber.resume while fiber.alive?
+  loop { fiber.resume }
+rescue FiberError
+  nil # it is over
 end
 $said.clear
 interp = Interpreter.new(1)

@@ -1,6 +1,6 @@
 #!/bin/sh
 # World system, Studio event, dialogue, quest and lines tests and benchmarks (milestones 1-4, Habitat H1, H2, H4 and H5), against the PSDK fork's real script files.
-# Usage from the repo root: sh custom/tests/world/run.sh <path to PSDK scripts folder>   (needs Ruby 3.x)
+# Usage from the repo root: sh custom/tests/world/run.sh <path to PSDK scripts folder>   (use Ruby 3.0, the version of the game)
 # Run custom/tests/render/run.sh first: it exports what the event editor saves for the round-trip test.
 set -e
 export LANG=C.UTF-8 LC_ALL=C.UTF-8

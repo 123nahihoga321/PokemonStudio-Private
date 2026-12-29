@@ -461,5 +461,9 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 6, 8 and 25. F
 - H0 playtest passed 2026-12-26. Undo starts empty each time a graph page is opened and does not cover placements on maps.
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
+### H5.4 fix 1 (2026-12-29)
+- Fork 821: a part says itself that it is through (`@through`). `Fiber#alive?` is only built in from Ruby 3.1 on; the game runs 3.0 and stopped with NoMethodError at the first "at the same time".
+- Tests: `psdk_loader.rb` takes `Fiber#alive?` away on every Ruby and says which Ruby is used; two test files read by Ruby 3.0 again. All 1053 world checks pass with Ruby 3.0.7 and 3.3.6.
+
 ## Next
 The owner's playtest of H5.4 (at the same time, skipping, black bars), the last part of H5. Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
