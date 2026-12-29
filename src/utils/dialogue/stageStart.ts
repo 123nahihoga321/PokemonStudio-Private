@@ -1,5 +1,6 @@
 import type { StudioExtra } from '@modelEntities/conversation';
 import { isPlacedKey, placedKey, splitPlacedKey } from '@modelEntities/eventPlacements';
+import type { StudioDirection } from '@modelEntities/eventPlacements';
 import type { StudioMap } from '@modelEntities/map';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
@@ -7,7 +8,7 @@ import { answerIn, collectFacts, type Answer, type Fact, type Situation } from '
 import { activePlace, appearanceOf, isStanding, isThing, mapThings, presenceConditions, withPlayer, type Look, type MapThing } from '@utils/map/mapThings';
 import { mapById } from '@utils/map/mapJobs';
 import { withSpot } from '@utils/map/mapEdits';
-import { standBeside, type StagePerson, type StageStart } from './stageMoments';
+import { sideTo, standBeside, standOnSide, type StagePerson, type StageStart } from './stageMoments';
 import type { Step } from '@utils/map/paths';
 
 // The people a scene on the stage begins with (Habitat H5.3): everyone as the map view shows them at a moment of the story, and the player
@@ -32,7 +33,8 @@ export const stagePeople = (projectData: ProjectData, map: StudioMap, things: Ma
     const { here = false, look = { sprite: '', tile: false } } = looks.get(thing.id) ?? {};
     if (all.has(key) && !here) return;
     const direction = ([2, 4, 6, 8] as const).find((side) => side === thing.direction) ?? 2;
-    all.set(key, { key, name: thing.name, sprite: look.sprite, ...(look.tile && { tile: true }), ...(type && { type }), kind: isThing(thing) || (!look.sprite && thing.kind === 'event') ? 'thing' : 'person', here, solid: !!look.sprite || look.tile, x: thing.x, y: thing.y, direction });
+    const moves = thing.kind === 'character' ? thing.place.movement : 'placement' in thing ? thing.placement.movement : null;
+    all.set(key, { key, name: thing.name, sprite: look.sprite, ...(look.tile && { tile: true }), ...(type && { type }), ...(moves?.directionFix && { fixed: true }), kind: isThing(thing) || (!look.sprite && thing.kind === 'event') ? 'thing' : 'person', here, solid: !!look.sprite || look.tile, x: thing.x, y: thing.y, direction });
   });
   return [...all.values()];
 };
@@ -89,25 +91,38 @@ export const homeOf = (moment: StoryMoment, who: string): (Step & { map: StudioM
   return { map, x, y, direction };
 };
 
-/** Where the player begins: on a tile, or beside somebody, as "Play this scene" does it */
-export type StageWhere = { nextTo: string } | { place: { map: number; x: number; y: number; direction: number } };
-export const stageStart = (moment: StoryMoment, where: StageWhere, self: string, along: string[]): StageStart | undefined => {
-  const { projectData, data } = moment;
+/** peopleOn, looked up once for each map */
+export const eachMapOnce = (moment: StoryMoment) => {
   const known = new Map<StudioMap, StagePerson[]>();
-  const everyone = (map: StudioMap) => {
+  return (map: StudioMap) => {
     if (!known.has(map)) known.set(map, peopleOn(moment, map));
     return known.get(map) as StagePerson[];
   };
+};
+
+/** Where the player begins: on a tile, or beside somebody, as "Play this scene" does it */
+export type StageWhere = { nextTo: string; /** on this side of them; else the one they look to */ side?: StudioDirection } | { place: { map: number; x: number; y: number; direction: number } };
+/**
+ * @param talked the player talks to "this person", who looks at them then; false: it starts by itself
+ * @param everyone the people of each map, when several starts share them
+ */
+export const stageStart = (moment: StoryMoment, where: StageWhere, self: string, along: string[], talked = true, everyone = eachMapOnce(moment)): StageStart | undefined => {
+  const { projectData, data } = moment;
   const home = 'nextTo' in where ? homeOf(moment, where.nextTo) : undefined;
   const place = 'place' in where ? where.place : undefined;
   const map = home?.map ?? (place && mapById(projectData, place.map));
   if (!map) return undefined;
   const beside = home && (everyone(map).find(({ key, here }) => here && 'nextTo' in where && key === where.nextTo) ?? home);
   const direction = ([2, 4, 6, 8] as const).find((side) => side === place?.direction) ?? 2;
+  const side = 'nextTo' in where ? where.side : undefined;
+  const player = beside ? (side && standOnSide(map, everyone(map), beside, side)) ?? standBeside(map, everyone(map), beside) : { x: place?.x ?? 0, y: place?.y ?? 0, direction };
+  const one = talked && !along.includes(self) ? everyone(map).find(({ key, here, kind, fixed }) => key === self && here && kind === 'person' && !fixed) : undefined;
+  const turned = one && sideTo(one, player);
   return {
     map,
-    player: beside ? standBeside(map, everyone(map), beside) : { x: place?.x ?? 0, y: place?.y ?? 0, direction },
+    player,
     self,
+    ...(turned && { turned }),
     along,
     peopleOn: everyone,
     nameOf: data.speakerName,

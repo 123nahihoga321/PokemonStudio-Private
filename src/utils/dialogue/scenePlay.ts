@@ -49,8 +49,8 @@ export const peopleOf = (data: Data, names: WorldLogicData, key: string): SceneP
   return everyPlacement(data).flatMap(({ file, placement }) => (placement.who === key ? [placed(file, placement)] : []));
 };
 
-/** Who plays a scene of World › Scenes, through other scenes too; its main character last */
-export const peopleOfScene = (data: Data, names: WorldLogicData, scene: string, byScene: Map<string, MemoryUse[]>): ScenePerson[] => {
+/** Who plays a scene of World › Scenes when the player talks to them, through other scenes too */
+export const talkersOfScene = (data: Data, names: WorldLogicData, scene: string, byScene: Map<string, MemoryUse[]>, more: string[] = []): ScenePerson[] => {
   const keys: string[] = [];
   const seen = new Set<string>();
   const visit = (name: string) => {
@@ -69,9 +69,13 @@ export const peopleOfScene = (data: Data, names: WorldLogicData, scene: string, 
     uses.forEach((use) => use.source === 'conversation' && visit(use.name));
   };
   visit(scene);
-  const main = data.conversations?.[scene]?.character;
-  const people = [...new Set([...keys, ...(main ? [main] : [])])].flatMap((key) => peopleOf(data, names, key));
+  const people = [...new Set([...keys, ...more])].flatMap((key) => peopleOf(data, names, key));
   return people.filter(({ who }, i) => people.findIndex((other) => other.who === who) === i);
+};
+/** The same, its main character last */
+export const peopleOfScene = (data: Data, names: WorldLogicData, scene: string, byScene: Map<string, MemoryUse[]>): ScenePerson[] => {
+  const main = data.conversations?.[scene]?.character;
+  return talkersOfScene(data, names, scene, byScene, main ? [main] : []);
 };
 
 // ---- from a step ---------------------------------------------------------------------------------------------------------------

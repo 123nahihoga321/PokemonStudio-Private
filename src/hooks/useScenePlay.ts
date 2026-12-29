@@ -2,13 +2,14 @@ import { createContext, useContext, useMemo, useRef, useState } from 'react';
 import { getUntrackedObject } from 'react-tracked';
 import type { StudioCheckpoint, StudioCheckpointPlace } from '@modelEntities/checkpoint';
 import { CHECKPOINT_PLACE_VALIDATOR } from '@modelEntities/checkpoint';
+import type { StudioDirection } from '@modelEntities/eventPlacements';
 import type { StudioConversationBlock } from '@modelEntities/conversation';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { checkpointTitle, startOf } from '@utils/checkpoints/checkpointFacts';
-import { hasBattle, hasParty, isAround, leftBefore, onlyMapOf, peopleOf, peopleOfScene, type ScenePerson } from '@utils/dialogue/scenePlay';
+import { hasBattle, hasParty, isAround, leftBefore, onlyMapOf, peopleOf, peopleOfScene, talkersOfScene, type ScenePerson } from '@utils/dialogue/scenePlay';
 import type { Situation } from '@utils/lines/situation';
-import { placeOfStart, sceneStarts } from '@utils/memory/sceneStarts';
+import { placeOfStart, sceneStarts, startsAlone } from '@utils/memory/sceneStarts';
 import type { MemoryUse } from '@utils/quests/questUsage';
 import { useCheckpoints } from './useCheckpoints';
 
@@ -18,7 +19,8 @@ export const PlayedOnMap = createContext<{ changes?: Situation; who?: string }>(
 /** A scene of World › Scenes, or a line and the scene that follows it */
 export type ScenePlayTarget = { name: string } | { speaker: string; line: number };
 /** Where the player starts: beside someone, or on a tile */
-type Where = { nextTo: string } | { place: StudioCheckpointPlace };
+type Where = { nextTo: string; side?: StudioDirection } | { place: StudioCheckpointPlace };
+const SIDES: Record<StudioDirection, string> = { 2: 'below', 4: 'on the left', 6: 'on the right', 8: 'above' };
 
 // Where each scene was tried last: on this PC only, not part of the project
 const PLACES = 'verdiaScenePlaces';
@@ -57,6 +59,13 @@ export const useScenePlay = (target: ScenePlayTarget, blocks: StudioConversation
   const subject = 'name' in target ? target.name : target.speaker;
   const people = useMemo(() => ('name' in target ? peopleOfScene(projectData, data, subject, byScene) : peopleOf(projectData, data, subject)), [projectData, data, key, byScene]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Whom the player talks to for it to start; its main character when nothing starts it yet */
+  const talkers = useMemo(() => {
+    if (!('name' in target)) return people;
+    const all = talkersOfScene(projectData, data, subject, byScene);
+    return all.length || sceneStarts(projectData.worldStates).some(({ scene }) => scene === target.name) ? all : people;
+  }, [people, projectData, data, key, byScene]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /** A scene that starts where the player walks is tried there (H5.3) */
   const startsAt = useMemo((): (Where & { name?: string }) | undefined => {
     const start = 'name' in target ? sceneStarts(projectData.worldStates).find((one) => one.scene === target.name && one.where?.kind === 'inside') : undefined;
@@ -72,6 +81,8 @@ export const useScenePlay = (target: ScenePlayTarget, blocks: StudioConversation
     if (startsAt) return startsAt;
     return people[0] && { nextTo: people[0].who };
   }, [picked, key, project, people, projectData.maps, pickedOnMap, startsAt]);
+  /** Nobody is talked to where the scene starts by itself: they do not look at the player (H5.3c) */
+  const alone = useMemo(() => 'name' in target && !!where && 'place' in where && startsAlone(projectData, target.name, where.place), [key, where, projectData]); // eslint-disable-line react-hooks/exhaustive-deps
   const nextTo = where && 'nextTo' in where ? where.nextTo : '';
   const person = people.find(({ who }) => who === nextTo);
 
@@ -102,16 +113,18 @@ export const useScenePlay = (target: ScenePlayTarget, blocks: StudioConversation
     const who = beside || ('speaker' in target ? target.speaker : people[0]?.who ?? '');
     return play({
       ...startOf(checkpoint, changes, at && 'place' in at ? at.place : undefined),
-      scene: { ...target, who, nextTo: before.goTo ? '' : beside, ...(from && { from }), ...(Object.keys(before).length && { before }) },
+      scene: { ...target, who, nextTo: before.goTo ? '' : beside, ...(beside && !before.goTo && at && 'nextTo' in at && at.side && { side: at.side }), ...(at && 'name' in target && 'place' in at && startsAlone(projectData, target.name, at.place) && { turn: false as const }), ...(from && { from }), ...(Object.keys(before).length && { before }) },
     });
   };
   return {
     data,
     people,
+    talkers,
     where,
     nextTo,
+    alone,
     /** "next to Lyra", "on Verdale Harbour (12, 7)" */
-    place: person ? `next to ${people.length > 1 && nextTo !== pickedOnMap ? person.label : person.name}` : where && where === startsAt && startsAt.name ? `in ${startsAt.name}` : where && 'place' in where ? `on ${data.mapName(where.place.map)} (${where.place.x}, ${where.place.y})` : 'where?',
+    place: person ? `next to ${people.length > 1 && nextTo !== pickedOnMap ? person.label : person.name}${where && 'nextTo' in where && where.side ? `, ${SIDES[where.side]}` : ''}` : where && where === startsAt && startsAt.name ? `in ${startsAt.name}` : where && 'place' in where ? `on ${data.mapName(where.place.map)} (${where.place.x}, ${where.place.y})` : 'where?',
     when,
     checkpoints: list,
     chosen,
@@ -121,6 +134,8 @@ export const useScenePlay = (target: ScenePlayTarget, blocks: StudioConversation
     /** the checkpoints that have a party, when that is what is missing */
     withParty: noParty ? list.filter((checkpoint) => hasParty(checkpoint)) : [],
     choosePlace,
+    /** Only until this page is left */
+    tryFrom: (next: Where) => setPicked({ key, where: next }),
     asking,
     setAsking,
     /** Starts, or asks first: where, and once about what will not be as in the game */

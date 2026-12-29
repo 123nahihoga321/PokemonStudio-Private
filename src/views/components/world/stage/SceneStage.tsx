@@ -9,6 +9,7 @@ import { isDialogOpen, isTextField, useGraphKeys } from '@components/graph/graph
 import { AsIf } from '@components/world/mapView/AsIf';
 import type { MapView } from '@components/world/mapView/useMapView';
 import type { GraphHistory } from '@hooks/useGraphHistory';
+import { useEveryStart } from '@hooks/useEveryStart';
 import { useLineApi } from '@hooks/useLineApi';
 import { readSpeaker } from '@hooks/useDialogueData';
 import { useProjectUsage } from '@hooks/useProjectUsage';
@@ -25,6 +26,7 @@ import { useGlobalState } from '@src/GlobalStateProvider';
 import { situationFor } from '@utils/checkpoints/checkpointFacts';
 import { findBlock, locate } from '@utils/dialogue/blockTree';
 import { pathsOf, stepsOf, wholeSteps } from '@utils/dialogue/sceneRows';
+import type { StartPoint } from '@utils/dialogue/everyStart';
 import { bend, bendsOf, newStep, personTarget, placeBehind, placeTarget, withoutBend } from '@utils/dialogue/stageEdits';
 import { callOf, everyoneAt, lookedAt, personAt, PLAYER, secondsOfWay, sideTo, stageMoments, type StageMoment, type StagePlay, type StageSnap } from '@utils/dialogue/stageMoments';
 import { comesAlong, stageStart, type StageWhere, type StoryMoment } from '@utils/dialogue/stageStart';
@@ -32,6 +34,7 @@ import { stageTimeline, type Film } from '@utils/dialogue/stageTimeline';
 import { BUBBLE_LABELS, chipOf, personName, type StepNames } from '@utils/dialogue/stepLabels';
 import type { Tile } from '@utils/map/mapEdits';
 import { companionsOf } from '@utils/memory/companions';
+import { EveryStartPanel } from './EveryStartPanel';
 import { StageCanvas, type ShownPerson, type StageCanvasHandle, type StageDrop, type StagePicture } from './StageCanvas';
 
 // The stage (Habitat H5.3): the map view opened on a scene. At the side is the ordinary page of the scene; the map shows the moment of the chosen step, and
@@ -102,12 +105,15 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
   );
   const { where, people } = play;
   const who = where && 'nextTo' in where ? where.nextTo : self || (people[0]?.who ?? '');
-  const start = useMemo(() => {
-    const along = [...companionsOf(projectData)].filter((one) => comesAlong(moment, one));
-    const made = where && stageStart(moment, where as StageWhere, who, along);
+  const along = useMemo(() => [...companionsOf(projectData)].filter((one) => comesAlong(moment, one)), [projectData, moment]);
+  const center = useMemo(() => {
     const centre = projectConfig?.display_config?.tilemapSettings?.center;
-    return made && centre?.x && centre?.y ? { ...made, center: { x: centre.x / 128, y: centre.y / 128 } } : made;
-  }, [moment, projectData, where, who, projectConfig]);
+    return centre?.x && centre?.y ? { x: centre.x / 128, y: centre.y / 128 } : undefined;
+  }, [projectConfig]);
+  const start = useMemo(() => {
+    const made = where && stageStart(moment, where as StageWhere, who, along, !play.alone);
+    return made && center ? { ...made, center } : made;
+  }, [moment, where, who, along, center, play.alone]);
 
   // ---- the steps ------------------------------------------------------------------------------------------------------------------------------------
   /** the answers the chosen step needs */
@@ -138,6 +144,32 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
   const place = usePlaceName(data, true);
   const names = useMemo((): StepNames => ({ data, place, extras: cast }), [data, place, cast]);
   const words = useCallback((block: StudioConversationBlock) => (block.kind === 'line' ? source.text(block.text) : block.kind === 'choice' ? block.options.map((option) => source.text(option.text)).join(' ') : ''), [source]);
+
+  // ---- every tile it can begin on (H5.3c) --------------------------------------------------------------------------------------------------------------
+  const [trying, setTrying] = useState(false);
+  const every = useEveryStart(trying, conversation, projectData, moment, 'scene' in stage.target ? stage.target.scene : '', play.talkers, self || (people[0]?.who ?? ''), along, center);
+  const points = useMemo(() => new Map(every.groups.flatMap((group) => group.points.map((point) => [point.id, point]))), [every.groups]);
+  const current = useMemo(() => {
+    if (!where || !start) return undefined;
+    const all = [...points.values()];
+    const sameTile = ({ tile, start: other }: StartPoint) => other.map === start.map && tile.x === start.player.x && tile.y === start.player.y;
+    // a talk from the front is that of ▶ Play, which names no side
+    return ('nextTo' in where ? all.find((one) => 'nextTo' in one.where && one.where.nextTo === where.nextTo && sameTile(one)) : all.find((one) => 'place' in one.where && sameTile(one) && one.tile.direction === start.player.direction))?.id;
+  }, [points, where, start]);
+  const troubles = every.report?.troubles;
+  /** One dot for each tile, also when one can come onto it from several sides */
+  const dots = useMemo(() => {
+    const all = new Map<string, { id: string; tile: Tile; state: 'open' | 'fine' | 'bad'; current: boolean }>();
+    points.forEach(({ id, tile, start: { map } }) => {
+      const found = troubles?.get(id);
+      const state = !found ? 'open' : found.length ? 'bad' : 'fine';
+      const name = `${map.dbSymbol} ${tile.x},${tile.y}`;
+      const known = all.get(name);
+      if (!known || (known.state !== 'bad' && state === 'bad')) all.set(name, { id, tile, state, current: known?.current || id === current });
+      else if (id === current) known.current = true;
+    });
+    return all;
+  }, [points, troubles, current]);
 
   // ---- playing it on the map ------------------------------------------------------------------------------------------------------------------------
   const [film, setFilm] = useState<{ film: Film; from: number; id: string | undefined; at: number } | undefined>();
@@ -304,6 +336,18 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
     act.current?.flush();
     choose(to < 0 ? undefined : steps[Math.min(to, steps.length - 1)]);
   };
+  /** The scene from one of the tiles; block: with the answers that lead to this step */
+  const showStart = (id: string, block?: string) => {
+    const point = points.get(id);
+    if (!point) return;
+    stop();
+    act.current?.flush();
+    setPicked(undefined);
+    const trouble = block === undefined ? undefined : troubles?.get(id)?.find((one) => one.block === block);
+    if (trouble) setAssume({ ...assume, ...trouble.assume });
+    play.tryFrom(point.where as Parameters<typeof play.tryFrom>[0]);
+    choose(trouble && wholeSteps(blocks, [trouble.block]));
+  };
   const leave = () => onClose(chosen?.ids[0]);
   const keys = useRef({ film, picked, leave, stop });
   keys.current = { film, picked, leave, stop };
@@ -366,6 +410,9 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
           <button type="button" aria-label="One step on" title="One step on" disabled={!told || position >= steps.length - 1} onClick={() => go(position + 1)}>
             ▶|
           </button>
+          <button type="button" aria-pressed={trying} className={trying ? 'primary' : undefined} title="A talk begins from any side, an area is entered on any tile: plays the scene from each of them and says where somebody finds no way" onClick={() => setTrying(!trying)}>
+            Try every start
+          </button>
           <span className="muted" aria-label="Step" style={{ minWidth: 48, textAlign: 'center' }}>
             {position < 0 ? 'start' : `${position + 1} / ${steps.length}`}
           </span>
@@ -396,8 +443,18 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
           </span>
         )}
       </div>
+      {trying && (
+        <EveryStartPanel
+          {...every}
+          stepName={(id) => { const block = findBlock(blocks, id); return block ? chipOf({ ids: [id], block }, names).text : '?'; }}
+          current={current}
+          onShow={showStart}
+          onCure={() => { const { cure } = every.report ?? {}; if (cure) act.current?.insert({ list: null, after: null }, { make: cure.make }); }}
+          onClose={() => setTrying(false)}
+        />
+      )}
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
-        <StageCanvas ref={canvas} projectData={projectData} shown={shown} center={start?.center} ready={ready} version={version} mapName={data.mapName} picked={picked} playing={!!film} onPick={(key) => (film ? stop() : setPicked(picked === key ? undefined : key))} onTile={clickTile} onDrop={drop} onUnbend={unbend}>
+        <StageCanvas ref={canvas} projectData={projectData} shown={trying ? { ...shown, starts: [...dots].flatMap(([name, dot]) => (name.startsWith(`${shown.map.dbSymbol} `) ? [dot] : [])) } : shown} center={start?.center} ready={ready} version={version} mapName={data.mapName} picked={picked} playing={!!film} onPick={(key) => (film ? stop() : setPicked(picked === key ? undefined : key))} onTile={clickTile} onDrop={drop} onUnbend={unbend} onStart={(id) => showStart(id, troubles?.get(id)?.[0]?.block)}>
           <div role="status" style={{ position: 'absolute', left: 50, right: 10, bottom: 10, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', pointerEvents: 'none' }}>
             {(problem || unseen || !start) && (
               <div className="warn" style={{ ...NOTE, flexBasis: '100%' }}>

@@ -54,6 +54,25 @@ export const sceneStarts = (groups: Record<string, StudioStateGroup> | undefined
 
 type Data = Partial<Pick<ProjectData, 'maps' | 'eventPlacements' | 'worldStates'>>;
 
+/** The tiles of a spot or area */
+export const tilesOfPlace = (data: Data, place: string): { map: number; tiles: { x: number; y: number }[] } | undefined => {
+  const file = Object.values(data.eventPlacements ?? {}).find(({ dbSymbol }) => place.startsWith(`${dbSymbol}.`));
+  const spot = file?.spots.find(({ key }) => zoneSubject(file.dbSymbol, key) === place);
+  if (file && spot) return { map: file.mapId, tiles: [{ x: spot.x, y: spot.y }] };
+  const area = file?.areas.find(({ key }) => zoneSubject(file.dbSymbol, key) === place);
+  if (!file || !area) return undefined;
+  const tiles = new Map(area.rects.flatMap((rect) => Array.from({ length: rect.w * rect.h }, (_, i) => ({ x: rect.x + (i % rect.w), y: rect.y + Math.floor(i / rect.w) }))).map((tile) => [`${tile.x},${tile.y}`, tile]));
+  return { map: file.mapId, tiles: [...tiles.values()] };
+};
+/** Does a scene start by itself for a player on this tile? Then nobody was talked to */
+export const startsAlone = (data: Data, scene: string, at: { map: number; x: number; y: number }) =>
+  sceneStarts(data.worldStates).some(({ scene: name, where }) => {
+    if (name !== scene || !where) return false;
+    if (where.kind === 'map') return where.map === at.map;
+    const place = tilesOfPlace(data, where.place);
+    return place?.map === at.map && place.tiles.some(({ x, y }) => x === at.x && y === at.y);
+  });
+
 /** The map and tile of a start: for an area the free tile nearest to its middle */
 export const placeOfStart = (data: Data, where: StartWhere): StudioCheckpointPlace | undefined => {
   if (where.kind === 'map') return undefined;

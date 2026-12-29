@@ -67,6 +67,10 @@ export type SceneStart = (/** a scene of World › Scenes */ { name: string } | 
   who: string;
   /** the player starts beside them, wherever they are at that moment; empty: at the start's place */
   nextTo: string;
+  /** on this side of them (2 below, 4 left, 6 right, 8 above); absent: the one they look to */
+  side?: 2 | 4 | 6 | 8;
+  /** false: nobody talks to them, the player walked into a place, so they do not look up */
+  turn?: false;
   /** block to begin with */
   from?: string;
   /** what steps before it left, as blocks of the scene: where the player was taken, the colour of the screen, a picture, the music; stage: every step that moved people or the camera, and who came along or stayed behind */

@@ -191,6 +191,38 @@ export const StageLayerStyle = styled.div`
     pointer-events: auto;
     touch-action: none;
   }
+  && .start {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    pointer-events: auto;
+  }
+  .start::after {
+    content: '';
+    position: absolute;
+    inset: 9px;
+    border-radius: 8px;
+    border: 2px solid #22222b;
+    background: #b9b9c6;
+  }
+  .start.fine::after {
+    background: #5fd38a;
+  }
+  .start.bad::after {
+    inset: 7px;
+    border-radius: 3px;
+    background: #ff8a3c;
+  }
+  .start.current::after {
+    /* seen around the player, who stands on it */
+    inset: -4px;
+    border-radius: 5px;
+  }
   .seconds {
     position: absolute;
     top: 0;

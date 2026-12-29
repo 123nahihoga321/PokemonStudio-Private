@@ -34,6 +34,8 @@ export type StagePicture = {
   /** what a step does that cannot be seen: "gives Potion" */
   told?: string;
   words?: React.ReactNode;
+  /** tiles the scene can begin on ("Try every start") */
+  starts?: { id: string; tile: Tile; state: 'open' | 'fine' | 'bad'; current: boolean }[];
 };
 /** What was let go where */
 export type StageDrop = { what: 'person'; key: string } | { what: 'end' } | { what: 'pull'; step: number } | { what: 'bend'; index: number } | { what: 'camera' };
@@ -57,6 +59,7 @@ type Props = {
   onTile: (tile: Tile, at: { clientX: number; clientY: number }) => void;
   onDrop: (what: StageDrop, tile: Tile, at: { clientX: number; clientY: number }) => void;
   onUnbend: (index: number) => void;
+  onStart: (id: string) => void;
   children?: React.ReactNode;
 };
 
@@ -65,7 +68,7 @@ const ROWS: Record<number, number> = { 2: 0, 4: 1, 6: 2, 8: 3 };
 /** Which part of which picture shows somebody now */
 const lookOf = ({ sprite, direction, pose, part }: ShownPerson) => (pose ? { name: pose.picture, direction: pose.direction || direction, column: pose.motion === 'still' ? pose.column - 1 : 3 } : { name: sprite, direction, column: part ?? 0 });
 
-export const StageCanvas = ({ ref, projectData, shown, center = CENTER, ready, version, mapName, picked, playing, onPick, onTile, onDrop, onUnbend, children }: Props) => {
+export const StageCanvas = ({ ref, projectData, shown, center = CENTER, ready, version, mapName, picked, playing, onPick, onTile, onDrop, onUnbend, onStart, children }: Props) => {
   const { map, people, camera, ways = [] } = shown;
   const flow = useReactFlow();
   const box = useRef<HTMLDivElement>(null);
@@ -239,6 +242,10 @@ export const StageCanvas = ({ ref, projectData, shown, center = CENTER, ready, v
                 )}
               </svg>
             )}
+            {!playing &&
+              shown.starts?.map(({ id, tile, state, current }) => (
+                <button key={id} type="button" className={`start nopan ${state}${current ? ' current' : ''}`} data-start={id} data-tile={`${tile.x},${tile.y}`} aria-label={`Start at ${tile.x}, ${tile.y}`} title={state === 'bad' ? 'From here a step does not work. Click to see it' : 'The scene can begin here. Click to begin here'} style={at(tile)} onClick={() => onStart(id)} />
+              ))}
             {people.map((one) => {
               const look = lookOf(one);
               const thing = one.kind === 'thing' && !one.key.includes('+');

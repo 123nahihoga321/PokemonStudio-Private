@@ -19,7 +19,8 @@ const REACH = 12;
 // System tags (GameData::SystemTags of PSDK)
 const tag = (x: number, y: number) => 384 + x + y * 8;
 const WATER = new Set([tag(7, 1), tag(5, 2), tag(1, 1), tag(4, 1), tag(3, 1), tag(2, 1)]);
-const LEDGES = new Set([tag(0, 1), tag(0, 2), tag(0, 3), tag(0, 4)]);
+const JUMPS: Record<Direction, number> = { 6: tag(0, 1), 4: tag(0, 2), 2: tag(0, 3), 8: tag(0, 4) };
+const LEDGES = new Set(Object.values(JUMPS));
 const STAIRS_LEFT = tag(1, 4);
 const STAIRS_RIGHT = tag(4, 4);
 const SLOPE_LEFT = tag(7, 3);
@@ -142,6 +143,17 @@ export class Ground {
     const free = (a: number, b: number, direction: Direction) => this.passable(a, b, direction, height);
     return (free(x, y, up) && free(x, y + byY, side)) || (free(x, y, side) && free(x + byX, y, up)) ? { x: x + byX, y: y + byY } : undefined;
   }
+  /** Where a jump down a ledge ends, when that is what is in front (move_down and the others of Game_Character) */
+  jump(x: number, y: number, direction: Direction): Tile | undefined {
+    const [byX, byY] = BY[direction];
+    const to = { x: x + byX * 2, y: y + byY * 2 };
+    return this.tag(x + byX, y + byY) === JUMPS[direction] && this.open(to.x, to.y, 0) ? to : undefined;
+  }
+  /** Can someone stay on this tile who walks? */
+  stands(x: number, y: number) {
+    const here = this.tag(x, y, true);
+    return this.open(x, y, 0) && !WATER.has(here) && !LEDGES.has(here);
+  }
   /** Height and bridge after a step (bridge_down_check, bridge_left_check and z_bridge_check) */
   after(x: number, y: number, direction: Direction, to: Tile, { z, bridge }: Height): Height {
     const here = this.tag(x, y);
@@ -196,6 +208,51 @@ export const straight = (ground: Ground, from: Tile, direction: Direction, count
     tiles.push({ x, y });
   }
   return tiles;
+};
+
+const walkable = new WeakMap<Ground, Map<string, (tile: Tile) => boolean>>();
+/**
+ * Which tiles the player can get to on foot: from where one comes in (doors, the border to a linked map), and all of the largest part of the
+ * map, as nobody knows every way in. The rest are pockets: between trees, inside of a roof
+ */
+export const reachable = (ground: Ground, entrances: Tile[]): ((tile: Tile) => boolean) => {
+  if (!walkable.has(ground)) walkable.set(ground, new Map());
+  const cache = walkable.get(ground) as Map<string, (tile: Tile) => boolean>;
+  const name = entrances.map(({ x, y }) => `${x},${y}`).join();
+  const known = cache.get(name);
+  if (known) return known;
+  const index = (x: number, y: number) => y * ground.width + x;
+  const flood = (from: Tile[], seen: Set<number>) => {
+    const tiles = new Set<number>();
+    const open: (Tile & { height: Height })[] = [];
+    const visit = (tile: Tile, height: Height) => {
+      const key = index(tile.x, tile.y) * 2 + (height.z > 1 ? 1 : 0);
+      if (seen.has(key)) return;
+      seen.add(key);
+      tiles.add(index(tile.x, tile.y));
+      open.push({ ...tile, height });
+    };
+    from.forEach((tile) => ground.stands(tile.x, tile.y) && visit(tile, ground.heightAt(tile.x, tile.y)));
+    for (let at = open.pop(); at; at = open.pop())
+      for (const direction of DIRECTIONS) {
+        const to = ground.step(at.x, at.y, direction, at.height);
+        if (to && !LEDGES.has(ground.tag(to.x, to.y))) visit(to, ground.after(at.x, at.y, direction, to, at.height));
+        const down = ground.jump(at.x, at.y, direction);
+        if (down) visit(down, ground.heightAt(down.x, down.y));
+      }
+    return tiles;
+  };
+  const inside = flood(entrances, new Set());
+  let largest = new Set<number>();
+  const seen = new Set<number>();
+  for (let y = 0; y < ground.height; y++)
+    for (let x = 0; x < ground.width; x++) {
+      const part = flood([{ x, y }], seen);
+      if (part.size > largest.size) largest = part;
+    }
+  const made = ({ x, y }: Tile) => ground.valid(x, y) && (inside.has(index(x, y)) || largest.has(index(x, y)));
+  cache.set(name, made);
+  return made;
 };
 
 type Node = Tile & { height: Height; steps: number; turns: number; direction: Direction; before?: Node; key: number };

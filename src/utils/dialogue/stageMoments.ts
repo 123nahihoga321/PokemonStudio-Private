@@ -37,6 +37,8 @@ export type StagePerson = Step & {
   here: boolean;
   /** they have a picture: nobody walks through them */
   solid: boolean;
+  /** "keeps its direction": they do not turn to the player who talks to them */
+  fixed?: boolean;
   pose?: StudioPoseBlock;
 };
 export type StageCamera = Tile | { who: string };
@@ -71,6 +73,8 @@ export type StageStart = {
   player: Step;
   /** who "this person" is, as in `key`; '': nobody */
   self: string;
+  /** the side "this person" has turned to because the player talked to them */
+  turned?: StudioDirection;
   along: string[];
   /** everyone who has a place on a map, also those who are not there now */
   peopleOn: (map: StudioMap) => StagePerson[];
@@ -140,11 +144,24 @@ export const sideTo = (from: Tile, to: Tile): StudioDirection | undefined => {
 const beside = ({ x, y }: Tile, direction: StudioDirection, tiles = 1): Tile => ({ x: x + BY[direction][0] * tiles, y: y + BY[direction][1] * tiles });
 const SIDES = [2, 4, 6, 8] as const;
 
+/** Can the player stand on a tile? */
+const freeFor = (map: StudioMap, people: StagePerson[]) => {
+  const ground = groundOf(map);
+  const size = mapSize(map);
+  return (tile: Tile) => tile.x >= 0 && tile.y >= 0 && tile.x < size.width && tile.y < size.height && (!ground || ground.open(tile.x, tile.y, 0)) && !people.some((one) => one.here && one.solid && same(one, tile));
+};
+/** The tile on one side of somebody, looking at them; across a counter two tiles away. undefined: nobody can stand there (World::ScenePlay.on_side) */
+export const standOnSide = (map: StudioMap, people: StagePerson[], at: Tile, side: StudioDirection): Step | undefined => {
+  const free = freeFor(map, people);
+  const near = beside(at, side);
+  const far = beside(at, side, 2);
+  const to = groundOf(map)?.counter(near.x, near.y) && free(far) ? far : near;
+  return free(to) ? { ...to, direction: back(side) } : undefined;
+};
 /** The nearest free tile to somebody, in front of them first; across a counter (World::ScenePlay.beside) */
 export const standBeside = (map: StudioMap, people: StagePerson[], at: Step): Step => {
   const ground = groundOf(map);
-  const size = mapSize(map);
-  const free = (tile: Tile) => tile.x >= 0 && tile.y >= 0 && tile.x < size.width && tile.y < size.height && (!ground || ground.open(tile.x, tile.y, 0)) && !people.some((one) => one.here && one.solid && same(one, tile));
+  const free = freeFor(map, people);
   const [dx, dy] = BY[at.direction] ?? BY[2];
   const around = [-4, -3, -2, -1, 0, 1, 2, 3, 4].flatMap((x) => [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((y) => ({ x, y }))).filter(({ x, y }) => x || y);
   const rank = ({ x, y }: Tile) => [Math.abs(x) + Math.abs(y), -(x * dx + y * dy)];
@@ -603,8 +620,10 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     return state;
   };
 
+  const before = baseOf(start.map);
+  const self = start.turned && before.get(start.self);
   const first = line({
-    map: start.map, before: baseOf(start.map), people: new Map([[PLAYER, player(start.player)]]), along: start.along, camera: { who: PLAYER },
+    map: start.map, before, people: new Map([[PLAYER, player(start.player)], ...(self ? [[self.key, { ...self, direction: start.turned as StudioDirection }] as const] : [])]), along: start.along, camera: { who: PLAYER },
     named: new Map(), trails: new Map(), followers: [], looking: new Map(), busy: new Set(), over: false,
   });
   play(conversation.blocks, first, []);

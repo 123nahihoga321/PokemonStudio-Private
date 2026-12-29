@@ -68,6 +68,7 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_819_World_Companions.rb` (new, H5.2), `script_index.txt` (after 818) | `World::Companions`: who comes along with the player. Alias on `Scene_Map#update_map_logic`; a task at `on_warp_end` (after PSDK's own followers). Uses PSDK's `set_follower` and works with `Yuki::FollowMe`; no core file changed |
 | 805, 806, 807, 810, 811, 812, 815, 816, 818 (H5.2) | Effect `companion`, question `with_player`, save version 7; `PlacedEvent#companion` (talk, depth); fewer barks; their places and jobs rest; checkpoint fact `with:`; blocks `pose` and "everyone"; `Stage::Pose`, `Stage.present`, `Stage.step` |
 | 815, 818 (H5.3b) | `via` of a walk (`Stage::Walk`: piece by piece, a tile without a way is left out); "appears" and "is gone" end walking behind somebody; "this person" who left under their own name is not there |
+| 816 (H5.3c) | A test start takes `side` (from which side of somebody the player stands) and `turn: false` (nobody was talked to) |
 | 805, 806, 810, 812, 813 (H5.3a) | Question `inside`; signal `place.left`; situations with a scene that ask for a place play when a game begins there, not after a test start |
 | 807, 809, 810, 815, 816 (H5.1) | Extras of a scene (`cast`); borrowed people stay where they are in the dark, and over a border; the new blocks and the end of a scene; people and camera of a start from a step |
 | `scripts/4_Systems_805_World.rb` (H4.1) | `Signals.quietly`, `quiet?`: nothing is announced or recorded inside |
@@ -389,6 +390,18 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 7 and 21.
 | `scenePlay.ts`, `sceneMoments.ts` | "Go to" on the same map leaves everybody where they are |
 | Tests | `render/scene_moments.tsx`, `world/moments_checks.rb`, `scenes/arrange.mjs`, `world/arrange_studio.rb` |
 
+## BB. Habitat H5.3c: "Try every start" (2026-12-29)
+Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 7 and 22.
+| File | Purpose |
+|---|---|
+| `src/utils/dialogue/everyStart.ts` | The tiles a scene can begin on; what does not work from each, with every answer; the first step that repairs it |
+| `src/hooks/useEveryStart.ts`, `stage/EveryStartPanel.tsx` | Runs it bit by bit, again after each change; the panel |
+| `SceneStage.tsx`, `StageCanvas.tsx`, `StageStyle.ts` | The button, the dots |
+| `stageMoments.ts`, `stageStart.ts` | `turned`, `fixed`, `standOnSide`; a start from one side |
+| `paths.ts` | `reachable`, `Ground.jump`, `Ground.stands` |
+| `sceneStarts.ts`, `scenePlay.ts`, `useScenePlay.ts`, `checkpoint.ts` | `tilesOfPlace`, `startsAlone`; `talkersOfScene`; `tryFrom`, `side` and `turn` of a test start |
+| Tests | `render/every_start.tsx`, `world/world_every_start_test.rb`, `scenes/every.mjs` |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - NPC routines are evaluated when a map loads.
@@ -402,7 +415,7 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 7 and 21.
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
 - Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
-- H5.1, H5.2 and H5.3a playtests passed 2026-12-28.
+- H5.3b playtest passed 2026-12-29. H5.1, H5.2 and H5.3a playtests passed 2026-12-28.
 - "Play from here" behind a "Go to" on the same map: known only when the map of the start is certain (a tile, an area, somebody with places on one map).
 - H4.5b playtest passed 2026-12-28.
 - H4.5a playtest passed 2026-12-28.
@@ -416,4 +429,4 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 7 and 21.
 - Item/money/party steps use `$bag`, `$pokemon_party`, `$actors` as read from PSDK source.
 
 ## Next
-The owner's playtest of H5.3b (the stage), then H5.3c ("Try every start", "Elsewhere"). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+The owner's playtest of H5.3c ("Try every start"), then H5.3d ("Elsewhere"). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
