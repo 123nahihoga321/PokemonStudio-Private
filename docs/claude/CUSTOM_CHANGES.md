@@ -438,7 +438,6 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 6, 8 and 25. F
 
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
-- NPC routines are evaluated when a map loads.
 - Milestone 1 playtest passed 2026-12-25; benchmarks ran on a faster CPU than the target.
 - Fixed after the first playtest (2026-12-25): the fork hooked `Game_Map#setup` and `check_up_signal` with `prepend` while
   `00200_story_events.rb` aliases them; Ruby then loops between the two (SystemStackError at the first map).
@@ -449,7 +448,7 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 6, 8 and 25. F
   zoom, anchored bottom centre; the bubble used the unscaled position). Fixed: the bubble follows the character's sprite.
   Deferred items: M3 spec section 10.
 - Milestone 4 playtest passed 2026-12-26. Deferred items: M4 spec section 13.
-- H5.4 playtest passed 2026-12-30 (with fixes 1 and 2). H5.3d playtest passed 2026-12-29. H5.3c and H5.3c.1 playtest passed 2026-12-29. H5.3b playtest passed 2026-12-29. H5.1, H5.2 and H5.3a playtests passed 2026-12-28.
+- H5.4 playtest passed 2026-12-30 (with fixes 1 and 2), H5.4.1 the same day. H5.3d playtest passed 2026-12-29. H5.3c and H5.3c.1 playtest passed 2026-12-29. H5.3b playtest passed 2026-12-29. H5.1, H5.2 and H5.3a playtests passed 2026-12-28.
 - "Play from here" behind a "Go to" on the same map: known only when the map of the start is certain (a tile, an area, somebody with places on one map).
 - H4.5b playtest passed 2026-12-28.
 - H4.5a playtest passed 2026-12-28.
@@ -485,4 +484,4 @@ Why and how: `milestones/H5_CUTSCENES.md`, section 26.
 | Tests | `render/sound_lengths.mjs` (new), `render/together.tsx`, `scenes/together.mjs`, `world/world_together_test.rb`, `world/together_studio.rb` |
 
 ## Next
-H5.4 was playtested OK on 2026-12-30: H5 is done. The owner's playtest of H5.4.1 (steps at the end of `milestones/H5_CUTSCENES.md`). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. Next: H3.1 (`milestones/H3_SCHEDULES.md`; spec only so far, no code). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
