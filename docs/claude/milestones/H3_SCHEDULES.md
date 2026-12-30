@@ -1,6 +1,6 @@
 # Habitat H3 — Schedules: people with a day of their own
 
-Status: **spec written 2026-12-30, the owner's three answers are in it (section 12). Nothing is built yet. Next: H3.1, in a new chat.**
+Status: **spec written 2026-12-30, the owner's answers are in it (section 12; resting, a day of 2 hours and the preparation for camp were added the same day). Nothing is built yet. Next: H3.1, in a new chat.**
 Four parts, each with a playtest: H3.1 what people do where they are, and walking to the next place; H3.2 the clock and the day; H3.3 through doors and over borders; H3.4 crowds.
 Follows H2 (`H2_MAP_VIEW.md`: places, spots, areas, jobs) and H5 (`H5_CUTSCENES.md`: the search for ways, borrowed people, poses, coming along).
 
@@ -54,6 +54,7 @@ The clock (read, not tried):
 | Leave through a door, come out of one, be followed | — | **ways between maps** |
 | See somebody's day at a glance | a list of conditions | **a day strip and a time slider** |
 | "It is night now", "time stands still" | — | **two changes (Then) and a clock setting** |
+| The player sleeps or waits until night | — | **a job "Rest or wait here"** (the change above, with a choice of times, a price and scenes) |
 | "Tomas is at the pier at this hour" | — | **one question (When)** |
 | Twelve people in the market | twelve placed people | **a crowd** |
 
@@ -106,18 +107,35 @@ When another place holds and the player can see the person or the new tile, **th
 ## 4. The clock and the day (H3.2)
 **The clock** is one small window, opened from the day strip (⚙):
 ```
- A day takes            [ 4 h ▾ ]   an hour of the game is 10 minutes      ( ) use the computer's clock
+ A day takes            [ 2 h ▾ ]   an hour of the game is 5 minutes      ( ) use the computer's clock
  A new game begins      [ 08:00 ]  [ Monday ▾ ]
  Morning [07] Day [11] Evening [19] Night [22]
  [x] the map is coloured by the time of day        [x] time stands still during scenes
 ```
-- 4 hours stay the default, so meters and daily quests keep their pace; anything from 24 minutes to 24 hours can be chosen.
+- **2 hours is the default** (owner); anything from 24 minutes to 24 hours can be chosen. Without a clock file a game keeps PSDK's 4 hours; Studio writes the file when it opens a project that has none, and says so once.
+- **Never tied to the real time of day** (owner): the computer's clock stays off unless an author ticks it. Nobody waits for a real night.
+- **A shorter day makes everything that goes by days faster in play time:** the daily change of meters, "after n days", daily quests. In game days nothing changes. The window says so beside the length, and lists the meters with a daily change, each with what it comes to per hour of play ("debt: +10 a day, about 5 an hour").
 - The game sets switch 10 and the first hour from this window. An opening event is no longer needed for it, and what works in "Play from here" works in a new game.
 - "During scenes" is on by default: with short days a long scene would otherwise cost an evening.
 
 **The story and the clock** (owner's answer: it runs by itself, the story can set or stop it). Two changes, in every Then and as scene steps:
 - **It is … now:** an hour, a time of day, or "the next morning". Always forward: past midnight the day counts, so meters, "after n days" and daily quests go on as if the time had passed. With a screen that is dark nobody sees people change.
 - **Time stands still / goes on.** The evening of the arrest lasts until the scene is over, however long the player walks about.
+
+**Rest or wait here** (owner's wish: the player has a say over the time). A job like shop and healer, on a thing (bed, bench, campfire) or a person (innkeeper, waiter):
+```
+ Rest or wait here   until  [x] morning  [ ] day  [ ] evening  [ ] night       only later the same day [ ]
+   costs [ 50 money ▾ ]   heals [ fully ▾ ]   only when [ + ]   otherwise says [You can't sleep now, the guards are looking for you.]
+   before the time moves [ + a scene ]    afterwards [ + a scene ]
+```
+- **Bed:** until the next morning, heals. **Café, bench:** only later the same day; what is already over is not offered. Two presets, everything can be changed.
+- **The price** is money or an item, and may be nothing. In Verdia every bed costs money except at home (owner), so that skipping days to collect daily gifts has a price and nobody without money is stuck.
+- It asks, takes the price, plays the scene before, goes dark, moves the time by the change above, heals, plays the scene afterwards. So a knock at the door at night, or Doran's empty bed in the morning, needs nothing new.
+- While the time stands still, resting is refused with its own words (default: "I can't rest now.").
+- **Prepared for camp** (agreed with the owner 2026-12-30, built later): a campfire at a fixed place is this job with food as its price, little healing and a scene before the time moves. Camp itself, choosing a Pokémon and memory for each Pokémon are not part of H3.
+- What a jump in time has to bring along: the day count and its signals, one refresh of wild groups (Studio's "Night" is PSDK's switch 12), berries by the minutes skipped, colours of the day, everybody at their place.
+
+**The hour in the game's menu.** Shown with the part of the day; can be switched off in the clock window.
 
 **The day strip** is on the character's page and on the card in the map view:
 ```
@@ -157,7 +175,7 @@ colours of the day are off · people whose places ask about each other · a crow
 
 ## 8. In the code
 **Data** (all optional; files that exist load and are saved unchanged). Place of a character and placement: `activity` (`null` = `movement` as today): `{ kind: 'stroll', area | within, pace }`, `{ kind: 'round', stops: [{ key, x, y, spot, direction, stay: [from, to], pose }], order, pace }`, `{ kind: 'pose', pose }`;
-place: `comes` (`walk` | `unseen`), later `by` (a spot). Area: `crowd`. Clock: a settings file of its own, compiled like shops. Effects `time` and `clock`; condition `whereabouts`.
+place: `comes` (`walk` | `unseen`), later `by` (a spot). Area: `crowd`. Clock: a settings file of its own, compiled like shops. Job `rest` (`until`, `sameDay`, `price`, `heals`, `before`, `after`, `refused`). Effects `time` and `clock`; condition `whereabouts`.
 
 **Game (fork), no PSDK core file changed:**
 - `4_Systems_823_World_Routines.rb` — `World::Routines`: one routine per placed person at most (stroll, round, pose, underway); its walker uses `Paths.ask` and `Stage.step` with the rules of section 3. Runs in the frame of the map's logic behind `Stage.frame` and lets go of anybody who has
@@ -173,18 +191,18 @@ the stop they start from.
 | System | Effect |
 |---|---|
 | Pokémon data, battles | none in the data. After a battle people go on where they were; hour-based evolutions and encounters follow the clock window |
-| Quests, events | Then: set and stop the time; When: "… is at …". Setting the time counts days as if they had passed |
+| Quests, events | A day is 2 hours of play instead of 4, and resting skips days: daily changes and deadlines come sooner. Then: set and stop the time; When: "… is at …". Setting the time counts days as if they had passed |
 | NPCs, dialogue, relationships | lines unchanged; talking stops a walk; barks also underway |
 | Factions, world state | places already ask meters and situations; patrols of a faction are rounds with a "when" |
 | NPC and trainer AI | trainers see along their round. Noticing somebody who is not a trainer's rival is "Notices", the milestone after this |
 | Maps, encounters | the network of doors; people near a joined border walk over it |
 | Save / load | nothing new is saved; loading puts everyone where they should be |
-| Menus, UI editors | none |
+| Menus, UI editors | the hour in the game's menu |
 | PSDK | up to four new fork files, hooks by `alias_method`; the clock keeps PSDK's switches and variables, so its own features (berries, tints) go on working |
 
 ## 10. Parts
 - **H3.1 What they do, and walking there.** Sections 2 and 3. *First, because it is seen every minute and carries the risk: people who walk by themselves among the player.*
-- **H3.2 The clock and the day.** Section 4.
+- **H3.2 The clock and the day.** Section 4, in two playtests: **H3.2a** the clock, the two changes, resting, the hour in the menu; **H3.2b** the day strip, the time slider, everybody's day.
 - **H3.3 Through doors.** Section 5. Split if it grows: leaving and coming first, following and "… is at …" second.
 - **H3.4 Crowds.** Section 6.
 
@@ -202,8 +220,11 @@ Later, not in H3: Notices (guards who react to the player), people who follow ea
 1. **Time** runs by itself; the story can set it or stop it.
 2. **In view,** people walk to their next place in front of the player. Each place can still say "only when nobody looks". (This changes H2's "people change out of sight" for places of one map, and with H3.3 for all.)
 3. **Crowds** are wanted, as the last part of H3.
+4. **Resting:** the player can change the time by resting in a bed or waiting in a café. Beds cost money everywhere except at home. Not from the menu.
+5. **A day takes 2 hours.**
+6. **Camp** is prepared for, not built: campfires at fixed places. Order: H3.2 (rest can play scenes) → after H3, choosing and changing a Pokémon in a scene together with memory for each Pokémon → a first small camp → temperament, then trauma, with the battle mechanics.
 
-Decided by Claude, say so if it should be otherwise: what people do is built before the clock; a day keeps its 4 hours until changed; time stands still during scenes; people who are left somewhere by a scene stay there until nobody looks, as now.
+Decided by Claude, say so if it should be otherwise: what people do is built before the clock; time stands still during scenes; people who are left somewhere by a scene stay there until nobody looks, as now.
 
 ## Playtest H3.1
 1. Give someone "goes round" with three stops and a pose at one. Without reading: how did you add and move the stops?
