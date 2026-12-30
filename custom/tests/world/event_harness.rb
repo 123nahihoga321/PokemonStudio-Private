@@ -130,6 +130,7 @@ class Object
   private
 
   def __game_data = $game_data
+  def each_data_map_link(&block) = ($map_links || []).each(&block)
   def __game_data_by_id(ids, storage, id) = __game_data[ids].find { |a| a.id == id } || __game_data.dig(storage, :__undef__)
   def data_quest(id) = QuestData.new(id.is_a?(Integer) ? id : 1, id.is_a?(Integer) ? :q : id, [], [], 'Quest')
   def data_item(_id) = Struct.new(:id, :db_symbol, :socket).new(1, :potion, 1)
@@ -196,3 +197,7 @@ Kernel.load(File.join(dir, '4_Systems_821_World_Together.rb'))
 Kernel.load(File.join(dir, '4_Systems_822_World_Skip.rb'))
 Kernel.load(File.join(dir, '4_Systems_823_World_Routines.rb')) if File.exist?(File.join(dir, '4_Systems_823_World_Routines.rb'))
 Kernel.load(File.join(dir, '4_Systems_824_World_Clock.rb'))
+Kernel.load(File.join(dir, '4_Systems_825_World_Ways.rb'))
+# Nobody can walk without PSDK's own map: who comes and goes in front of the player is tested in world_ways_test.rb (H3.3)
+World::Ways.singleton_class.class_eval { def look(*) = nil; def walks?(*) = false } unless defined?(REAL_ENGINE)
+World::Ways::Network.define_singleton_method(:ground) { |*| nil } unless defined?(REAL_ENGINE)

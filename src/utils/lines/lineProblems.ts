@@ -72,6 +72,11 @@ export const memoryReferenceProblems = (entity: unknown, data: WorldLogicData): 
       if (typeof node.who === 'string' && node.who !== 'this' && !speakers.has(node.who)) problems.add(`A fact is about ${node.who}, who does not exist.`);
     }
     if (node.kind === 'inside' && typeof node.place === 'string' && node.place && !data.places.some(({ id }) => id === node.place)) missing(`the spot or area ${node.place}`);
+    if (node.kind === 'whereabouts') {
+      if (typeof node.who === 'string' && node.who !== 'this' && !speakers.has(node.who)) problems.add(`Asks where ${node.who} is, who does not exist.`);
+      if (node.at === 'place' && typeof node.place === 'string' && node.place && !data.places.some(({ id }) => id === node.place)) missing(`the spot or area ${node.place}`);
+      if (node.at === 'map' && typeof node.map === 'number' && !data.maps.some(({ id }) => id === node.map)) missing(`map ${node.map}`);
+    }
     if ((node.kind === 'with_player' || node.kind === 'companion') && typeof node.who === 'string' && node.who !== 'this' && !speakers.has(node.who))
       problems.add(`${node.kind === 'companion' ? 'Lets' : 'Asks whether'} ${node.who} ${node.kind === 'companion' ? 'come along or stay behind' : 'is with the player'}, who does not exist.`);
     if (node.kind === 'state' && typeof node.op === 'string' && isBandOp(node.op)) {

@@ -3,7 +3,7 @@ import type { StudioCharacter } from '@modelEntities/character';
 import type { StudioCharacterPlace } from '@modelEntities/characterPlace';
 import type { StudioEventState } from '@modelEntities/event/event';
 import { thingKind, type StudioEventPlacement, type StudioMapArea, type StudioMapRect, type StudioMapSpot } from '@modelEntities/eventPlacements';
-import { THING_KINDS, type JobOf, type StudioJob } from '@modelEntities/job';
+import { leavesWhen, THING_KINDS, type JobOf, type StudioJob } from '@modelEntities/job';
 import type { StudioMap } from '@modelEntities/map';
 import type { StudioMapLink, StudioMapLinkCardinal } from '@modelEntities/mapLink';
 import type { StudioCondition } from '@modelEntities/worldLogic';
@@ -82,11 +82,6 @@ const eventStates = (projectData: ProjectData, symbol: string): StudioEventState
 
 export const jobsOfThing = (thing: MapThing | undefined): StudioJob[] => (!thing || !isStanding(thing) ? [] : thing.kind === 'character' ? thing.character.behaviours : thing.placement.behaviours);
 
-/** Someone who blocks the path and leaves once it is free: when. undefined when they do not (H2.2) */
-export const leavesWhen = (jobs: StudioJob[], place = '') => {
-  const job = jobs.find((entry): entry is JobOf<'blocks'> => entry.kind === 'blocks' && (!entry.place || entry.place === place));
-  return job?.after === 'leaves' ? job.until ?? undefined : undefined;
-};
 const left = (jobs: StudioJob[], holds: Answer, place = '') => {
   const until = leavesWhen(jobs, place);
   return !!until && holds(until);
@@ -148,7 +143,7 @@ export const appearanceOf = (projectData: ProjectData, thing: MapThing, holds: A
 
 // ---- the ground -----------------------------------------------------------------------------------------------------------
 
-export { isWall, mapSize };
+export { isWall, leavesWhen, mapSize };
 
 /** Maps shown beside this one in the game, with their place in tiles (Maps › links) */
 export const neighbours = (projectData: ProjectData, map: StudioMap): { side: StudioMapLinkCardinal; map: StudioMap; rect: StudioMapRect }[] => {

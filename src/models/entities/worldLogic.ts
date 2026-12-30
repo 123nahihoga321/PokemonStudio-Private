@@ -39,6 +39,9 @@ export const asksWho = (ask: StudioFactAsk) => !(FACT_STATES as readonly string[
 export const FACT_CHANGES = ['hear', 'confirm', 'refute', 'tell', 'learn'] as const;
 export type StudioFactChange = (typeof FACT_CHANGES)[number];
 
+export const WHEREABOUTS = ['place', 'map', 'way', 'nowhere'] as const;
+export type StudioWhereabouts = (typeof WHEREABOUTS)[number];
+
 const TIME_TARGET = /^(([01]\d|2[0-3]):[0-5]\d|morning|day|evening|night|next_morning)$/;
 const TIME_RANGE = z.string().regex(/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/, 'Use HH:MM-HH:MM');
 
@@ -69,6 +72,8 @@ export const CONDITION_LEAF_VALIDATOR = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('with_player'), who: z.string().optional() }),
   // the player is in a spot or area now (H5.3); place: "map012.a1". "Visited" (happened) stays true for ever
   z.object({ kind: z.literal('inside'), place: z.string() }),
+  // where somebody is now (H3.3), as their list of places says; who as above. place: "map012.a1"; map: for 'map'; way: walking from one place to the next
+  z.object({ kind: z.literal('whereabouts'), who: z.string().optional(), at: z.enum(WHEREABOUTS), place: z.string().optional(), map: z.number().int().nonnegative().optional() }),
   z.object({ kind: z.literal('period'), periods: z.array(z.enum(PERIODS)) }),
   z.object({ kind: z.literal('weather'), weathers: z.array(z.enum(WEATHERS)) }),
   z.object({ kind: z.literal('map'), maps: z.array(z.number().int().nonnegative()) }),
@@ -173,6 +178,8 @@ export const newConditionLeaf = (kind: StudioConditionLeafKind, firstUid = 1): S
       return { kind };
     case 'inside':
       return { kind, place: '' };
+    case 'whereabouts':
+      return { kind, at: 'place', place: '' };
     case 'period':
       return { kind, periods: ['night'] };
     case 'weather':

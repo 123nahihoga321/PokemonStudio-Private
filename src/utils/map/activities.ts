@@ -5,6 +5,7 @@ import type { ProjectData } from '@src/GlobalStateProvider';
 import { groundAround } from './linkedMaps';
 import { withSpot, type Tile } from './mapEdits';
 import { isDoer, type CharacterThing, type EventThing, type MapThing, type PersonThing } from './mapThings';
+import { waysHere } from './ways';
 import { findWay, type Direction, type Ground, type Step } from './paths';
 
 // What people do where they are, on the map (Habitat H3.1): the tiles of a round and the ways between them, room for a stroll. The same rules as
@@ -87,8 +88,12 @@ export const activityProblems = (projectData: ProjectData, map: StudioMap, thing
 };
 
 /** Can they walk to a place from the other ones they have on this map? (else they are put there when nobody looks) */
-export const placeProblems = (projectData: ProjectData, map: StudioMap, { character, place, ...at }: CharacterThing, add: (text: string, level?: 'warning' | 'info') => void) => {
+export const placeProblems = (projectData: ProjectData, map: StudioMap, { character, place, ...at }: CharacterThing, mapName: (id: number) => string, add: (text: string, level?: 'warning' | 'info') => void) => {
+  const spots = projectData.eventPlacements?.[map.dbSymbol]?.spots ?? [];
+  if (place.by && !spots.some(({ key }) => key === place.by)) add('The spot by which they come here was deleted: they use doors and borders.', 'info');
   if (place.comes === 'unseen') return;
+  const lost = place.by && spots.some(({ key }) => key === place.by) ? undefined : waysHere(projectData, character.places, place).find(({ legs }) => !legs);
+  if (lost) add(`No door and no border leads here from their place on ${mapName(lost.from.map)}: they walk out of the picture there and into it here. A door of the map view, or “Goes and comes by” a spot, shows them the way.`, 'info');
   const ground = groundAround(projectData, map);
   if (!ground) return;
   const file = projectData.eventPlacements?.[map.dbSymbol];

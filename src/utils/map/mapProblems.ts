@@ -10,6 +10,7 @@ import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { unknownRouteWords } from '@modelEntities/event/worldCommands/worldCommands';
 import { lineProblems, memoryReferenceProblems } from '@utils/lines/lineProblems';
 import { walkJson } from '@utils/quests/questDesign';
+import { asksBack } from '@utils/memory/situations';
 import { questReferenceProblems } from '@utils/quests/questProblems';
 import type { MapSize } from './mapEdits';
 import { doorProblems, itemProblems, jobProblems, restThingProblems } from './jobProblems';
@@ -54,7 +55,9 @@ export const mapProblems = (things: MapThing[], { projectData, map, size, data, 
 
     if (thing.kind === 'character') {
       const { character, place, order } = thing;
-      placeProblems(projectData, map, thing, add);
+      placeProblems(projectData, map, thing, data.mapName, add);
+      const back = asksBack(character.dbSymbol, data);
+      if (back) add(back === character.dbSymbol ? 'Their “when” asks where they are themselves: it is false.' : `Where they are depends on where ${data.speakerName(back)} is, and that depends on them again: neither is anywhere then.`);
       question(place.when, 'Here when');
       if (place.event && !events?.[place.event]) add(`Runs the event ${place.event}, which was deleted: only their lines are left.`);
       if (place.spot && !file?.spots.some((spot) => spot.key === place.spot)) add('Their spot was deleted: they stand on the tile it had when it was picked.', 'info');
@@ -126,7 +129,7 @@ export const zoneUsage = (projectData: ProjectData, data: WorldLogicData, map: S
   const subject = zoneSubject(map.dbSymbol, key);
   const about = (value: unknown) => {
     const question = value as { kind?: string; place?: string; signal?: string; subject?: string } | undefined;
-    if (question?.kind === 'inside') return question.place === subject;
+    if (question?.kind === 'inside' || question?.kind === 'whereabouts') return question.place === subject;
     return question?.signal === 'place.entered' && question.subject === subject;
   };
   const asks = (entity: unknown) => {
@@ -141,6 +144,7 @@ export const zoneUsage = (projectData: ProjectData, data: WorldLogicData, map: S
   const guards = (job: StudioJob) => (job.kind !== 'blocks' ? '' : job.area === subject ? 'guards it' : job.aside === subject ? 'steps aside to it' : '');
   return [
     ...people.filter((person) => person.places.some((place) => place.map === map.id && place.spot === key)).map((person) => `${data.speakerName(person.dbSymbol)} stands here`),
+    ...people.filter((person) => person.places.some((place) => place.map === map.id && place.by === key)).map((person) => `${data.speakerName(person.dbSymbol)} goes and comes by it`),
     // what they do here (H3.1)
     ...people.flatMap((person) => person.places.flatMap((place) => (place.map === map.id && does(place.activity) ? [`${data.speakerName(person.dbSymbol)} ${does(place.activity)}`] : []))),
     ...(projectData.eventPlacements?.[map.dbSymbol]?.placements ?? []).flatMap((p) => (does(p.activity) ? [`${p.who ? data.speakerName(p.who) : `event ${p.event}`} ${does(p.activity)}`] : [])),

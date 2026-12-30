@@ -28,7 +28,9 @@ const SLOPE_RIGHT = tag(7, 4);
 const BRIDGE_UP_DOWN = tag(2, 2);
 const BRIDGE_SIDEWAYS = tag(4, 2);
 const HEIGHTS = [0, 1, 2, 3, 4, 5, 6].map((x) => tag(x, 5));
-const isBridge = (one: number) => one === BRIDGE_UP_DOWN || one === BRIDGE_SIDEWAYS;
+export const isWater = (one: number) => WATER.has(one);
+export const isLedge = (one: number) => LEDGES.has(one);
+export const isBridge = (one: number) => one === BRIDGE_UP_DOWN || one === BRIDGE_SIDEWAYS;
 
 type Part = { passage?: number; systemTag?: number; priority?: number };
 type Meta = { width: number; height: number; tileByTileId: Part[][]; layerData: number[][] };

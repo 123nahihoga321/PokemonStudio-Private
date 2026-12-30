@@ -13,9 +13,10 @@ import { readSpeaker } from '@hooks/useDialogueData';
 import { useLineApi } from '@hooks/useLineApi';
 import { withBarkLines } from '@utils/lines/lineEdits';
 import {
-  changeArea, changePlace, changeSpot, makeSimple, moveThings, placeCharacter, plainAppearance, removeThings, reorderPlace, simplePersonOf, turnThings,
+  changeArea, changePlace, changeSpot, makeSimple, moveThings, placeCharacter, placeId, plainAppearance, removeThings, reorderPlace, simplePersonOf, turnThings,
 } from '@utils/map/mapEdits';
 import { arrivalOf, changeJob } from '@utils/map/mapJobs';
+import { waysHere, wayWords } from '@utils/map/ways';
 import { zoneUsage } from '@utils/map/mapProblems';
 import { isThing, isWall, KIND_LABELS, type AreaThing, type CharacterThing, type DoorThing, type EventThing, type ItemThing, type MapThing, type OldThing, type PersonThing, type RestThing, type SignThing, type SpotThing } from '@utils/map/mapThings';
 import { Facing, LinesOf, Part, Problems, TryTalk } from './cardParts';
@@ -319,12 +320,13 @@ const CharacterCard = ({ view, thing, tool, setTool }: Props<CharacterThing>) =>
             view.setFact('time', timeText(hours.from)); // or they would not be there yet
           }}
           onShow={(target) => goTo(target.key, target.map)}
+          onRemove={(target) => view.change((draft) => removeThings(draft, [placeId(symbol, target.key)]))}
           onPickTile={(say, use) => setTool({ pick: { say, use } })}
         />
       </Part>
       <Part title="Places">
         <div className="muted" style={{ marginBottom: 4 }}>
-          {thing.name} is at the first place whose “when” is true. To another place on the same map they walk, also in front of the player; to another map they go when nobody looks.
+          {thing.name} is at the first place whose “when” is true. They walk there, also in front of the player: through doors and over borders when it is on another map.
         </div>
         {character.places.map((entry, i) => {
           const current = entry.key === place.key;
@@ -351,7 +353,7 @@ const CharacterCard = ({ view, thing, tool, setTool }: Props<CharacterThing>) =>
                       <PickSelect label="Spot" none="none, on this tile" options={file.spots.map((spot) => ({ id: spot.key, label: spot.name || spot.key }))} value={place.spot} onChange={(spot) => set({ spot, ...(spot ? {} : { x: thing.x, y: thing.y }) })} />
                     </Row>
                   )}
-                  {character.places.filter(({ map }) => map === place.map).length > 1 && (
+                  {character.places.length > 1 && (
                     <Row label="Comes here">
                       <select aria-label="Comes here" value={place.comes ?? 'walks'} onChange={(e) => set({ comes: e.target.value === 'unseen' ? 'unseen' : undefined })}>
                         <option value="walks">walks</option>
@@ -359,6 +361,7 @@ const CharacterCard = ({ view, thing, tool, setTool }: Props<CharacterThing>) =>
                       </select>
                     </Row>
                   )}
+                  {character.places.some(({ map }) => map !== place.map) && <GoesBy view={view} character={character} place={place} spots={file?.spots ?? []} onChange={set} />}
                   <div className="muted" style={{ margin: '8px 0 4px' }}>What they do here</div>
                   <WhatTheyDo view={view} thing={thing} activity={place.activity} movement={place.movement} graph={!!place.event} onChange={set} tool={tool} setTool={setTool} />
                   {place.event && (
@@ -383,6 +386,26 @@ const CharacterCard = ({ view, thing, tool, setTool }: Props<CharacterThing>) =>
           Open {thing.name} in Characters
         </button>
       </div>
+    </>
+  );
+};
+
+/** How they come here from another map, and leave again (H3.3) */
+const GoesBy = ({ view, character, place, spots, onChange }: { view: MapView; character: CharacterThing['character']; place: CharacterThing['place']; spots: SpotThing['spot'][]; onChange: (change: { by: string | undefined }) => void }) => {
+  const { projectData, data } = view;
+  const ways = useMemo(() => waysHere(projectData, character.places, place), [projectData, character.places, place]);
+  const by = spots.find(({ key }) => key === place.by);
+  return (
+    <>
+      <Row label="Goes and comes by">
+        <PickSelect label="Goes and comes by" none="doors and borders" options={spots.map((spot) => ({ id: spot.key, label: spot.name || spot.key }))} value={place.by ?? ''} onChange={(key) => onChange({ by: key || undefined })} />
+      </Row>
+      {!by && place.comes !== 'unseen' && ways.map(({ from, legs }) => (
+        <div key={from.key} className="muted" data-way={from.key}>
+          from {data.mapName(from.map)}: {legs ? wayWords(legs, data) : 'no way is known, so they walk into the picture'}
+        </div>
+      ))}
+      {by && <div className="muted">From another map they appear on “{by.name || by.key}”, and there they are gone when they leave: a boat, a hole, a ladder.</div>}
     </>
   );
 };

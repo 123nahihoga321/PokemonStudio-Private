@@ -1,6 +1,6 @@
 # Habitat H3 — Schedules: people with a day of their own
 
-Status: **spec written and answered 2026-12-30 (section 12). H3.1 built and tested the same day, playtested OK by the owner the same day: section 13. H3.2a (the clock and resting) built, tested and playtested by the owner 2026-12-30: everything works, with fix 1: section 14. H3.2b (the day strip, the time above the map, everybody's day) built and tested the same day, waits for his playtest: section 15. H3.3 and H3.4 are not built.**
+Status: **spec written and answered 2026-12-30 (section 12). H3.1 built and tested the same day, playtested OK by the owner the same day: section 13. H3.2a (the clock and resting) built, tested and playtested by the owner 2026-12-30: everything works, with fix 1: section 14. H3.2b (the day strip, the time above the map, everybody's day) built and tested the same day, playtested OK by the owner 2026-12-31: section 15. H3.3 (through doors and over borders, going after somebody, "… is at …") built and tested 2026-12-31, waits for his playtest: section 16. H3.4 is not built.**
 Four parts, each with a playtest: H3.1 what people do where they are, and walking to the next place; H3.2 the clock and the day; H3.3 through doors and over borders; H3.4 crowds.
 Follows H2 (`H2_MAP_VIEW.md`: places, spots, areas, jobs) and H5 (`H5_CUTSCENES.md`: the search for ways, borrowed people, poses, coming along).
 
@@ -326,3 +326,39 @@ One patch, Studio only. The game was not changed: it already asks the same list 
 6. A character whose place has a quest in its "when": choose a checkpoint in "As if". Does the strip change?
 7. Characters › somebody › Day: the same strip. Change it there, then "Open this place".
 8. Start the game a few minutes before somebody's edge ("Play from here"). Do they go when the strip says so?
+
+## 16. H3.3 as built (2026-12-31)
+Two patches (fork: new file 825 and small changes in 805, 810, 811, 812, 815, 818, 823; no PSDK core file; Studio). Section 5 is in, in one part: the question was small enough to come along. What differs, or was decided while building:
+- **The way is searched from room to room, not only from map to map.** Several rooms on one map are common, so the game (and Studio) know which parts of a map one can walk to and fro in, and take the door that really leads there. Two rooms of one map are reached through the town between them, if that is
+  the way (H3.1 left people standing there until nobody looked).
+- **Who only passes through is seen too:** from their house across the town to the inn, although they have no place in the town. This is what one sees most.
+- **Everybody has a clock of their own on the way.** On a map the player is not on only the time counts. Behind the same door one finds them a few steps ahead; who comes in first sees them come in after him. Somebody who would need more than 15 seconds is simply there.
+- **They wait for nothing important:** a battle, a dark screen, loading, and a scene that needs them put them where they should be at once. Outside of the picture nobody leaves on foot (as in H3.1); who crosses the map does.
+- **Doors:** a door with a picture opens before them and closes behind them, with its sound (softer than the player's). A locked door opens. A door whose own "here when" is false leads nowhere. If the player stands in front of it they wait, outside or inside.
+- **Doors made in RPG Maker are found by the game** (the player walks into them, "transfer player" to a fixed tile), Studio does not know them: its note "No door and no border leads here" can then be ignored.
+- **"Goes and comes by" a spot** belongs to a place and holds for both directions; there they fade out and in.
+- **Without any way** they walk out of the picture and into it; in a closed room without a door they stay until nobody looks. Studio tells it as a note, on the place it leads to.
+- **"Comes here: only when nobody looks"** now also holds for places on other maps, and is offered as soon as somebody has two places.
+- **Background people** whose "here when" begins or ends in front of the player walk in and out of the picture (not through doors: one could go after them and find nobody). The same for whoever "leaves" once the path is free.
+- **The question is called "Where somebody is":** is in the spot or area, is on the map, is on the way, is nowhere. "This person" can be asked as well ("said only on the way": a line with *this person · is on the way*). While they walk they are at no place, and with the player at none of their own.
+  In Studio it is answered by what their places ask, so the time above the map, the day strips and "Why?" follow it; only "on the way" and questions about "this person" are ticked by hand in "As if".
+- Two people whose places ask about each other: a warning on both; in the game neither of the places holds.
+- **"Remove this place"** is in the chosen part of the day strip (owner, 2026-12-31). On the character's page it asks first, as nothing can be undone there.
+- A save keeps no tile of somebody who is on the way: after loading they are there.
+- Not built: a door drawn as the way on the map view (the card says it in words), several people who wait in a queue in front of a door, "here when" of things (doors, signs) with any movement.
+
+**Tested:** `world_ways_test.rb` (69 checks with Ruby 3.0, PSDK's own characters and player on small maps): among them 40 stories in which places change at any moment while the player goes in and out of four maps: everybody ends where they should be, nobody is there twice or in a wall. 1,200 random ways over six maps and 804 questions
+about where people are: Studio and the game answer the same. Looking at the ground of a map of 100 x 100 tiles takes about 25 ms, once, while the screen is dark. `render/ways.tsx`: 21 checks; `map/ways.mjs`: 13 with mouse and keyboard, and the game plays what it saved.
+**Not tested:** inside PSDK's game window, on the owner's PC, real door pictures and sounds, stairs and bridges between a door and a place, a real joined border (PSDK's own map linker was only imitated here), doors made in RPG Maker with several pages.
+
+## Playtest H3.3
+1. A character with a place in the town and one in a house, from … to … in the strip. The card of the second place: does "from …: door" say the right way? Start the game a few minutes before ("Play from here"), and watch at the door.
+2. Go after them, right behind. Then once more, but be in the house before them.
+3. Stand in front of the door they want to go through. Talk to them on the way.
+4. Somebody who goes from one house to another, while you stand in the town between them.
+5. Two maps that lie side by side: a place on each. Watch from this side, then walk over the border with them.
+6. A place on a map no door leads to: what does the card say, what do they do? Then give the place "Goes and comes by" a spot.
+7. A background person with "Here when: evening": be there when it begins and when it ends.
+8. Mira: a line "He's at the pier at this hour." with *Where somebody is · Tomas · is in the spot or area · pier*. Drag the time above the map and press "Talk to Mira". Then a line of Tomas for "this person · is on the way".
+9. Save while somebody is on the way, load. Start a scene with somebody who is on the way.
+10. "Remove this place" in the day strip.

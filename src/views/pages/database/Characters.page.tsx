@@ -32,7 +32,7 @@ import { DAYS } from '@components/worldLogic/ConditionEditor';
 import { PickSelect } from '@components/worldLogic/PickSelect';
 import { useCheckpoints } from '@hooks/useCheckpoints';
 import { checkpointTitle } from '@utils/checkpoints/checkpointFacts';
-import type { DaySource } from '@utils/map/dayStrip';
+import { placeName, type DaySource } from '@utils/map/dayStrip';
 import { placeId } from '@utils/map/mapEdits';
 import { useOpenRequest } from '@hooks/useProjectUsage';
 import { withBarkLines } from '@utils/lines/lineEdits';
@@ -266,6 +266,9 @@ const DaySection = ({ character, onChange }: { character: StudioCharacter; onCha
           const { key: _, ...places } = edit(character);
           onChange({ ...character, ...places });
         }}
+        onRemove={(place) =>
+          void askConfirm(`Take “${placeName(character, place, projectData, data)}” out of the places of ${data.speakerName(character.dbSymbol)}, with what they do there?`, 'Remove this place').then((ok) => ok && onChange({ ...character, places: character.places.filter(({ key }) => key !== place.key) }))
+        }
         onShow={({ key, map }) => {
           const target = Object.values(projectData.maps ?? {}).find(({ id }) => id === map)?.dbSymbol;
           if (!target) return;

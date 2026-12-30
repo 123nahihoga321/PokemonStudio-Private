@@ -89,6 +89,8 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | 806, 810, 811, 818, 820 (H3.1) | `Placement#activity`; `CharacterPlace#activity`, `#comes`, `#held` (outside the Struct fields); `Places.settle` lets people walk in view, `crossing` keeps a round; nobody blocks while underway; `Stage.borrow` takes over a pose, `place_at` notes which place held; `Game_Character#update` rests PSDK's own walking for them |
 | `scripts/4_Systems_824_World_Clock.rb` (new, H3.2a), `script_index.txt` (after 823) | `World::Clock` (settings, first hour, `set`, waiting during scenes), `World::Rest`; `Interpreter#world_rest`; aliases on `Yuki::TJN` (`update`, `one_minute`, `current_time_set`, `change_tone`) and `GamePlay::Menu` (`create_graphics`, `update_graphics`, `visible=`, `fade_out`) |
 | 805, 806, 811, 812, 818, `tools/Studio2PSDK.rb` (H3.2a) | effects `time`, `clock`; save version 8 (`clock_started`); job and thing `rest`; checkpoints ask `World::Clock` for the hours; "Play from here" moves the time; `:world_clock` in psdk.dat |
+| `scripts/4_Systems_825_World_Ways.rb` (new, H3.3), `script_index.txt` (after 824) | `World::Ways`: from map to map (`Network`, `Ground`), journeys, doors, "… is at …"; alias on `Scene_Map#update_map_logic`. Reads maps that are not shown with PSDK's own `Yuki::MapLinker.load_map_data` |
+| 805, 810, 811, 812, 815, 818, 823 (H3.3) | Condition `whereabouts`; `CharacterPlace#by` (outside the Struct fields); `Places.settle` lets journeys go on, also through a warp on the same map; a save keeps no tile of somebody on the way; a scene that asks for somebody who is still coming has them at once; `Routines::Walk` to any goal, `Routine#task` |
 | `scripts/4_Systems_890_Speed_Check.rb` (new, speed check 2026-12-27), `script_index.txt` | `SpeedCheck` (F8 in debug mode: walkers in steps, timings, `speed_check.txt`); alias on `Scene_Map#update` (times the game's work) |
 
 ## A. Story events and quest graph (removed in H4.4)
@@ -476,7 +478,19 @@ Spec and how it was built: `milestones/H3_SCHEDULES.md`, sections 4 and 15. Stud
 | `Characters.page.tsx` | The tab Day |
 | Tests | `render/day_strip.tsx`, `map/day.mjs`, `world/day_studio.rb`; `map/run.mjs` has a higher window, `lines_studio.rb` works out the time of day |
 
+## HH. Habitat H3.3: through doors and over borders, "… is at …" (2026-12-31)
+Spec and how it was built: `milestones/H3_SCHEDULES.md`, sections 5 and 16. Fork: file 825 and the line marked H3.3 above.
+| File | Purpose |
+|---|---|
+| `src/utils/map/ways.ts` (new), `paths.ts` | The way between two places over doors and borders, as the game finds it; its words on the card |
+| `characterPlace.ts`, `activities.ts`, `mapProblems.ts` | `by` of a place; notes: no way, a spot that is gone, places that ask about each other |
+| `mapView/ThingCard.tsx` (`GoesBy`), `day/TheirDay.tsx`, `Characters.page.tsx` | "Goes and comes by", the way in words; "Remove this place" in the day strip |
+| `worldLogic.ts`, `ConditionEditor.tsx`, `worldCommandSummary.ts`, `situations.ts`, `situation.ts`, `checkpointFacts.ts`, `lineProblems.ts`, `worldLogicData.ts` | The question `whereabouts`; `leavesWhen` moved to `job.ts` |
+| Tests | `render/ways.tsx`, `map/ways.mjs`, `world/world_ways_test.rb`, `world/ways_studio.rb`; the test maps can be read from "files" (`engine_harness.rb`) |
+
 ## Known limitations
+- H3.2b playtest passed 2026-12-31.
+- Studio does not know doors made in RPG Maker: its note "No door and no border leads here" can be wrong for them (the game finds them).
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - Milestone 1 playtest passed 2026-12-25; benchmarks ran on a faster CPU than the target.
 - Fixed after the first playtest (2026-12-25): the fork hooked `Game_Map#setup` and `check_up_signal` with `prepend` while
@@ -524,4 +538,4 @@ Why and how: `milestones/H5_CUTSCENES.md`, section 26.
 | Tests | `render/sound_lengths.mjs` (new), `render/together.tsx`, `scenes/together.mjs`, `world/world_together_test.rb`, `world/together_studio.rb` |
 
 ## Next
-H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; with fix 1 everything works (section 14 of `milestones/H3_SCHEDULES.md`). H3.2b (the day strip) was built the same day and waits for his playtest (section 15). Next after it: H3.3, through doors and over borders. Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; with fix 1 everything works (section 14 of `milestones/H3_SCHEDULES.md`). H3.2b (the day strip) was built the same day and playtested OK on 2026-12-31. H3.3 (through doors and over borders, "… is at …") was built on 2026-12-31 and waits for his playtest (section 16). Next after it: H3.4, crowds. Order after H5: HANDOFF.md, "Order agreed 2026-12-28".

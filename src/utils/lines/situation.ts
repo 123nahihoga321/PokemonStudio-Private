@@ -6,7 +6,7 @@ import { bandIndex, type StudioWorldStateEntry } from '@modelEntities/worldState
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { describeCondition } from '@components/world/event/commands/world/worldCommandSummary';
 import { describeMemoryKey, memoryKey, ON_ARRIVAL } from '@utils/memory/memoryThings';
-import { expandCondition } from '@utils/memory/situations';
+import { expandCondition, isWhere } from '@utils/memory/situations';
 
 // A made-up moment of the game for the Why? panel: only the facts some line asks about, each starting as in a new game.
 // Conditions are answered with the game's rules (World::Conditions in 4_Systems_805_World.rb).
@@ -59,6 +59,8 @@ export const factId = (leaf: StudioConditionLeaf): string => {
       return `with:${leaf.who || 'this'}`;
     case 'inside':
       return `inside:${leaf.place}`;
+    case 'whereabouts': // of a character: only "on the way" is a fact of its own, the rest follows from their places (expandCondition)
+      return leaf.at === 'way' ? `way:${leaf.who || 'this'}` : `at:${leaf.who || 'this'}:${leaf.at}:${leaf.at === 'map' ? leaf.map ?? '' : leaf.at === 'place' ? leaf.place ?? '' : ''}`;
     case 'period':
       return 'time'; // morning or night follows from the hour (H3.2b): one fact, said either way
     default:
@@ -141,6 +143,7 @@ const describeFact = (leaf: StudioConditionLeaf, data: WorldLogicData, quests: R
       return { id, group: 'Now', label: 'weather', start: '', control: { type: 'pick', options: [['', 'clear'], ...WEATHERS.map((word): [string, string] => [word, word])] } };
     case 'map':
       return { id, group: 'Now', label: 'map', start: '', control: { type: 'pick', options: [['', 'another map'], ...data.maps.map((map): [string, string] => [String(map.id), map.label])] } };
+    case 'whereabouts':
     case 'inside':
       return { id, group: 'Now', label: describeCondition(leaf, data), start: false, control: yesNo };
     case 'chance':
@@ -288,7 +291,7 @@ export const answerIn = (situation: Situation, facts: Fact[], data: WorldLogicDa
     if ('all' in condition) return condition.all.every(holds);
     if ('any' in condition) return condition.any.some(holds);
     if ('not' in condition) return !holds(condition.not);
-    if (condition.kind === 'situation') return holds(expandCondition(condition, data));
+    if (condition.kind === 'situation' || isWhere(condition)) return holds(expandCondition(condition, data));
     const id = factId(condition);
     if (condition.kind === 'fact' && condition.ask === 'from' && !holds({ kind: 'fact', uid: condition.uid, ask: 'known' })) return false;
     return leafHolds(condition, situation[id] ?? starts.get(id) ?? false, data);
@@ -325,7 +328,7 @@ export const whyFalse = (condition: StudioCondition | null, holds: Answer, data:
   if ('all' in condition) return condition.all.flatMap((child) => whyFalse(child, holds, data));
   if ('any' in condition) return [condition.any.length ? `none of: ${condition.any.map((child) => describeCondition(child, data)).join(', ')}` : 'an empty "any" group'];
   if ('not' in condition) return [`it is true that ${describeCondition(condition.not, data)}`];
-  if (condition.kind === 'situation') {
+  if (condition.kind === 'situation' || isWhere(condition)) {
     const inside = whyFalse(expandCondition(condition, data), holds, data).map((reason) => reason.replace(/^not true: /, 'not: '));
     return [`not true: ${describeCondition(condition, data)}${inside.length ? ` (${inside.join('; ')})` : ''}`];
   }

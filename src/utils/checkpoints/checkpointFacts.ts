@@ -1,6 +1,6 @@
 import { middleOf, type DayHours } from '@modelEntities/clock';
 import type { CheckpointStart, StudioCheckpoint, StudioCheckpointPlace } from '@modelEntities/checkpoint';
-import type { StudioMemoryKey, StudioMemoryQuestion, StudioConditionLeaf } from '@modelEntities/worldLogic';
+import { WHEREABOUTS, type StudioMemoryKey, type StudioMemoryQuestion, type StudioConditionLeaf } from '@modelEntities/worldLogic';
 import type { StudioQuest } from '@modelEntities/quest';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { collectFacts, factId, withKnowledge, type Fact, type FactValue, type Situation } from '@utils/lines/situation';
@@ -38,6 +38,12 @@ export const leafOf = (id: string): StudioConditionLeaf | undefined => {
       return { kind: 'with_player', ...(rest !== 'this' && { who: rest }) };
     case 'inside':
       return { kind, place: rest };
+    case 'way':
+      return { kind: 'whereabouts', at: 'way', ...(rest !== 'this' && { who: rest }) };
+    case 'at': {
+      const [at, where] = [WHEREABOUTS.find((word) => word === others[0]) ?? 'nowhere', others.slice(1).join(':')];
+      return { kind: 'whereabouts', at, ...(first !== 'this' && { who: first }), ...(at === 'place' && { place: where }), ...(at === 'map' && where && { map: Number(where) }) };
+    }
     case 'money':
       return { kind, op: 'ge', value: 0 };
     case 'time':
@@ -67,7 +73,7 @@ const THIS = /^(state:\d+|fact:\d+:\w+|with):this$/;
 export const describeFacts = (ids: string[], data: WorldLogicData, quests: Record<string, StudioQuest>): Fact[] => collectFacts(ids.flatMap((id) => leafOf(id) ?? []), data, quests);
 
 /** Can the game be put in a state where this holds? (not for luck, scripts, and where the player stands) */
-export const canBeSet = (id: string) => !/^(chance|script|map|inside)(:|$)/.test(id);
+export const canBeSet = (id: string) => !/^(chance|script|map|inside|way|at)(:|$)/.test(id);
 
 // ---- hour and time of day are one ----------------------------------------------------------------------------------------------
 

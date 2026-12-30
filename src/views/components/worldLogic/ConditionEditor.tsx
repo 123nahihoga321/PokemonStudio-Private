@@ -6,11 +6,13 @@ import {
   NO_ENTRY,
   PERIODS,
   WEATHERS,
+  WHEREABOUTS,
   QUEST_CONDITION_STATES,
   isBandOp,
   type StudioCondition,
   type StudioConditionLeaf,
   type StudioConditionLeafKind,
+  type StudioWhereabouts,
 } from '@modelEntities/worldLogic';
 import type { StudioWorldStateEntry } from '@modelEntities/worldState';
 import { firstTimeFits, memoryThing } from '@utils/memory/memoryThings';
@@ -39,10 +41,12 @@ export const CONDITION_KIND_LABELS: Record<StudioConditionLeafKind, string> = {
   weekday: 'Day of the week',
   weather: 'Weather',
   inside: 'The player is in a spot or area',
+  whereabouts: 'Where somebody is',
   map: 'The player is on the map',
   chance: 'Random chance',
   script: 'Ruby script',
 };
+const WHERE_LABELS: Record<StudioWhereabouts, string> = { place: 'is in the spot or area', map: 'is on the map', way: 'is on the way', nowhere: 'is nowhere' };
 const OP_LABELS: Record<string, string> = { is: 'is', eq: '=', ne: '≠', gt: '>', ge: '≥', lt: '<', le: '≤', in: 'is one of' };
 const BAND_LABELS: Record<string, string> = { band_is: 'is', band_ge: 'is at least', band_le: 'is at most' };
 
@@ -105,6 +109,8 @@ export const conditionProblems = (value: StudioCondition, where = 'condition'): 
   if (value.kind === 'period' && !value.periods.length) problems.push(`${label}: pick at least one`);
   if (value.kind === 'weather' && !value.weathers.length) problems.push(`${label}: pick at least one`);
   if (value.kind === 'inside' && !value.place) problems.push(`${label}: pick a spot or area`);
+  if (value.kind === 'whereabouts' && value.at === 'place' && !value.place) problems.push(`${label}: pick a spot or area`);
+  if (value.kind === 'whereabouts' && value.at === 'map' && value.map === undefined) problems.push(`${label}: pick a map`);
   if (value.kind === 'map' && !value.maps.length) problems.push(`${label}: pick a map`);
   return problems;
 };
@@ -383,6 +389,31 @@ const LeafFields = ({ value, onChange, data, without }: { value: StudioCondition
         <>
           <PickSelect label="Spot or area" required options={data.places} value={value.place} onChange={(place) => onChange({ kind: 'inside', place })} />
           <span className="muted">{data.places.length ? 'now, only while they are there' : 'none yet: draw one in the map view'}</span>
+        </>
+      );
+    case 'whereabouts':
+      return (
+        <>
+          <CharacterSelect value={value.who} onChange={(who) => onChange({ ...value, who })} data={data} />
+          <select aria-label="Where" value={value.at} onChange={(e) => onChange({ kind: 'whereabouts', at: e.target.value as StudioWhereabouts, ...(value.who && { who: value.who }), ...(e.target.value === 'place' && { place: '' }) })}>
+            {WHEREABOUTS.map((at) => (
+              <option key={at} value={at}>
+                {WHERE_LABELS[at]}
+              </option>
+            ))}
+          </select>
+          {value.at === 'place' && <PickSelect label="Spot or area" required options={data.places} value={value.place ?? ''} onChange={(place) => onChange({ ...value, place })} />}
+          {value.at === 'map' && (
+            <PickSelect
+              label="Map"
+              required
+              options={data.maps.map(({ id }) => ({ id: String(id), label: data.mapName(id) }))}
+              value={value.map === undefined ? '' : String(value.map)}
+              onChange={(id) => onChange({ ...value, map: id ? Number(id) : undefined })}
+            />
+          )}
+          {value.at === 'place' && !data.places.length && <span className="muted">none yet: draw one in the map view</span>}
+          {value.at === 'way' && <span className="muted">walks from one of their places to the next now</span>}
         </>
       );
     case 'period':

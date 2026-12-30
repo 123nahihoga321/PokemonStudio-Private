@@ -72,6 +72,12 @@ export const describeCondition = (condition: StudioCondition, data: WorldLogicDa
       return `${personOr(condition.who, data)} is with the player`;
     case 'inside':
       return `the player is in ${data.places.find(({ id }) => id === condition.place)?.label ?? (condition.place || '?')}`;
+    case 'whereabouts': {
+      const who = personOr(condition.who, data);
+      if (condition.at === 'way') return `${who} is on the way`;
+      if (condition.at === 'nowhere') return `${who} is nowhere`;
+      return `${who} is at ${condition.at === 'map' ? (condition.map === undefined ? '?' : data.mapName(condition.map)) : data.places.find(({ id }) => id === condition.place)?.label ?? (condition.place || '?')}`;
+    }
     case 'period':
       return `it is ${condition.periods.map((period) => periodWords(period).replace(/^(in|during) the |^at /, '')).join(' or ') || '?'}`;
     case 'weather':

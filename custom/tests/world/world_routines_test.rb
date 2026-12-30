@@ -206,12 +206,7 @@ check('on the way and out of sight: he is there', spot(tomas) == [16, 10] && tom
 enter(13, 13)
 tomas = who(:tomas)
 flag(4)
-frames(400)
-check('a place on another map: he stays until nobody looks', spot(tomas) == [10, 12] && begin
-  $game_map.display_x = 128 * 200
-  frames(20)
-  who(:tomas).nil?
-end)
+check('a place on another map, and nothing leads there: he walks out of the picture (H3.3)', until_true(900) { who(:tomas).nil? }.positive? && !World::Places.on_screen?(*spot(tomas)))
 
 enter(13, 13)
 play(:sends)

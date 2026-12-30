@@ -17,6 +17,8 @@ type Props = {
   onAdd: (edit: (character: StudioCharacter) => PlacesEdit & { key: string }, hours: Hours) => void;
   /** the card of a place */
   onShow: (place: StudioCharacterPlace) => void;
+  /** takes a place out of the list */
+  onRemove: (place: StudioCharacterPlace) => void;
   /** the place whose card is open */
   open?: string;
   /** a tile is clicked on the map (only where there is one) */
@@ -29,7 +31,7 @@ const TimeField = ({ label, value, onChange }: { label: string; value: number; o
 const LINE: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', margin: '6px 0' };
 
 /** The strip of one person with what can be done to it (Habitat H3.2b) */
-export const TheirDay = ({ character, source, minute, onEdit, onAdd, onShow, open, onPickTile }: Props) => {
+export const TheirDay = ({ character, source, minute, onEdit, onAdd, onShow, onRemove, open, onPickTile }: Props) => {
   const { data } = source;
   const [chosen, setChosen] = useState<number | undefined>();
   const day = useMemo(() => dayOf(character, source), [character, source]);
@@ -41,13 +43,13 @@ export const TheirDay = ({ character, source, minute, onEdit, onAdd, onShow, ope
       <HourMarks />
       {day.along && <div className="muted">They come along with the player: their places do not count meanwhile.</div>}
       {!block && !day.along && <div className="muted">Drag an edge to change the hours; click a part to see it, or to put {data.speakerName(character.dbSymbol)} somewhere else for a while.</div>}
-      {block && <Chosen key={`${block.from}${block.place?.key}`} {...{ character, source, minute, onEdit, onShow, open, onPickTile, block }} onAdd={(edit, hours) => (onAdd(edit, hours), setChosen(hours.from))} />}
+      {block && <Chosen key={`${block.from}${block.place?.key}`} {...{ character, source, minute, onEdit, onShow, onRemove: (gone: StudioCharacterPlace) => (setChosen(undefined), onRemove(gone)), open, onPickTile, block }} onAdd={(edit, hours) => (onAdd(edit, hours), setChosen(hours.from))} />}
     </div>
   );
 };
 
 /** One part of the day: its hours, and somebody somewhere else for a part of them */
-const Chosen = ({ character, source, minute, onEdit, onAdd, onShow, open, onPickTile, block }: Props & { block: DayBlock }) => {
+const Chosen = ({ character, source, minute, onEdit, onAdd, onShow, onRemove, open, onPickTile, block }: Props & { block: DayBlock }) => {
   const { data, projectData } = source;
   const { place } = block;
   const hours = hoursOfWhen(place?.when ?? null, data);
@@ -69,12 +71,19 @@ const Chosen = ({ character, source, minute, onEdit, onAdd, onShow, open, onPick
       <div style={{ ...LINE, marginTop: 0 }}>
         <strong style={{ flex: 1 }}>{place ? placeName(character, place, projectData, data) : 'Nowhere'}</strong>
         <span>{hoursText(block.from, block.to)}</span>
-        {place && open !== place.key && (
-          <button type="button" onClick={() => onShow(place)}>
-            Open this place
-          </button>
-        )}
       </div>
+      {place && (
+        <div style={LINE}>
+          {open !== place.key && (
+            <button type="button" onClick={() => onShow(place)}>
+              Open this place
+            </button>
+          )}
+          <button type="button" className="danger" title="Takes it out of their list of places" onClick={() => onRemove(place)}>
+            Remove this place
+          </button>
+        </div>
+      )}
       {place && hours && (
         <div style={LINE}>
           <span className="muted">Its hours: from</span>

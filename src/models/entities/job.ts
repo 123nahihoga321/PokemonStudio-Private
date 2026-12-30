@@ -138,3 +138,9 @@ export const mapJobTexts = (jobs: StudioJob[], map: (id: number) => number): Stu
     });
     return copy as StudioJob;
   });
+
+/** Someone who blocks the path and leaves once it is free: when. undefined when they do not (H2.2) */
+export const leavesWhen = (jobs: StudioJob[], place = '') => {
+  const job = jobs.find((entry): entry is JobOf<'blocks'> => entry.kind === 'blocks' && (!entry.place || entry.place === place));
+  return job?.after === 'leaves' ? job.until ?? undefined : undefined;
+};

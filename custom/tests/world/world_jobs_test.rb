@@ -176,6 +176,8 @@ def frame
   $game_map.update
   $game_system.map_interpreter.update
   $game_player.update
+  World::Routines.frame # people who walk to their place, or away (Scene_Map#update_map_logic)
+  World::Ways.frame
   $game_temp.transition_processing = false
   return unless $game_temp.player_transferring
 
@@ -370,9 +372,9 @@ new_game
 quietly { enter(12, 8, 14, 8); press_a(60) }
 check('someone in the way without an area says their words', words == ['You cannot pass.'])
 quietly { set_state('verdale.attack_over', true); frames(60) }
-check('they stay while the player looks', here?(placed(12)) && placed(12).x == 8)
-quietly { press_a(120) }
-check('talking makes them step aside', words == ['Ahoy'] && [placed(12).x, placed(12).y] != [8, 13] && placed(12).y == 13)
+check('they stay for a moment', here?(placed(12)))
+quietly { frames(1200) }
+check('... then they walk away, in front of the player (H3.3)', !here?(placed(12)) && !World::Places.on_screen?(placed(12).x, placed(12).y))
 quietly { enter(13, 5, 5); enter(12, 8, 14, 8) }
 check('... next time they have left', !here?(placed(12)))
 new_game

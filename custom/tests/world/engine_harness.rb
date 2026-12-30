@@ -38,6 +38,8 @@ module Yuki
       def passable?(*) = false
       def test_warp = nil
       def from_center_map?(*) = true
+      # a map's file (World::Ways looks at maps that are not shown): walls and older events
+      def load_map_data(map_id) = Tiles.new(($ground[map_id] || ['.'])[0].size, ($ground[map_id] || ['.']).size, Ground.new($ground[map_id] || ['.']), 1, $older_events&.[](map_id) || {})
     end
   end
   module Particles
@@ -64,7 +66,9 @@ end
 Ground = Struct.new(:rows) do
   def [](x, y, z) = y.negative? || x.negative? || rows[y].nil? || rows[y][x].nil? ? nil : (z.zero? ? { '#' => 2, '=' => 3 }.fetch(rows[y][x], 1) : 0)
 end
-Tiles = Struct.new(:width, :height, :data, :tileset_id)
+Tiles = Struct.new(:width, :height, :data, :tileset_id, :events)
+$data_tilesets = { 1 => Struct.new(:passages, :priorities).new([0, 0, 15, 143], [5, 0, 0, 0]) }
+$data_system_tags = { 1 => [0, 0, 0, 0] }
 def debug? = false
 def log_error(*) = nil
 def log_debug(*) = nil

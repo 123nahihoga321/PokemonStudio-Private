@@ -22,7 +22,9 @@ export const CHARACTER_PLACE_VALIDATOR = z.object({
   movement: EVENT_STATE_MOVEMENT_VALIDATOR.nullable().default(null),
   /** what they do here (H3.1); absent: movement says how they move */
   activity: ACTIVITY_VALIDATOR.optional(),
-  /** how they come here from another place on this map: absent = they walk, in front of the player */
+  /** how they come here from another place: absent = they walk, in front of the player (on this map: H3.1; through doors and over borders: H3.3) */
   comes: z.literal('unseen').optional(),
+  /** a spot of this map by which they come here from another map and leave again (H3.3); absent: through doors and over borders */
+  by: z.string().optional(),
 });
 export type StudioCharacterPlace = z.infer<typeof CHARACTER_PLACE_VALIDATOR>;
