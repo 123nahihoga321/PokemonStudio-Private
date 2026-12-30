@@ -1,6 +1,6 @@
 # Habitat H3 — Schedules: people with a day of their own
 
-Status: **spec written and answered 2026-12-30 (section 12). H3.1 built and tested the same day, waiting for the owner's playtest: section 13 says how it was built and what differs. H3.2 to H3.4 are not built.**
+Status: **spec written and answered 2026-12-30 (section 12). H3.1 built and tested the same day, playtested OK by the owner the same day: section 13. H3.2a (the clock and resting) built and tested 2026-12-30, waiting for the owner's playtest: section 14. H3.2b, H3.3 and H3.4 are not built.**
 Four parts, each with a playtest: H3.1 what people do where they are, and walking to the next place; H3.2 the clock and the day; H3.3 through doors and over borders; H3.4 crowds.
 Follows H2 (`H2_MAP_VIEW.md`: places, spots, areas, jobs) and H5 (`H5_CUTSCENES.md`: the search for ways, borrowed people, poses, coming along).
 
@@ -253,3 +253,41 @@ Two patches (fork: new file 823 and small hooks in 806, 810, 811, 818, 820; no P
 6. Start a scene with somebody who is on a round. Does the round go on afterwards?
 7. Save in the middle of a round, load. Win a battle next to one.
 8. A town with as many people as you would like to have: F8. Does it stay at 60?
+
+## 14. H3.2a as built (2026-12-30)
+Two patches (fork: new file 824 and small changes in 805, 806, 811, 812, 818 and Studio2PSDK; no PSDK core file; Studio). The clock window, "It is … now", "Time stands still / goes on", "Rest or wait here", the hour in the menu.
+What differs from section 4, or was decided while building:
+- **No file of its own:** the clock is the part `clock` of `worldStateIds.json`, beside the other settings of a project (journal titles, days away). A project without it is given the usual clock when it is opened (`giveClock.ts`, which also removes `psdk.dat`);
+  the button says "New: a day takes 2 h" until one has looked.
+- **The window opens from a button above the map** (🕗 Clock), as the day strip comes with H3.2b.
+- **The clock window decides also for a game that was saved before.** Only the first hour and day are for new games.
+- **Colours off still leaves morning and night working:** switch 10 is always on, the tint is neutral. The problem "time of day while the colours are off" (section 7) is not needed.
+- **"During scenes" includes talks** and everything else that runs through Studio's own interpreter commands; not old RPG Maker events, which may be waiting for an hour.
+- **A jump passes each midnight as the clock would** (PSDK's own calendar, days counted, meters, time limits, Pokérus), berries grow by the minutes, wild groups are read anew once. **The hours in between are not lived through:** a situation "it is night" does not notice a night that was slept
+  through, or its scene would play in the morning.
+- "It is night now" does nothing when it is night already; "the next morning" is never now. An hour that is over today is tomorrow's.
+- While time stands still the story can still set it; then it stands again.
+- **The price is taken before the scene before.** A talk with an innkeeper: her line first, then the question. With a shop or a healer on the same person resting is never offered (Studio says so).
+- **Three own texts** (question, not possible, cannot pay); without them the game's own, in English and French, said by nobody. The price is added to the question, or stands where `{price}` is written; the money window is shown.
+- "Heals half" does not wake anybody who has fainted. "The player wakes up here after losing" is a box, as with the healer.
+- The scenes before and afterwards are scenes of World › Scenes; ▶ starts the game beside the bed. One that begins with a dark screen or "Go to" keeps the screen dark.
+- "Play from here" behind a step that moves the time: it is that late, and everybody is where they are then.
+- PSDK counts one frame more than it says for a minute; ours is exact, so a day of 2 hours takes 2 hours.
+- Found and repaired in Studio: with Studio's real kind of state the card of something just placed did not open (`useMapView`, `made`).
+- Left for H3.2b: hour and time of day as one fact in "As if" (they already follow the clock window's hours), and the problems that need the day.
+
+**Tested:** `world_clock_test.rb` (60 checks with Ruby 3.0, PSDK's own clock, berries, player, map and menu): among them 60 random jumps compared with a clock that ran there minute by minute, and what Studio saved. A jump over a day with 60 berry trees: about 12 ms. `custom/tests/map/clock.mjs`: 20 checks with mouse
+and keyboard; `render/clock.mjs`: 10. **Not tested:** inside PSDK's game window, the look of the box in the menu, the money window beside the question, real tints, a real wild group "Night".
+
+## Playtest H3.2a
+1. Open your project: what does the button above the map say? Look at the clock window. Is anything unclear?
+2. Start a **new game** (not "Play from here"): is it 08:00 on Monday, and morning? Open the menu: the hour, top left.
+3. Put a bed in a room and sleep. Colours outside, people, the hour, your Pokémon.
+4. Make it cost money and try it with too little. Then give it "Only when" and words of your own for "not possible".
+5. A bench as a place to wait: at noon, and late in the evening.
+6. An innkeeper: "Does" › "Rest or wait here", with her own question and `{price}`.
+7. A scene afterwards ("somebody was here in the night"). Then one before.
+8. In a scene: "Time stands still", let the player walk about, "Time goes on" later. Does the hour stop, and is the bed refused meanwhile?
+9. A line with the Then "It is … now: evening", while somebody with two places (morning, evening) is in view.
+10. Load an **old save**: the hour is as it was, and everything else works.
+11. A wild group that is active at "Night": sleep until night at a place where you may, then walk through the grass.

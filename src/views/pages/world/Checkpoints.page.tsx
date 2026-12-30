@@ -12,6 +12,7 @@ import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
 import { CommitInput, TextField, WorldBoundary, WorldSection, WorldShell } from '@components/worldLogic/WorldShell';
 import { useWorldLogicData, type WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { useCheckpoints, type Checkpoints } from '@hooks/useCheckpoints';
+import { useClock } from '@hooks/useClock';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { canBeSet, checkpointTitle, describeFacts, factId, situationOf, startOf, withFact } from '@utils/checkpoints/checkpointFacts';
 import { checkpointProblems } from '@utils/checkpoints/checkpointProblems';
@@ -80,11 +81,12 @@ const OneCheckpoint = ({ checkpoint, checkpoints, data, onOpen, onChoose }: OneP
   const [{ projectData }, setState] = useGlobalState();
   const navigate = useNavigate();
   const { write, remove, create, play, saves } = checkpoints;
+  const { clock } = useClock();
   const { place, player, party, facts, save, taken } = checkpoint;
   const quests = projectData.quests ?? {};
   const change = (changes: Partial<StudioCheckpoint>) => write({ ...checkpoint, ...changes });
   const setFact = (id: string, value: FactValue | undefined) => {
-    if (value !== undefined) return change({ facts: withFact(facts, id, value) });
+    if (value !== undefined) return change({ facts: withFact(facts, id, value, {}, clock) });
     const dropped = id === 'time' || id === 'period' ? ['time', 'period'] : [id];
     return change({ facts: Object.fromEntries(Object.entries(facts).filter(([key]) => !dropped.includes(key))) });
   };
@@ -257,7 +259,7 @@ const OneCheckpoint = ({ checkpoint, checkpoints, data, onOpen, onChoose }: OneP
           onAdd={(ids) => {
             const known = situationOf(checkpoint);
             const added = describeFacts(ids.filter((id) => facts[id] === undefined), data, quests);
-            change({ facts: added.reduce((all, fact) => withFact(all, fact.id, known[fact.id] ?? likely(fact)), facts) });
+            change({ facts: added.reduce((all, fact) => withFact(all, fact.id, known[fact.id] ?? likely(fact), {}, clock), facts) });
           }}
         />
       </WorldSection>

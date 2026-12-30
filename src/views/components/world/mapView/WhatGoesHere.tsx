@@ -1,13 +1,13 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StudioCharacter } from '@modelEntities/character';
 import { addSpot, placeCharacter, placeEvent, placePerson, placeSign, type Tile } from '@utils/map/mapEdits';
-import { placeDoor, placeItem, placeTrainer } from '@utils/map/mapJobs';
+import { placeDoor, placeItem, placeRest, placeTrainer } from '@utils/map/mapJobs';
 import { activePlace } from '@utils/map/mapThings';
 import { describeCondition } from '@components/world/event/commands/world/worldCommandSummary';
 import type { MapView } from './useMapView';
 import { Sprite } from './Sprite';
 
-type Group = 'Person' | 'Door' | 'Item' | 'Trainer' | 'Sign' | 'Event' | 'Spot';
+type Group = 'Person' | 'Door' | 'Item' | 'Trainer' | 'Sign' | 'Place to rest' | 'Event' | 'Spot';
 type Choice = { id: string; group: Group; label: string; hint?: string; sprite?: string; run: () => void };
 
 const GROUPS: { group: Group; icon: string; hint: string }[] = [
@@ -16,9 +16,12 @@ const GROUPS: { group: Group; icon: string; hint: string }[] = [
   { group: 'Item', icon: '🎒', hint: 'on the ground, to see or hidden' },
   { group: 'Trainer', icon: '⚔', hint: 'someone from Database › Trainers who wants to fight' },
   { group: 'Sign', icon: '🪧', hint: 'words on a board, a wall, a book' },
+  { group: 'Place to rest', icon: '🛏', hint: 'a bed, a bench, a campfire: the time passes' },
   { group: 'Event', icon: '⚙', hint: 'an event graph, for one-off moments' },
   { group: 'Spot', icon: '⚑', hint: 'a named tile, for places of characters and memory' },
 ];
+/** Things without a list of their own, and the words they are found by */
+const FOUND_BY: Partial<Record<Group, string[]>> = { Door: ['door'], Sign: ['sign'], Spot: ['spot'], 'Place to rest': ['place to rest', 'rest', 'bed', 'bench', 'campfire', 'sleep', 'wait'] };
 const SYMBOL = /^[a-z_][a-z0-9_]+$/;
 const toSymbol = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^(\d)/, '_$1').replace(/_+$/, '');
 /** Rows shown at once; typing finds the rest */
@@ -86,17 +89,18 @@ export const WhatGoesHere = ({ view, tile, at, onClose, onDrawArea, onPickTarget
   }, [projectData, data, holds, map, tile]);
 
   const sign = () => done((draft) => placeSign(draft, map.dbSymbol, tile));
+  const rest = () => done((draft) => placeRest(draft, map.dbSymbol, tile));
   const spot = (name = 'spot') => done((draft) => addSpot(draft, map.dbSymbol, tile, name));
   const door = () => {
     let id: string | undefined;
     done((draft) => (id = placeDoor(draft, map.dbSymbol, tile)));
     if (id) onPickTarget(id);
   };
-  const pickGroup = (next: Group) => (next === 'Door' ? door() : next === 'Sign' ? sign() : next === 'Spot' ? spot() : setGroup(next));
+  const pickGroup = (next: Group) => (next === 'Door' ? door() : next === 'Sign' ? sign() : next === 'Place to rest' ? rest() : next === 'Spot' ? spot() : setGroup(next));
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = choices.filter((choice) => (!group || choice.group === group) && words.every((word) => `${choice.label} ${choice.id} ${choice.hint}`.toLowerCase().includes(word)));
   const listing = !!group || !!words.length;
-  const extras = words.length && !group ? GROUPS.filter((entry) => (entry.group === 'Door' || entry.group === 'Sign' || entry.group === 'Spot') && entry.group.toLowerCase().startsWith(words[0])) : [];
+  const extras = words.length && !group ? GROUPS.filter((entry) => (FOUND_BY[entry.group] ?? []).some((word) => word.startsWith(words[0]))) : [];
   const symbol = toSymbol(query);
   const makes = SYMBOL.test(symbol) && (!group || group === 'Person');
   const taken = (collection: 'characters' | 'characterTypes') => !!projectData[collection]?.[symbol];

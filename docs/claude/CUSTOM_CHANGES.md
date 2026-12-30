@@ -87,6 +87,8 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_813_World_Meters.rb`, `814` (H4.4) | a situation's `scene`; name of the menu button; `World::Journal.anything?` |
 | `scripts/4_Systems_823_World_Routines.rb` (new, H3.1), `script_index.txt` (after 822) | `World::Routines`: strolls, rounds, poses, the way to the next place, making way for the player; `RoutinesCompiler`; `Paths.standable?`. Alias on `Scene_Map#update_map_logic`; adds its part to `Elsewhere::PARTS` |
 | 806, 810, 811, 818, 820 (H3.1) | `Placement#activity`; `CharacterPlace#activity`, `#comes`, `#held` (outside the Struct fields); `Places.settle` lets people walk in view, `crossing` keeps a round; nobody blocks while underway; `Stage.borrow` takes over a pose, `place_at` notes which place held; `Game_Character#update` rests PSDK's own walking for them |
+| `scripts/4_Systems_824_World_Clock.rb` (new, H3.2a), `script_index.txt` (after 823) | `World::Clock` (settings, first hour, `set`, waiting during scenes), `World::Rest`; `Interpreter#world_rest`; aliases on `Yuki::TJN` (`update`, `one_minute`, `current_time_set`, `change_tone`) and `GamePlay::Menu` (`create_graphics`, `update_graphics`, `visible=`, `fade_out`) |
+| 805, 806, 811, 812, 818, `tools/Studio2PSDK.rb` (H3.2a) | effects `time`, `clock`; save version 8 (`clock_started`); job and thing `rest`; checkpoints ask `World::Clock` for the hours; "Play from here" moves the time; `:world_clock` in psdk.dat |
 | `scripts/4_Systems_890_Speed_Check.rb` (new, speed check 2026-12-27), `script_index.txt` | `SpeedCheck` (F8 in debug mode: walkers in steps, timings, `speed_check.txt`); alias on `Scene_Map#update` (times the game's work) |
 
 ## A. Story events and quest graph (removed in H4.4)
@@ -449,6 +451,19 @@ Spec and how it was built: `milestones/H3_SCHEDULES.md`, sections 2, 3 and 13. F
 | `stageStart.ts` | The stage shows people in the pose of their place |
 | Tests | `map/routines.mjs`, `world/world_routines_test.rb`, `world/routines_studio.rb` |
 
+## FF. Habitat H3.2a: the clock and resting (2026-12-30)
+Spec and how it was built: `milestones/H3_SCHEDULES.md`, sections 4 and 14. Fork: file 824 and the line marked H3.2a above.
+| File | Purpose |
+|---|---|
+| `src/models/entities/clock.ts` (new), `worldState.ts` | The clock and its usual values, hours of the parts of the day; `clock` of `worldStateIds.json` |
+| `src/backendTasks/giveClock.ts` (new), `readProjectData.ts` | A project without a clock is given one when it is opened |
+| `src/hooks/useClock.ts`, `src/views/components/world/clock/ClockWindow.tsx` (new), `MapView.page.tsx` | The clock window and its button |
+| `job.ts`, `mapJobs.ts`, `jobProblems.ts`, `mapProblems.ts`, `mapThings.ts` | The job and thing `rest`, its two presets, problems |
+| `mapView/RestForm.tsx` (new), `JobCards.tsx`, `ThingCard.tsx`, `WhatGoesHere.tsx`, `MapNodes.tsx`, `MapSidePanel.tsx` | Its form, card and entry in the menu of a tile |
+| `worldLogic.ts`, `EffectEditor.tsx`, `worldCommandSummary.ts`, `stepLabels.ts`, `scenePlay.ts` | The changes `time` and `clock`, in every Then and as steps of a scene |
+| `questUsage.ts`, `checkpointFacts.ts`, `useMapView.ts` | Beds play scenes; "As if" by the clock's hours; the card of something just placed opens |
+| Tests | `map/clock.mjs`, `render/clock.mjs`, `world/world_clock_test.rb`, `world/clock_studio.rb` |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - Milestone 1 playtest passed 2026-12-25; benchmarks ran on a faster CPU than the target.
@@ -497,4 +512,4 @@ Why and how: `milestones/H5_CUTSCENES.md`, section 26.
 | Tests | `render/sound_lengths.mjs` (new), `render/together.tsx`, `scenes/together.mjs`, `world/world_together_test.rb`, `world/together_studio.rb` |
 
 ## Next
-H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was built the same day and waits for its playtest (`milestones/H3_SCHEDULES.md`, section 13). Next after it: H3.2a. Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built the same day and waits for its playtest (`milestones/H3_SCHEDULES.md`, section 14). Next after it: H3.2b, the day strip. Order after H5: HANDOFF.md, "Order agreed 2026-12-28".

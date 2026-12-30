@@ -1,5 +1,5 @@
 import { zoneSubject, type StudioEventPlacement } from '@modelEntities/eventPlacements';
-import { jobOf, type StudioJob, type StudioWare } from '@modelEntities/job';
+import { jobOf, type JobOf, type StudioJob, type StudioWare } from '@modelEntities/job';
 import type { StudioMap } from '@modelEntities/map';
 import type { StudioCondition } from '@modelEntities/worldLogic';
 import type { ProjectData } from '@src/GlobalStateProvider';
@@ -35,14 +35,34 @@ export const doorProblems = (placement: StudioEventPlacement, { projectData, dat
   if (back && back.door === placement.uid && (outside(map, front) || isWall(map, front.x, front.y))) add('Whoever comes out of this door lands in a wall: turn it with the arrows.');
 };
 
+const outOfReach = (placement: StudioEventPlacement, map: StudioMap) =>
+  [2, 4, 6, 8].map((direction) => inFront({ ...placement, direction })).every((tile) => outside(map, tile) || isWall(map, tile.x, tile.y));
+
 export const itemProblems = (placement: StudioEventPlacement, sprite: boolean, { projectData, map, add }: Context) => {
   const job = jobOf(placement.behaviours, 'item');
   if (!job) return;
   if (!job.item) add('Pick the item.');
   else if (!projectData.items?.[job.item]) add(`The item ${job.item} was deleted.`);
   if (!job.hidden && !sprite) add('It cannot be seen: choose its look, or make it hidden.');
-  const around = [2, 4, 6, 8].map((direction) => inFront({ ...placement, direction }));
-  if (around.every((tile) => outside(map, tile) || isWall(map, tile.x, tile.y))) add('No tile next to it can be walked on: nobody can pick it up.');
+  if (outOfReach(placement, map)) add('No tile next to it can be walked on: nobody can pick it up.');
+};
+
+/** A bed, a bench, an innkeeper (H3.2a) */
+export const restProblems = (job: JobOf<'rest'>, { projectData, add, question }: Context) => {
+  question(job.when, 'Rest, only when');
+  if (!job.until.length) add('Rest: say until when.');
+  if (job.price && 'item' in job.price) {
+    if (!job.price.item) add('Rest: pick the item it costs.');
+    else if (!projectData.items?.[job.price.item]) add(`Rest: the item ${job.price.item} was deleted.`);
+  }
+  [job.before, job.after].forEach((scene) => scene && !projectData.conversations?.[scene] && add(`Rest: it plays the scene ${scene}, which does not exist.`));
+};
+/** The same for a thing, which also has to be within reach */
+export const restThingProblems = (placement: StudioEventPlacement, context: Context) => {
+  const job = jobOf(placement.behaviours, 'rest');
+  if (!job) return;
+  restProblems(job, context);
+  if (outOfReach(placement, context.map)) context.add('No tile next to it can be walked on: nobody can use it.');
 };
 
 export const wareProblems = (wares: StudioWare[], projectData: ProjectData, data: WorldLogicData, add: Add) => {
@@ -88,6 +108,8 @@ export const jobProblems = (jobs: StudioJob[], who: { place: string; graph: bool
         return wareProblems(job.extras, projectData, data, add);
       case 'healer':
         return question(job.when, 'Healer, only when');
+      case 'rest':
+        return restProblems(job, { projectData, data, map, add, question });
       case 'blocks':
         if (job.place && job.place !== who.place) return undefined;
         question(job.until, 'Until');
@@ -103,6 +125,8 @@ export const jobProblems = (jobs: StudioJob[], who: { place: string; graph: bool
   });
   const works = jobs.filter((job) => job.kind === 'shop' || job.kind === 'healer');
   if (works.length > 1 && works.slice(0, -1).some((job) => 'when' in job && !job.when)) add('Of several shops and healers only the first that fits is used: the later ones never are.');
+  if (works.some((job) => 'when' in job && !job.when) && jobs.some((job) => job.kind === 'rest')) add('Whoever has a shop or heals does that when talked to: resting is never offered. Give the shop or the healer an “only when”.');
+  if (jobs.filter((job) => job.kind === 'rest').length > 1) add('Of several “Rest or wait here” only the first is used.');
   if (who.graph && jobs.length) add('Their event graph: a talk start there takes over from these jobs.', 'info');
 };
 

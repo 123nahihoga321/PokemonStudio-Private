@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { POSITIVE_OR_ZERO_INT } from './common';
-import { CONDITION_VALIDATOR } from './worldLogic';
+import { CONDITION_VALIDATOR, PERIODS } from './worldLogic';
 
 // Jobs (Habitat H2.2): what things and people on the map do besides talking. Things (one job, no person): sign, door, item.
-// People: trainer, shop, healer, blocks the path. A gift is a line (role "must", Then: give item), not a job.
+// People: trainer, shop, healer, blocks the path. Both: rest or wait here (H3.2). A gift is a line (role "must", Then: give item), not a job.
 // Stored as "behaviours" of a placement or a character; words are text ids in that map's or character's dialog file.
 // Runtime: World::JobsCompiler and World::Jobs in the PSDK fork (4_Systems_811_World_Jobs.rb).
 
@@ -85,18 +85,46 @@ const BLOCKS = z.object({
   place: z.string().default(''),
 });
 
-export const JOB_VALIDATOR = z.discriminatedUnion('kind', [SIGN, DOOR, ITEM, TRAINER, SHOP, HEALER, BLOCKS]);
+/** "Rest or wait here" (H3.2a): the player lets the time pass; World::Rest in 4_Systems_824_World_Clock.rb */
+const REST = z.object({
+  kind: z.literal('rest'),
+  /** until which parts of the day begin next */
+  until: z.array(z.enum(PERIODS)).default(['morning']),
+  /** only those that still come before midnight */
+  sameDay: z.boolean().default(false),
+  /** null = nothing */
+  price: z.union([z.object({ amount: z.number().int().min(1) }).strict(), z.object({ item: z.string(), count: z.number().int().min(1) }).strict()]).nullable().default(null),
+  heals: z.enum(['full', 'half', 'none']).default('full'),
+  /** scenes of World › Scenes: before the time moves, and afterwards */
+  before: z.string().default(''),
+  after: z.string().default(''),
+  ask: TEXT,
+  refused: TEXT,
+  poor: TEXT,
+  /** music effect in audio/me */
+  sound: z.string().default(''),
+  returnHere: z.boolean().default(false),
+  when: WHEN,
+});
+
+export const JOB_VALIDATOR = z.discriminatedUnion('kind', [SIGN, DOOR, ITEM, TRAINER, SHOP, HEALER, BLOCKS, REST]);
 export type StudioJob = z.infer<typeof JOB_VALIDATOR>;
 export type StudioJobKind = StudioJob['kind'];
 export type JobOf<K extends StudioJobKind> = Extract<StudioJob, { kind: K }>;
 
-export const THING_KINDS = ['sign', 'door', 'item'] as const;
+export const THING_KINDS = ['sign', 'door', 'item', 'rest'] as const;
 export type StudioThingKind = (typeof THING_KINDS)[number];
-export const PERSON_JOBS = ['trainer', 'shop', 'healer', 'blocks'] as const;
+export const PERSON_JOBS = ['trainer', 'shop', 'healer', 'blocks', 'rest'] as const;
 export type StudioPersonJobKind = (typeof PERSON_JOBS)[number];
 
 /** Fields of each job that hold a text id */
-export const JOB_TEXTS = { sign: [], door: ['locked'], item: [], trainer: ['before', 'again'], shop: [], healer: ['ask', 'after'], blocks: ['text'] } as const satisfies Record<StudioJobKind, readonly string[]>;
+export const JOB_TEXTS = { sign: [], door: ['locked'], item: [], trainer: ['before', 'again'], shop: [], healer: ['ask', 'after'], blocks: ['text'], rest: ['ask', 'refused', 'poor'] } as const satisfies Record<StudioJobKind, readonly string[]>;
+
+/** What a new place to rest is; everything can be changed afterwards */
+export const REST_PRESETS = {
+  bed: { until: ['morning'], sameDay: false, heals: 'full' },
+  wait: { until: [...PERIODS], sameDay: true, heals: 'none' },
+} satisfies Record<string, Pick<JobOf<'rest'>, 'until' | 'sameDay' | 'heals'>>;
 
 export const newJob = <K extends StudioJobKind>(kind: K, change: Partial<JobOf<K>> = {}): JobOf<K> => JOB_VALIDATOR.parse({ kind, ...change }) as JobOf<K>;
 export const jobOf = <K extends StudioJobKind>(jobs: StudioJob[] | undefined, kind: K): JobOf<K> | undefined => jobs?.find((job): job is JobOf<K> => job.kind === kind);

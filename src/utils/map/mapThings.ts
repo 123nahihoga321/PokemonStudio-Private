@@ -3,7 +3,7 @@ import type { StudioCharacter } from '@modelEntities/character';
 import type { StudioCharacterPlace } from '@modelEntities/characterPlace';
 import type { StudioEventState } from '@modelEntities/event/event';
 import { thingKind, type StudioEventPlacement, type StudioMapArea, type StudioMapRect, type StudioMapSpot } from '@modelEntities/eventPlacements';
-import { type JobOf, type StudioJob } from '@modelEntities/job';
+import { THING_KINDS, type JobOf, type StudioJob } from '@modelEntities/job';
 import type { StudioMap } from '@modelEntities/map';
 import type { StudioMapLink, StudioMapLinkCardinal } from '@modelEntities/mapLink';
 import type { StudioCondition } from '@modelEntities/worldLogic';
@@ -23,23 +23,25 @@ export type SignThing = Base & { kind: 'sign'; placement: StudioEventPlacement }
 /** A door or an item on the ground: a thing with one job (H2.2) */
 export type DoorThing = Base & { kind: 'door'; placement: StudioEventPlacement; job: JobOf<'door'> };
 export type ItemThing = Base & { kind: 'item'; placement: StudioEventPlacement; job: JobOf<'item'> };
+/** A bed, a bench, a campfire (H3.2a) */
+export type RestThing = Base & { kind: 'rest'; placement: StudioEventPlacement; job: JobOf<'rest'> };
 export type EventThing = Base & { kind: 'event'; placement: StudioEventPlacement };
 export type CharacterThing = Base & { kind: 'character'; character: StudioCharacter; place: StudioCharacterPlace; order: number };
 export type SpotThing = Base & { kind: 'spot'; spot: StudioMapSpot };
 export type AreaThing = Base & { kind: 'area'; area: StudioMapArea };
 /** RPG Maker events: shown, changed in their own editor */
 export type OldThing = Base & { kind: 'old'; sprite: string; about: string };
-export type MapThing = PersonThing | SignThing | DoorThing | ItemThing | EventThing | CharacterThing | SpotThing | AreaThing | OldThing;
-export type StandingThing = PersonThing | SignThing | DoorThing | ItemThing | EventThing | CharacterThing;
+export type MapThing = PersonThing | SignThing | DoorThing | ItemThing | RestThing | EventThing | CharacterThing | SpotThing | AreaThing | OldThing;
+export type StandingThing = PersonThing | SignThing | DoorThing | ItemThing | RestThing | EventThing | CharacterThing;
 
 export const isZone = (thing: MapThing): thing is SpotThing | AreaThing => thing.kind === 'spot' || thing.kind === 'area';
 /** Somebody who can have something to do at their place (H3.1) */
 export const isDoer = (thing: MapThing | undefined): thing is PersonThing | EventThing | CharacterThing => thing?.kind === 'person' || thing?.kind === 'character' || thing?.kind === 'event';
-/** A sign, a door or an item: no person, no event graph */
-export const isThing = (thing: MapThing): thing is SignThing | DoorThing | ItemThing => thing.kind === 'sign' || thing.kind === 'door' || thing.kind === 'item';
+/** A sign, a door, an item or a place to rest: no person, no event graph */
+export const isThing = (thing: MapThing): thing is SignThing | DoorThing | ItemThing | RestThing => (THING_KINDS as readonly string[]).includes(thing.kind);
 export const isStanding = (thing: MapThing): thing is StandingThing => thing.kind !== 'old' && !isZone(thing);
 
-export const KIND_LABELS: Record<MapThing['kind'], string> = { person: 'Background person', sign: 'Sign', door: 'Door', item: 'Item', event: 'Event', character: 'Character', spot: 'Spot', area: 'Area', old: 'Older event' };
+export const KIND_LABELS: Record<MapThing['kind'], string> = { person: 'Background person', sign: 'Sign', door: 'Door', item: 'Item', rest: 'Place to rest', event: 'Event', character: 'Character', spot: 'Spot', area: 'Area', old: 'Older event' };
 
 /** Named characters who have a place on the map, one thing per place there */
 const characterThings = (projectData: ProjectData, map: StudioMap, data: WorldLogicData): CharacterThing[] =>
@@ -62,6 +64,7 @@ export const mapThings = (projectData: ProjectData, map: StudioMap, data: WorldL
       return { ...base, kind: 'door', job, name: to ? `Door to ${data.mapName(to.map.id)}` : 'Door' };
     }
     if (thingKind(placement) && job.kind === 'item') return { ...base, kind: 'item', job, name: `${job.item ? data.itemName(job.item) : 'Item'}${job.count > 1 ? ` × ${job.count}` : ''}${job.hidden ? ' (hidden)' : ''}` };
+    if (thingKind(placement) && job.kind === 'rest') return { ...base, kind: 'rest', job, name: job.sameDay ? 'Place to wait' : 'Place to rest' };
     if (placement.who) {
       const trainer = placement.behaviours.find((entry): entry is JobOf<'trainer'> => entry.kind === 'trainer')?.trainer; // "Youngster Joey"
       return { ...base, kind: 'person', name: [data.speakerName(placement.who), trainer && data.trainerName(trainer)].filter(Boolean).join(' ') };

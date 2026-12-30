@@ -1,3 +1,4 @@
+import { hoursOf, middleOf, periodAt, type StudioClock } from '@modelEntities/clock';
 import type { CheckpointStart, StudioCheckpoint, StudioCheckpointPlace } from '@modelEntities/checkpoint';
 import type { StudioMemoryKey, StudioMemoryQuestion, StudioConditionLeaf } from '@modelEntities/worldLogic';
 import type { StudioQuest } from '@modelEntities/quest';
@@ -70,18 +71,16 @@ export const canBeSet = (id: string) => !/^(chance|script|map|inside)(:|$)/.test
 
 // ---- hour and time of day go together ------------------------------------------------------------------------------------------
 
-/** PSDK's default hours (Yuki::TJN::TIME); a game with other hours is still right: the hour decides there */
-export const periodAt = (clock: string) => {
-  const hour = Number(clock.split(':')[0]);
-  return hour >= 22 || hour < 7 ? 'night' : hour < 11 ? 'morning' : hour < 19 ? 'day' : 'evening';
-};
-const MIDDLE: Record<string, string> = { morning: '09:00', day: '12:00', evening: '20:00', night: '22:00' };
-
-/** A changed fact, and what follows from it. under: what is true where the situation says nothing (the checkpoint) */
-export const withFact = (situation: Situation, id: string, value: FactValue, under: Situation = {}): Situation => {
+/**
+ * A changed fact, and what follows from it
+ * @param under what is true where the situation says nothing (the checkpoint)
+ * @param clock the game's clock: at which hours the parts of the day begin
+ */
+export const withFact = (situation: Situation, id: string, value: FactValue, under: Situation = {}, clock?: StudioClock): Situation => {
+  const hours = hoursOf(clock);
   const next = withKnowledge(situation, id, value, under);
-  if (id === 'time') next.period = periodAt(String(value));
-  if (id === 'period' && (situation.time === undefined || periodAt(String(situation.time)) !== value)) next.time = MIDDLE[String(value)] ?? '12:00';
+  if (id === 'time') next.period = periodAt(String(value), hours);
+  if (id === 'period' && (situation.time === undefined || periodAt(String(situation.time), hours) !== value)) next.time = middleOf(String(value), hours);
   return next;
 };
 

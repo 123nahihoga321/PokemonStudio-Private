@@ -77,7 +77,7 @@ const QUEST_STATE_LABELS: Record<string, string> = {
   rewarded: 'rewarded',
   failed: 'failed',
 };
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 type Props = { value: StudioCondition; onChange: (value: StudioCondition) => void; data: WorldLogicData; /** no "Save as a situation" */ unnamed?: boolean; /** situations that would lead back to themselves here */ without?: number[] };
 

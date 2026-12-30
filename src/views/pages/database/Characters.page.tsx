@@ -247,11 +247,12 @@ const DoesSection = ({ character }: { character: StudioCharacter }) => {
     if (job.kind === 'trainer') return `fights as ${job.trainer ? data.trainerName(job.trainer) : '?'}${job.sight ? `, sees ${job.sight} tiles` : ', when talked to'}${job.rematch ? ', rematch' : ''}`;
     if (job.kind === 'shop') return `sells: ${data.shops.find((shop) => shop.id === job.shop)?.label ?? 'things of their own'}`;
     if (job.kind === 'healer') return 'heals the party';
+    if (job.kind === 'rest') return `offers to stay${job.price ? ('amount' in job.price ? ` for ${job.price.amount} money` : ` for ${job.price.count} ${data.itemName(job.price.item)}`) : ''}`;
     if (job.kind === 'blocks') return `blocks the path${job.until ? ` until ${describeCondition(job.until, data)}` : ''}`;
     return job.kind;
   };
   return (
-    <WorldSection title="Does" hint="Trainer, shop, healer, blocking the path: on their card on the map, under Does.">
+    <WorldSection title="Does" hint="Trainer, shop, healer, a bed for the night, blocking the path: on their card on the map, under Does.">
       {character.behaviours.map((job, i) => (
         <div key={i}>{words(job)}</div>
       ))}

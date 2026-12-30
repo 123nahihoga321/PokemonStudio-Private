@@ -124,6 +124,10 @@ export const describeEffect = (effect: StudioEffect, data: WorldLogicData): stri
       return 'get the Pokédex';
     case 'heal_party':
       return 'heal the party';
+    case 'time':
+      return `it is ${effect.to === 'next_morning' ? 'the next morning' : effect.to} now`;
+    case 'clock':
+      return effect.do === 'stop' ? 'time stands still' : 'time goes on';
     case 'emit':
       return `signal ${effect.signal}`;
     case 'script':

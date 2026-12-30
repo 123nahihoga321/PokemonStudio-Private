@@ -15,12 +15,13 @@ import { withBarkLines } from '@utils/lines/lineEdits';
 import {
   changeArea, changePlace, changeSpot, makeSimple, moveThings, placeCharacter, plainAppearance, removeThings, reorderPlace, simplePersonOf, turnThings,
 } from '@utils/map/mapEdits';
-import { arrivalOf } from '@utils/map/mapJobs';
+import { arrivalOf, changeJob } from '@utils/map/mapJobs';
 import { zoneUsage } from '@utils/map/mapProblems';
-import { isThing, isWall, KIND_LABELS, type AreaThing, type CharacterThing, type DoorThing, type EventThing, type ItemThing, type MapThing, type OldThing, type PersonThing, type SignThing, type SpotThing } from '@utils/map/mapThings';
+import { isThing, isWall, KIND_LABELS, type AreaThing, type CharacterThing, type DoorThing, type EventThing, type ItemThing, type MapThing, type OldThing, type PersonThing, type RestThing, type SignThing, type SpotThing } from '@utils/map/mapThings';
 import { Facing, LinesOf, Part, Problems, TryTalk } from './cardParts';
 import { DoorPart, ItemPart, JobsPart, useOpenPage } from './JobCards';
 import type { AreaTool } from './MapCanvas';
+import { RestForm } from './RestForm';
 import { MARKS } from './MapNodes';
 import { Sprite } from './Sprite';
 import { goThrough, speakersOf, type MapView } from './useMapView';
@@ -37,7 +38,7 @@ export const ThingCard = (props: Props) => {
   const { view, thing, onOpenEditor } = props;
   const look = view.looks.get(thing.id);
   const problems = view.problems.filter((problem) => problem.id === thing.id);
-  const turnable = thing.kind !== 'area' && thing.kind !== 'old' && thing.kind !== 'item';
+  const turnable = thing.kind !== 'area' && thing.kind !== 'old' && thing.kind !== 'item' && thing.kind !== 'rest';
   const remove = () => {
     view.change((draft) => removeThings(draft, [thing.id]));
     view.select([]);
@@ -62,6 +63,7 @@ export const ThingCard = (props: Props) => {
       {thing.kind === 'sign' && <SignCard {...props} thing={thing} />}
       {thing.kind === 'door' && <DoorCard {...props} thing={thing} />}
       {thing.kind === 'item' && <ItemCard {...props} thing={thing} />}
+      {thing.kind === 'rest' && <RestCard {...props} thing={thing} />}
       {thing.kind === 'character' && <CharacterCard {...props} thing={thing} />}
       {thing.kind === 'event' && <EventCard {...props} thing={thing} />}
       {thing.kind === 'spot' && <SpotCard {...props} thing={thing} />}
@@ -253,6 +255,30 @@ const ItemCard = ({ view, thing }: Props<ItemThing>) => {
           <div className="muted">The next item you place starts with the same look.</div>
         </Part>
       )}
+    </>
+  );
+};
+
+/** A bed, a bench, a campfire (H3.2a) */
+const RestCard = ({ view, thing }: Props<RestThing>) => {
+  const { placement, job } = thing;
+  const set = placementEdit(view, placement);
+  const owner = { map: view.map.dbSymbol, uid: placement.uid };
+  const change = (next: Partial<typeof job>) => view.change((draft) => changeJob(draft, owner, 0, next));
+  return (
+    <>
+      <Part title="Rest or wait here">
+        <RestForm view={view} owner={owner} index={0} job={job} set={change} />
+        <OptionalCondition label="Only when" none="At any time." value={job.when} onChange={(when) => change({ when })} data={view.data} />
+        <div className="muted" style={{ marginTop: 4 }}>The player uses it from the tile next to it.</div>
+      </Part>
+      <Part title="Here when">
+        <OptionalCondition label="Here when" none="Always here." value={placement.here} onChange={(here) => set({ here })} data={view.data} />
+      </Part>
+      <Part title="More">
+        <PlacedSprite view={view} placement={placement} none="none: it is part of the map picture" set={set} />
+        <Alias placement={placement} set={set} />
+      </Part>
     </>
   );
 };

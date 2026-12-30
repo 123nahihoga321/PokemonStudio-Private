@@ -16,11 +16,12 @@ import { addJob, changeJob, jobFile, removeJob, setJobText, shopFromCard, type J
 import { thingRef } from '@utils/map/mapEdits';
 import { Part } from './cardParts';
 import type { AreaTool } from './MapCanvas';
+import { RestForm } from './RestForm';
 import type { MapView } from './useMapView';
 import { WareList } from './WareList';
 
-export const JOB_LABELS: Record<StudioPersonJobKind, string> = { trainer: 'Trainer', shop: 'Shop', healer: 'Healer', blocks: 'Blocks the path' };
-export const JOB_ICONS: Record<StudioPersonJobKind, string> = { trainer: '⚔', shop: '🛒', healer: '✚', blocks: '⛔' };
+export const JOB_LABELS: Record<StudioPersonJobKind, string> = { trainer: 'Trainer', shop: 'Shop', healer: 'Healer', blocks: 'Blocks the path', rest: 'Rest or wait here' };
+export const JOB_ICONS: Record<StudioPersonJobKind, string> = { trainer: '⚔', shop: '🛒', healer: '✚', blocks: '⛔', rest: '🛏' };
 
 export const useOpenPage = () => {
   const [, setState] = useGlobalState();
@@ -55,7 +56,7 @@ const giftOf = (line: StudioLine) => line.then.find((effect) => effect.kind === 
 /** The order in which a talk goes, when there is more than words */
 const talkOrder = (jobs: StudioJob[]) => {
   const has = (kind: StudioPersonJobKind) => jobs.some((job) => job.kind === kind);
-  return [has('blocks') && 'blocks the path', has('trainer') && 'fights', 'says their words', has('shop') ? 'opens the shop' : has('healer') && 'heals'].filter(Boolean).join(' → ');
+  return [has('blocks') && 'blocks the path', has('trainer') && 'fights', 'says their words', has('shop') ? 'opens the shop' : has('healer') ? 'heals' : has('rest') && 'offers to stay'].filter(Boolean).join(' → ');
 };
 
 type PartProps = {
@@ -131,6 +132,7 @@ export const JobsPart = ({ view, owner, jobs, place = '', lines, onGift, onOpenL
                 {job.kind === 'trainer' && <TrainerForm {...form} job={job} />}
                 {job.kind === 'shop' && <ShopForm {...form} job={job} />}
                 {job.kind === 'healer' && <HealerForm {...form} job={job} />}
+                {job.kind === 'rest' && <RestForm {...form} job={job} />}
                 {job.kind === 'blocks' && <BlocksForm {...form} job={job} setTool={setTool} />}
                 {job.kind !== 'blocks' && <OptionalCondition label="Only when" none="Does this at any time." value={job.when} onChange={(when) => set({ when })} data={data} />}
               </>

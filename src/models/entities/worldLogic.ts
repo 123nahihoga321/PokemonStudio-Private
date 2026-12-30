@@ -39,6 +39,7 @@ export const asksWho = (ask: StudioFactAsk) => !(FACT_STATES as readonly string[
 export const FACT_CHANGES = ['hear', 'confirm', 'refute', 'tell', 'learn'] as const;
 export type StudioFactChange = (typeof FACT_CHANGES)[number];
 
+const TIME_TARGET = /^(([01]\d|2[0-3]):[0-5]\d|morning|day|evening|night|next_morning)$/;
 const TIME_RANGE = z.string().regex(/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/, 'Use HH:MM-HH:MM');
 
 export const CONDITION_LEAF_VALIDATOR = z.discriminatedUnion('kind', [
@@ -121,6 +122,9 @@ export const EFFECT_VALIDATOR = z.discriminatedUnion('kind', [
   // its button in the menu
   z.object({ kind: z.literal('pokedex') }),
   z.object({ kind: z.literal('heal_party') }),
+  // the clock (H3.2): "18:00", a part of the day (nothing happens when it is that already), or the next morning; always forward
+  z.object({ kind: z.literal('time'), to: z.string().regex(TIME_TARGET, 'Pick a time') }),
+  z.object({ kind: z.literal('clock'), do: z.enum(['stop', 'go']) }),
   z.object({ kind: z.literal('emit'), signal: z.string().regex(/^custom\.[a-z0-9_.]+$/, 'Custom signals start with custom.'), subject: z.string().optional() }),
   z.object({ kind: z.literal('script'), code: z.string() }),
 ]);
@@ -208,6 +212,10 @@ export const newEffect = (kind: StudioEffectKind, firstUid = 1): StudioEffect =>
     case 'pokedex':
     case 'heal_party':
       return { kind };
+    case 'time':
+      return { kind, to: 'night' };
+    case 'clock':
+      return { kind, do: 'stop' };
     case 'emit':
       return { kind, signal: 'custom.' };
     case 'script':

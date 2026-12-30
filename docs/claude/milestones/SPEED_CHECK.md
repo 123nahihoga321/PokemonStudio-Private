@@ -74,6 +74,10 @@ heap and a table of best costs found 20 of 25 paths in the time PSDK's search fo
 - schedules walk known routes between named spots, searched once and reused, with only local detours around blockers;
 - working limit: about 100 to 200 walking people per map, a few dozen of them on screen.
 
+## After H3.1 (owner's PC, 2026-12-30)
+Map 19, 48 × 96 tiles, 44 events, 1 linked map: 60 fps in every walking test. Game work a frame: the map as it is 2.29 ms; walkers over the whole map 25: 2.44, 50: 2.85, 100: 3.80, 200: 5.49 ms; on screen 25: 2.44, 50: 2.92 ms; slowest 1 % at most 21.9 ms.
+The two rows "finding paths" (25: 32.3 fps, 50: 26.0 fps) use PSDK's own pathfinding, which rounds, strolls and ways to the next place do not (`World::Paths`). There is no row for people on rounds yet: add one before crowds (H3.4).
+
 ## Tests (Claude)
 `custom/tests/world/world_speed_check_test.rb`: PSDK's own Game_Character, Game_Event and Game_Map with stubbed sprites:
 F8 only in debug mode, the nine steps and their walker counts, walkers only on walkable free tiles, on-screen walkers around

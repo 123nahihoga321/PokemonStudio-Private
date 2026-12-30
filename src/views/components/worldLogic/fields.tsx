@@ -211,6 +211,7 @@ export const NumberField = ({
   min,
   max,
   optional,
+  width = 80,
 }: {
   label: string;
   value: number | undefined;
@@ -218,12 +219,13 @@ export const NumberField = ({
   min?: number;
   max?: number;
   optional?: boolean;
+  width?: number;
 }) => (
   <input
     type="number"
     aria-label={label}
     title={label}
-    style={{ width: 80 }}
+    style={{ width }}
     value={value ?? ''}
     min={min}
     max={max}

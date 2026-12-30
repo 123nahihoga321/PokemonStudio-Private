@@ -41,6 +41,8 @@ export const STEP_LABELS: Record<StudioConversationBlockKind, { icon: string; na
 };
 /** Somebody comes along with the player, or stays behind: a change like others, but one about people */
 const ALONG = '👣';
+/** A change of the time (H3.2a) */
+const TIME = '🕗';
 export const SIDES: Record<number, string> = { 2: 'down', 4: 'left', 6: 'right', 8: 'up' };
 
 /** Colours the screen can take; all can be changed afterwards */
@@ -126,7 +128,7 @@ export const chipOf = ({ block, through }: Step, names: StepNames): { icon: stri
     case 'picture':
       return say(block.do === 'hide' ? 'picture away' : block.file || '?');
     case 'effects':
-      return say(block.effects.map((effect) => describeEffect(effect, data)).join(', ') || 'nothing yet', block.effects.length && block.effects.every(({ kind }) => kind === 'companion') ? ALONG : icon);
+      return say(block.effects.map((effect) => describeEffect(effect, data)).join(', ') || 'nothing yet', !block.effects.length ? icon : block.effects.every(({ kind }) => kind === 'companion') ? ALONG : block.effects.every(({ kind }) => kind === 'time' || kind === 'clock') ? TIME : icon);
     case 'go_to':
       return say(`${(block.to && names.place(block.to)) || '?'}${through === undefined ? '' : ', through black'}`);
     case 'battle':
@@ -241,6 +243,9 @@ export const STEP_MENU: MenuEntry[] = [
   { id: 'go_to', group: 'Change the world', icon: '→', name: 'Go to a place', words: 'teleport map transfer warp', make: block('go_to') },
   { id: 'battle', group: 'Change the world', icon: '⚔', name: 'Battle with a trainer', words: 'fight', make: block('battle') },
   { id: 'wild', group: 'Change the world', icon: '⚔', name: 'Battle with a wild Pokémon', words: 'fight pokemon', make: block('battle', { with: 'wild' }) },
+  { id: 'time', group: 'Change the world', icon: TIME, name: 'It is … now', words: 'time hour night morning evening day clock later sleep', make: block('effects', { effects: [{ kind: 'time', to: 'night' }] }) },
+  { id: 'time_stop', group: 'Change the world', icon: TIME, name: 'Time stands still', words: 'clock stop freeze hour', make: block('effects', { effects: [{ kind: 'clock', do: 'stop' }] }) },
+  { id: 'time_go', group: 'Change the world', icon: TIME, name: 'Time goes on', words: 'clock start again hour', make: block('effects', { effects: [{ kind: 'clock', do: 'go' }] }) },
   { id: 'effects', group: 'Change the world', icon: '✦', name: 'Give, take or change something', words: 'effects item money quest flag meter fact badge heal set then', make: block('effects') },
 
   { id: 'together', group: 'Order', icon: '⧉', name: 'At the same time', words: 'together timeline parallel at once simultaneously while', make: block('together') },

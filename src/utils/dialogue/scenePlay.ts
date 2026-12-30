@@ -1,6 +1,7 @@
 import type { SceneBefore, StudioCheckpoint } from '@modelEntities/checkpoint';
 import { peopleIn, walkConversationBlocks, type StudioConversation, type StudioConversationBlock } from '@modelEntities/conversation';
-import { isPlacedKey, placedKey, splitPlacedKey, type StudioEventPlacement, type StudioEventPlacements } from '@modelEntities/eventPlacements';
+import { isPlacedKey, placedKey, splitPlacedKey, thingKind, type StudioEventPlacement, type StudioEventPlacements } from '@modelEntities/eventPlacements';
+import type { StudioEffect } from '@modelEntities/worldLogic';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { situationFor, situationOf } from '@utils/checkpoints/checkpointFacts';
@@ -32,8 +33,8 @@ const everyPlacement = (data: Data) => Object.values(data.eventPlacements ?? {})
 
 /** Everyone on a map who is this speaker: a character once, a background type once for each of them */
 export const peopleOf = (data: Data, names: WorldLogicData, key: string): ScenePerson[] => {
-  const placed = (file: StudioEventPlacements, { uid, x, y, who }: StudioEventPlacement): ScenePerson => {
-    const name = who ? names.speakerName(who) : 'the sign';
+  const placed = (file: StudioEventPlacements, { uid, x, y, who, behaviours }: StudioEventPlacement): ScenePerson => {
+    const name = who ? names.speakerName(who) : thingKind({ who, behaviours }) === 'rest' ? 'the place to rest' : 'the sign';
     return { who: placedKey(file.dbSymbol, uid), name, label: `${name}, ${names.mapName(file.mapId)} (${x}, ${y})` };
   };
   if (isPlacedKey(key)) {
@@ -89,6 +90,8 @@ const isElsewhere = (left: SceneBefore) => {
 /** The game goes back to the player by itself before a battle and “Go to” (H5.3d) */
 const backFirst = (left: SceneBefore, id: string): SceneBefore =>
   isElsewhere(left) ? { ...left, stage: [...(left.stage ?? []), { id, kind: 'elsewhere', do: 'back', to: null, seconds: 0, name: false }] } : left;
+/** Changes one sees afterwards: who comes along, how late it is */
+const isSeen = ({ kind }: StudioEffect) => kind === 'companion' || kind === 'time' || kind === 'clock';
 /** What one step leaves behind for those after it. A scene inside the scene: what its own steps leave (not inside its answers) */
 const leave = (left: SceneBefore, block: StudioConversationBlock, conversations: Conversations, inside: string[], map?: number): SceneBefore => {
   switch (block.kind) {
@@ -100,7 +103,7 @@ const leave = (left: SceneBefore, block: StudioConversationBlock, conversations:
       return { ...left, goTo: block.to, stage: left.stage?.flatMap((one) => (one.kind === 'together' ? beginOrder(one.blocks).filter(({ kind }) => kind === 'effects') : one.kind === 'effects' ? one : [])) };
     case 'effects':
     case 'line': {
-      const effects = block.effects.filter(({ kind }) => kind === 'companion');
+      const effects = block.effects.filter(isSeen);
       return effects.length ? { ...left, stage: [...(left.stage ?? []), { id: block.id, kind: 'effects', effects }] } : left;
     }
     case 'walk':
@@ -116,8 +119,8 @@ const leave = (left: SceneBefore, block: StudioConversationBlock, conversations:
     case 'together': {
       // people and the camera by the game, in the order it all would have been over; the rest as anywhere
       const seen = inside.length ? block.blocks.filter((part) => !peopleIn(part).some((who) => who.startsWith('+'))) : block.blocks;
-      // of the changes only who comes along; the empty ones stay, as others may hang on them
-      const known = seen.map((part) => (part.kind === 'effects' ? { ...part, effects: part.effects.filter(({ kind }) => kind === 'companion') } : part));
+      // of the changes only those one sees; the empty ones stay, as others may hang on them
+      const known = seen.map((part) => (part.kind === 'effects' ? { ...part, effects: part.effects.filter(isSeen) } : part));
       const moved = { ...left, stage: [...(left.stage ?? []), { ...block, blocks: known }] };
       return beginOrder(block.blocks).reduce((now, part) => (['screen', 'picture', 'sound', 'line'].includes(part.kind) ? leave(now, part, conversations, inside, map) : now), moved as SceneBefore);
     }

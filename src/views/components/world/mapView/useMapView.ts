@@ -121,9 +121,12 @@ export const useMapView = (map: StudioMap, moment: string = map.dbSymbol) => {
   const looks = useMemo(() => new Map([...things, ...old].map((thing) => [thing.id, appearanceOf(projectData, thing, holds)])), [things, old, projectData, holds]);
   const problems = useMemo(() => mapProblems(things, { projectData, map, size, data, text }), [things, projectData, map, size, data, text]);
 
-  // things that are gone (deleted, undone) leave the selection
+  // things that are gone (deleted, undone) leave the selection. One that was just made is selected before the project with it arrives here
+  const made = useRef(new Set<string>());
   useEffect(() => {
-    if (selected.some((id) => !byId.has(id))) setSelected(selected.filter((id) => byId.has(id)));
+    made.current.forEach((id) => byId.has(id) && made.current.delete(id));
+    const there = (id: string) => byId.has(id) || made.current.has(id);
+    if (!selected.every(there)) setSelected(selected.filter(there));
   }, [selected, byId]);
 
   /** One change of the project; `edit` returns what is selected afterwards */
@@ -138,7 +141,10 @@ export const useMapView = (map: StudioMap, moment: string = map.dbSymbol) => {
         edit(draft);
         return draft.finish();
       });
-      if (next) setSelected(Array.isArray(next) ? next : [next]);
+      if (!next) return;
+      const ids = Array.isArray(next) ? next : [next];
+      made.current = new Set(ids);
+      setSelected(ids);
     },
     [setState],
   );
@@ -156,7 +162,7 @@ export const useMapView = (map: StudioMap, moment: string = map.dbSymbol) => {
     keepAs: (other: string, like: Situation) => setSituations((all) => (all[other] ? all : { ...all, [other]: like })),
     /** what was changed, as it is kept */
     asIf: changes,
-    setFact: (id: string, value: FactValue) => setSituations((all) => ({ ...all, [moment]: withFact(all[moment] ?? {}, id, value, base) })),
+    setFact: (id: string, value: FactValue) => setSituations((all) => ({ ...all, [moment]: withFact(all[moment] ?? {}, id, value, base, state.worldStateIds?.clock) })),
     setSituation: (next: Situation) => setSituations((all) => ({ ...all, [moment]: Object.fromEntries(Object.entries(next).filter(([id, value]) => id !== 'map' && value !== base[id])) })),
     changedFacts: Object.keys(situations[moment] ?? {}).length > 0,
     resetSituation: () => setSituations((all) => ({ ...all, [moment]: {} })),

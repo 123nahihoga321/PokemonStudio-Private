@@ -5,6 +5,7 @@ import { MapEmptyState } from '@components/world/map';
 import { MapEditorOverlay } from '@components/world/map/editors';
 import type { MapEditorAndDeletionKeys } from '@components/world/map/editors/MapEditorOverlay';
 import { MapImportOverlay, type MapImportEditorTitle } from '@components/world/map/editors/MapImport/MapImportOverlay';
+import { ClockButton } from '@components/world/clock/ClockWindow';
 import { AsIf } from '@components/world/mapView/AsIf';
 import { DoorPicker } from '@components/world/mapView/DoorPicker';
 import { MapCanvas, type AreaTool } from '@components/world/mapView/MapCanvas';
@@ -157,6 +158,7 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
           Tiled
         </button>
         <AsIf view={view} />
+        <ClockButton data={view.data} />
         <button type="button" aria-label="Problems" className={warnings ? 'warn' : undefined} onClick={() => (view.select([]), setTab('problems'))}>
           ⚠ {warnings}
         </button>

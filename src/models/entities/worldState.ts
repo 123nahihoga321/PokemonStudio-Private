@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CLOCK_VALIDATOR, NEW_CLOCK } from './clock';
 import { POSITIVE_OR_ZERO_INT } from './common';
 import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
 import { ALWAYS, CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR } from './worldLogic';
@@ -137,6 +138,8 @@ export const WORLD_STATE_IDS_VALIDATOR = z.object({
   daysAway: z.number().int().positive().optional(),
   /** titles of the journal's pages and of its button in the game's menu, texts of MEMORY_CSV_FILE_ID; the engine's own words when not said */
   journal: z.object({ facts: FACT_TEXT, standing: FACT_TEXT, menu: FACT_TEXT }).optional(),
+  /** the game's clock (H3.2); one that cannot be read is replaced by the usual one */
+  clock: CLOCK_VALIDATOR.optional().catch(NEW_CLOCK),
 });
 export const DAYS_AWAY = 7;
 export type StudioWorldStateIds = z.infer<typeof WORLD_STATE_IDS_VALIDATOR>;

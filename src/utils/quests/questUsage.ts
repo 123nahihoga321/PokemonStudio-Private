@@ -82,6 +82,7 @@ const scan = (entity: unknown, add: Add, signals: Set<string>, memory?: { add: A
         const scene = playedScene(node);
         if (scene) memory.scene(scene);
       }
+      if (node.kind === 'rest') [text(node.before), text(node.after)].filter(Boolean).forEach(memory.scene); // H3.2a
     }
     const quest = text(node.quest);
     if (node.kind === 'quest' && quest) {

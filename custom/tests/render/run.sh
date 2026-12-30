@@ -6,6 +6,7 @@
 # The event, dialogue and quest tests also export what the editor saves to /tmp/verdia-studio-export for the game-side round trip.
 # scene_stage.tsx: steps that move people and the camera (H5.1); scene_along.tsx: who comes along, poses (H5.2); scene_starts.tsx: scenes that start in an area (H5.3); scene_moments.tsx: the moments of the stage (H5.3), exported so that the game's code can be compared with them; every_start.tsx: "Try every start" (H5.3c), exported too; linked_maps.tsx: maps side by side, exported too; elsewhere.tsx: another place without the player (H5.3d), exported too; together.tsx: at the same time (H5.4), exported too; scene_ways.tsx: the way someone walks (Habitat H5.1), exported so that the game's search can be compared with it.
 # sound_lengths.mjs: how long sound files are, exported too (H5.4.1).
+# clock.mjs: the hours of the day, exported too, and the clock a project is given when it is opened (H3.2a).
 # Last: the files of the removed Story events leave a project that is opened (story_retire.mjs).
 # One-time: npm i --no-save esbuild jsdom        Run from the repo root: sh custom/tests/render/run.sh
 cd "$(dirname "$0")" && ../../../node_modules/.bin/esbuild world_entry.tsx --bundle --platform=node --format=cjs --jsx=automatic --outfile=/tmp/world-render.cjs --alias:@src/GlobalStateProvider=./world_stub.tsx --external:jsdom --external:react --external:react-dom --external:styled-components --log-level=error \
@@ -19,4 +20,5 @@ cd "$(dirname "$0")" && ../../../node_modules/.bin/esbuild world_entry.tsx --bun
   && node_modules/.bin/esbuild custom/tests/render/scene_ways.tsx --bundle --platform=node --format=cjs --outfile=/tmp/scene-ways.cjs --log-level=error && VERDIA_EXPORT=/tmp/verdia-studio-export node /tmp/scene-ways.cjs \
   && NODE_PATH=$PWD/node_modules node /tmp/scene-rows.cjs && NODE_PATH=$PWD/node_modules node /tmp/scene-play.cjs && NODE_PATH=$PWD/node_modules node /tmp/scene-stage.cjs && NODE_PATH=$PWD/node_modules node /tmp/scene-along.cjs && NODE_PATH=$PWD/node_modules node /tmp/scene-starts.cjs && VERDIA_EXPORT=/tmp/verdia-studio-export NODE_PATH=$PWD/node_modules node /tmp/scene-moments.cjs && VERDIA_EXPORT=/tmp/verdia-studio-export NODE_PATH=$PWD/node_modules node /tmp/every-start.cjs && VERDIA_EXPORT=/tmp/verdia-studio-export NODE_PATH=$PWD/node_modules node /tmp/linked-maps.cjs && VERDIA_EXPORT=/tmp/verdia-studio-export NODE_PATH=$PWD/node_modules node /tmp/elsewhere.cjs && VERDIA_EXPORT=/tmp/verdia-studio-export NODE_PATH=$PWD/node_modules node /tmp/together.cjs \
   && VERDIA_EXPORT=/tmp/verdia-studio-export node custom/tests/render/sound_lengths.mjs \
+  && VERDIA_EXPORT=/tmp/verdia-studio-export node custom/tests/render/clock.mjs \
   && node custom/tests/render/story_retire.mjs

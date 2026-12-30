@@ -10,7 +10,7 @@ import { MANY, ThingCard } from './ThingCard';
 import type { MapView } from './useMapView';
 
 type Props = { view: MapView; tab: 'things' | 'problems'; setTab: (tab: 'things' | 'problems') => void; onFocus: (id: string) => void; onOpenEditor: (id: string) => void; tool: AreaTool; setTool: (tool: AreaTool) => void; onPickTarget: (id: string) => void };
-const ORDER: MapThing['kind'][] = ['character', 'person', 'door', 'item', 'sign', 'event', 'spot', 'area', 'old'];
+const ORDER: MapThing['kind'][] = ['character', 'person', 'door', 'item', 'rest', 'sign', 'event', 'spot', 'area', 'old'];
 
 /** Right of the map: the card of what is picked, else everything on this map and what is wrong */
 export const MapSidePanel = ({ view, tab, setTab, onFocus, onOpenEditor, tool, setTool, onPickTarget }: Props) => {

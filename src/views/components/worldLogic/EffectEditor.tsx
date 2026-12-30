@@ -20,6 +20,8 @@ export const EFFECT_KIND_LABELS: Record<StudioEffectKind, string> = {
   quest: 'Quest',
   companion: 'Somebody comes along / stays behind',
   heal_party: 'Heal the party',
+  time: 'It is … now (moves the time)',
+  clock: 'Time stands still / goes on',
   badge: 'Give a badge',
   pokedex: 'Give the Pokédex',
   emit: 'Send a custom signal',
@@ -142,6 +144,29 @@ const questEffect = (data: WorldLogicData, quest: string, action: (typeof QUEST_
   if (action === 'objective' || action === 'reveal') return { ...base, ...firstObjective(data, quest) };
   if (action === 'count') return { ...base, key: data.questInfo[quest]?.objectives.find((o) => o.counter)?.key ?? '', amount: 1 };
   return base;
+};
+
+const TIME_WORDS: [string, string][] = [
+  ['morning', 'morning'], ['day', 'day'], ['evening', 'evening'], ['night', 'night'], ['next_morning', 'the next morning'],
+];
+/** "It is … now" (H3.2a) */
+const TimeChange = ({ value, onChange }: { value: string; onChange: (to: string) => void }) => {
+  const hour = value.includes(':');
+  return (
+    <>
+      it is{' '}
+      <select aria-label="What time it is" value={hour ? 'hour' : value} onChange={(e) => onChange(e.target.value === 'hour' ? '18:00' : e.target.value)}>
+        {TIME_WORDS.map(([id, label]) => (
+          <option key={id} value={id}>
+            {label}
+          </option>
+        ))}
+        <option value="hour">at …</option>
+      </select>
+      {hour && <input aria-label="Hour" type="time" value={value} onChange={(e) => e.target.value && onChange(e.target.value)} />} now
+      <span className="muted">{value === 'next_morning' ? 'also when it is morning already' : hour ? 'tomorrow, if that is over today' : 'nothing happens if it is that already'}; days that pass count</span>
+    </>
+  );
 };
 
 const EffectFields = ({ value, onChange, data, silent }: { value: StudioEffect; onChange: (v: StudioEffect) => void; data: WorldLogicData; silent?: boolean }) => {
@@ -274,6 +299,18 @@ const EffectFields = ({ value, onChange, data, silent }: { value: StudioEffect; 
       return <span className="muted">its button appears in the game’s menu</span>;
     case 'heal_party':
       return <span className="muted">HP, status and PP of every party Pokémon</span>;
+    case 'time':
+      return <TimeChange value={value.to} onChange={(to) => onChange({ kind: 'time', to })} />;
+    case 'clock':
+      return (
+        <>
+          <select aria-label="Stands still or goes on" value={value.do} onChange={(e) => onChange({ kind: 'clock', do: e.target.value as typeof value.do })}>
+            <option value="stop">time stands still</option>
+            <option value="go">time goes on</option>
+          </select>
+          <span className="muted">{value.do === 'stop' ? 'until a change lets it go on; nobody can rest meanwhile' : 'as usual again'}</span>
+        </>
+      );
     case 'emit':
       return (
         <>

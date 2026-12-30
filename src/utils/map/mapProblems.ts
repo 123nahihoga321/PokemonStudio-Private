@@ -12,7 +12,7 @@ import { lineProblems, memoryReferenceProblems } from '@utils/lines/lineProblems
 import { walkJson } from '@utils/quests/questDesign';
 import { questReferenceProblems } from '@utils/quests/questProblems';
 import type { MapSize } from './mapEdits';
-import { doorProblems, itemProblems, jobProblems } from './jobProblems';
+import { doorProblems, itemProblems, jobProblems, restThingProblems } from './jobProblems';
 import { activityProblems, placeProblems } from './activities';
 import { isDoer, isStanding, isThing, isWall, type MapThing } from './mapThings';
 
@@ -81,6 +81,7 @@ export const mapProblems = (things: MapThing[], { projectData, map, size, data, 
       add(`Its name for events, ${placement.alias}, is also a character on this map: events find this one.`);
     if (thing.kind === 'event') return;
     if (thing.kind === 'door') return doorProblems(placement, { projectData, data, map, add, question });
+    if (thing.kind === 'rest') return restThingProblems(placement, { projectData, data, map, add, question });
     if (thing.kind === 'item') return itemProblems(placement, !!placement.appearance, { projectData, data, map, add, question });
     if (thing.kind === 'person') jobProblems(placement.behaviours, { place: '', graph: !!placement.event }, { projectData, data, map, add, question });
 
@@ -139,7 +140,7 @@ export const zoneUsage = (projectData: ProjectData, data: WorldLogicData, map: S
     ...(projectData.eventPlacements?.[map.dbSymbol]?.placements ?? []).flatMap((p) => (does(p.activity) ? [`${p.who ? data.speakerName(p.who) : `event ${p.event}`} ${does(p.activity)}`] : [])),
     ...people.filter((person) => asks([person.lines, person.places, person.behaviours])).map((person) => `${data.speakerName(person.dbSymbol)} asks about it`),
     ...Object.values(projectData.characterTypes ?? {}).filter((type) => asks(type.lines)).map((type) => `${data.speakerName(`@${type.dbSymbol}`)} (background) asks about it`),
-    ...Object.values(projectData.eventPlacements ?? {}).flatMap((file) => file.placements.filter((p) => asks([p.lines, p.here, p.behaviours])).map((p) => `${p.who ? data.speakerName(p.who) : `A ${thingKind(p) ?? 'event'}`} on ${data.mapName(file.mapId)} asks about it`)),
+    ...Object.values(projectData.eventPlacements ?? {}).flatMap((file) => file.placements.filter((p) => asks([p.lines, p.here, p.behaviours])).map((p) => `${p.who ? data.speakerName(p.who) : `A ${thingKind(p) === 'rest' ? 'place to rest' : thingKind(p) ?? 'event'}`} on ${data.mapName(file.mapId)} asks about it`)),
     // doors that lead to it, guards who watch it or step aside to it (H2.2)
     ...Object.values(projectData.eventPlacements ?? {}).flatMap((file) =>
       file.placements.flatMap((p) =>

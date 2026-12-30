@@ -51,6 +51,9 @@ export const placeItem = (draft: MapDraft, map: string, tile: Tile, item = '') =
   return addPlacement(draft, map, { ...tile, behaviours: [newJob('item', { item })], appearance: like?.appearance ? { ...like.appearance, direction: 2 } : null });
 };
 
+/** A bed to begin with: until the next morning, heals, free (H3.2a) */
+export const placeRest = (draft: MapDraft, map: string, tile: Tile) => addPlacement(draft, map, { ...tile, behaviours: [newJob('rest', { sound: lastJingle(draft) })] });
+
 /**
  * A trainer of the database, standing here: a background person of their class (made when there is none yet), with the
  * trainer's own look. className: "Youngster"
@@ -73,12 +76,15 @@ export const jobsOf = (projectData: ProjectData, owner: JobOwner): StudioJob[] =
 
 const setJobs = (draft: MapDraft, owner: JobOwner, behaviours: StudioJob[]) => ('character' in owner ? draft.setCharacter(owner.character, { behaviours }) : draft.setPlacement(owner.map, owner.uid, { behaviours }));
 
+/** The jingle healers and beds have so far: a new one starts with it */
+const lastJingle = (draft: MapDraft) => {
+  const all = [...Object.values(draft.data.eventPlacements ?? {}).flatMap((file) => file.placements), ...Object.values(draft.data.characters ?? {})];
+  return all.map((one) => jobOf(one.behaviours, 'healer')?.sound || jobOf(one.behaviours, 'rest')?.sound).filter(Boolean).pop() ?? '';
+};
+
 export const addJob = (draft: MapDraft, owner: JobOwner, kind: StudioJobKind, change: Partial<StudioJob> = {}) => {
   const job = newJob(kind, change as never);
-  if (job.kind === 'healer') {
-    const all = [...Object.values(draft.data.eventPlacements ?? {}).flatMap((file) => file.placements), ...Object.values(draft.data.characters ?? {})];
-    job.sound = all.map((one) => jobOf(one.behaviours, 'healer')?.sound).filter(Boolean).pop() ?? '';
-  }
+  if (job.kind === 'healer' || job.kind === 'rest') job.sound = lastJingle(draft);
   setJobs(draft, owner, [...jobsOf(draft.data, owner), job]);
 };
 export const changeJob = (draft: MapDraft, owner: JobOwner, index: number, change: Partial<StudioJob>) =>
@@ -183,4 +189,4 @@ export const sightTiles = (map: StudioMap, at: { x: number; y: number; direction
   return tiles;
 };
 
-export const THING_WORDS: Record<StudioThingKind, string> = { sign: 'Sign', door: 'Door', item: 'Item' };
+export const THING_WORDS: Record<StudioThingKind, string> = { sign: 'Sign', door: 'Door', item: 'Item', rest: 'Place to rest' };

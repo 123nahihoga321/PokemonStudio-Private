@@ -31,7 +31,7 @@ const Grid = ({ width, height }: { width: number; height: number }) => (
   <div style={{ width, height, background: 'repeating-conic-gradient(#26262e 0 25%, #2d2d36 0 50%)', backgroundSize: `${TILE * 2}px ${TILE * 2}px` }} />
 );
 
-export const MARKS: Record<MapThing['kind'], string> = { sign: '🪧', door: '🚪', item: '🎒', event: '⚙', spot: '⚑', area: '▦', person: '?', character: '?', old: '▪' };
+export const MARKS: Record<MapThing['kind'], string> = { sign: '🪧', door: '🚪', item: '🎒', rest: '🛏', event: '⚙', spot: '⚑', area: '▦', person: '?', character: '?', old: '▪' };
 /** Which way someone comes out of a door */
 const TURN: Record<number, number> = { 2: 0, 4: 90, 8: 180, 6: 270 };
 const EDGE: Record<number, React.CSSProperties> = { 2: { bottom: -10, left: 11 }, 4: { left: -10, top: 9 }, 6: { right: -10, top: 9 }, 8: { top: -10, left: 11 } };
@@ -39,7 +39,7 @@ const EDGE: Record<number, React.CSSProperties> = { 2: { bottom: -10, left: 11 }
 const ThingNodeView = memo(({ data, selected }: NodeProps<ThingNode>) => {
   const { thing, look, here, warning } = data;
   const spot = thing.kind === 'spot';
-  const badges = jobsOfThing(thing).flatMap((job) => (job.kind in JOB_ICONS ? [JOB_ICONS[job.kind as StudioPersonJobKind]] : [])).join('');
+  const badges = thing.kind === 'rest' ? '' : jobsOfThing(thing).flatMap((job) => (job.kind in JOB_ICONS ? [JOB_ICONS[job.kind as StudioPersonJobKind]] : [])).join('');
   return (
     <div
       className="thing"
