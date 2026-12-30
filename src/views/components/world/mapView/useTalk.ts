@@ -44,7 +44,7 @@ export const useTalk = (view: MapView, sources: StudioSpeaker[], talkedTo: strin
     if (!moment.greeted) say('greeting');
     say('talk');
     setMoment({ marks, last, greeted: true, said });
-    if (talkedTo) view.setSituation(afterTalk(view.situation, view.facts.all, talkedTo, said.filter(({ from }) => from === sources.length - 1).map(({ key }) => key)));
+    if (talkedTo) view.setSituation(afterTalk(view.situation, view.facts.all, talkedTo, said.filter(({ from }) => from === sources.length - 1).map(({ key }) => key), view.data.hours));
   };
 
   return {

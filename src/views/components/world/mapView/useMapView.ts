@@ -5,9 +5,9 @@ import { TRAINER_CLASS_NAME_TEXT_ID } from '@modelEntities/trainerClass';
 import { useMapHistory } from '@hooks/useMapHistory';
 import { useGlobalState, type ProjectData } from '@src/GlobalStateProvider';
 import { readText, useWorldLogicData } from '@components/worldLogic/worldLogicData';
-import { answerIn, collectFacts, conditionLeaves, factId, type Fact, type FactValue, type Situation } from '@utils/lines/situation';
+import { answerIn, collectFacts, conditionLeaves, factId, timeFact, withKnowledge, type Fact, type FactValue, type Situation } from '@utils/lines/situation';
 import type { StudioCheckpointPlace } from '@modelEntities/checkpoint';
-import { settledFacts, situationFor, startOf, withFact } from '@utils/checkpoints/checkpointFacts';
+import { settledFacts, situationFor, startOf } from '@utils/checkpoints/checkpointFacts';
 import { useCheckpoints } from '@hooks/useCheckpoints';
 import { withBarkLines } from '@utils/lines/lineEdits';
 import { lineCondition } from '@utils/lines/chooseLine';
@@ -17,7 +17,9 @@ import { MapDraft } from '@utils/map/mapDraft';
 import { mapProblems } from '@utils/map/mapProblems';
 import { appearanceOf, jobConditions, mapSize, mapThings, presenceConditions, type DoorThing, type MapThing } from '@utils/map/mapThings';
 import { arrivalOf } from '@utils/map/mapJobs';
-import { placementId } from '@utils/map/mapEdits';
+import { placeId, placementId } from '@utils/map/mapEdits';
+import type { DaySource, PlacesEdit } from '@utils/map/dayStrip';
+import type { StudioCharacter } from '@modelEntities/character';
 import { useOldThings } from './useOldThings';
 
 /** Who speaks when the player talks to a thing, own words first: "map012#7", then "@sailor" */
@@ -37,6 +39,8 @@ const personOf = (thing: MapThing, { events }: ProjectData): string | undefined 
   if (event && 'characterType' in event && event.characterType) return `@${event.characterType}`;
   return thing.placement.who || undefined;
 };
+
+const isClock = (id: string) => id === 'time' || id === 'weekday';
 
 // ids of people in the game: World::Events::BASE_ID and World::Places::CHARACTER_ID
 const PLACED_ID = 20000;
@@ -66,6 +70,9 @@ export const useMapView = (map: StudioMap, moment: string = map.dbSymbol) => {
   const [selected, setSelected] = useState<string[]>([]);
   const [showOld, setShowOld] = useState(true);
   const [situations, setSituations] = useState<Record<string, Situation>>({});
+  /** the hour and the day are the same on every map one looks at; a scene on the stage has its own (H3.2b) */
+  const [clock, setClock] = useState<Situation>({});
+  const onMap = moment === map.dbSymbol;
   const size = useMemo(() => mapSize(map), [map]);
 
   const things = useMemo(() => mapThings(projectData, map, data, eventName), [projectData, map, data, eventName]);
@@ -112,13 +119,23 @@ export const useMapView = (map: StudioMap, moment: string = map.dbSymbol) => {
     },
     [data, map, projectData, things, current],
   );
-  const base = useMemo(() => situationFor(chosen, facts.all, owners), [chosen, facts, owners]);
-  const changes = useMemo(() => situations[moment] ?? {}, [situations, moment]);
+  const base = useMemo(() => situationFor(chosen, facts.all, owners, data.hours), [chosen, facts, owners, data.hours]);
+  const changes = useMemo(() => ({ ...(onMap && clock), ...situations[moment] }), [situations, moment, onMap, clock]);
   const situation = useMemo<Situation>(() => ({ ...base, map: String(map.id), ...changes }), [base, changes, map]);
+  /** What a day is worked out from: "As if", but for the hour. Dragging the time does not work it out again */
+  const asked = JSON.stringify({ ...changes, map: String(map.id), time: undefined });
+  const day = useMemo((): DaySource => ({ projectData, data, checkpoint: chosen, changes: JSON.parse(asked) as Situation }), [projectData, data, chosen, asked]);
   /** The game as "As if" shows it, on a tile of this map */
   const playFrom = (at: Omit<StudioCheckpointPlace, 'map'>) => checkpoints.play(startOf(chosen, settledFacts(changes, owners), { ...at, map: map.id }));
   const holds = useMemo(() => answerIn(situation, facts.all, data), [situation, facts, data]);
-  const looks = useMemo(() => new Map([...things, ...old].map((thing) => [thing.id, appearanceOf(projectData, thing, holds)])), [things, old, projectData, holds]);
+  // an hour at which nobody goes anywhere is the same picture: the map is not drawn again while the time is dragged (H3.2b)
+  const seen = useRef<{ text: string; looks: Map<string, ReturnType<typeof appearanceOf>> } | undefined>(undefined);
+  const looks = useMemo(() => {
+    const now = [...things, ...old].map((thing) => [thing.id, appearanceOf(projectData, thing, holds)] as const);
+    const as = JSON.stringify(now);
+    if (seen.current?.text !== as) seen.current = { text: as, looks: new Map(now) };
+    return seen.current.looks;
+  }, [things, old, projectData, holds]);
   const problems = useMemo(() => mapProblems(things, { projectData, map, size, data, text }), [things, projectData, map, size, data, text]);
 
   // things that are gone (deleted, undone) leave the selection. One that was just made is selected before the project with it arrives here
@@ -128,6 +145,12 @@ export const useMapView = (map: StudioMap, moment: string = map.dbSymbol) => {
     const there = (id: string) => byId.has(id) || made.current.has(id);
     if (!selected.every(there)) setSelected(selected.filter(there));
   }, [selected, byId]);
+
+  /** Picks things that may only be there in a moment */
+  const show = useCallback((ids: string[]) => {
+    made.current = new Set(ids);
+    setSelected(ids);
+  }, []);
 
   /** One change of the project; `edit` returns what is selected afterwards */
   const latest = useRef(state);
@@ -141,12 +164,9 @@ export const useMapView = (map: StudioMap, moment: string = map.dbSymbol) => {
         edit(draft);
         return draft.finish();
       });
-      if (!next) return;
-      const ids = Array.isArray(next) ? next : [next];
-      made.current = new Set(ids);
-      setSelected(ids);
+      if (next) show(Array.isArray(next) ? next : [next]);
     },
-    [setState],
+    [setState, show],
   );
 
   return {
@@ -160,13 +180,37 @@ export const useMapView = (map: StudioMap, moment: string = map.dbSymbol) => {
     setShowOld,
     /** Another moment begins like this, unless it was set before */
     keepAs: (other: string, like: Situation) => setSituations((all) => (all[other] ? all : { ...all, [other]: like })),
+    day,
+    /** changes the list of places of somebody; a new place on this map is picked afterwards */
+    editPlaces: (symbol: string) => (edit: (character: StudioCharacter) => PlacesEdit & { key?: string }) =>
+      change((draft) => {
+        const character = draft.character(symbol);
+        if (!character) return undefined;
+        const { key, ...places } = edit(character);
+        draft.setCharacter(symbol, places);
+        return key && places.places.some((place) => place.key === key && place.map === map.id) ? placeId(symbol, key) : undefined;
+      }),
+    /** how late it is on the map ("18:30"), and which day */
+    time: String(situation.time ?? timeFact(data.hours).start),
+    weekday: String(situation.weekday ?? '1'),
     /** what was changed, as it is kept */
     asIf: changes,
-    setFact: (id: string, value: FactValue) => setSituations((all) => ({ ...all, [moment]: withFact(all[moment] ?? {}, id, value, base, state.worldStateIds?.clock) })),
-    setSituation: (next: Situation) => setSituations((all) => ({ ...all, [moment]: Object.fromEntries(Object.entries(next).filter(([id, value]) => id !== 'map' && value !== base[id])) })),
-    changedFacts: Object.keys(situations[moment] ?? {}).length > 0,
-    resetSituation: () => setSituations((all) => ({ ...all, [moment]: {} })),
-    openMap: (symbol: string) => setState((s) => ({ ...s, selectedDataIdentifier: { ...s.selectedDataIdentifier, map: symbol } })),
+    setFact: (id: string, value: FactValue) => {
+      if (onMap && isClock(id)) setClock((all) => ({ ...all, [id]: value }));
+      else setSituations((all) => ({ ...all, [moment]: withKnowledge(all[moment] ?? {}, id, value, base) }));
+    },
+    setSituation: (next: Situation) => setSituations((all) => ({ ...all, [moment]: Object.fromEntries(Object.entries(next).filter(([id, value]) => id !== 'map' && !(onMap && isClock(id)) && value !== base[id])) })),
+    changedFacts: Object.keys(changes).length > 0,
+    resetSituation: () => {
+      setSituations((all) => ({ ...all, [moment]: {} }));
+      if (onMap) setClock({});
+    },
+    /** @param ids what is picked there: the map may arrive here later than the pick, which waits for it */
+    openMap: (symbol: string, ids: string[] = []) => {
+      show(ids);
+      setState((s) => ({ ...s, selectedDataIdentifier: { ...s.selectedDataIdentifier, map: symbol } }));
+    },
+    show,
   };
 };
 export type MapView = ReturnType<typeof useMapView>;
@@ -175,6 +219,7 @@ export type MapView = ReturnType<typeof useMapView>;
 export const goThrough = (view: MapView, thing: DoorThing) => {
   const to = arrivalOf(view.projectData, thing.job.to);
   if (!to) return;
-  if (to.map.dbSymbol !== view.map.dbSymbol) view.openMap(to.map.dbSymbol);
-  view.select(to.door ? [placementId(to.map.dbSymbol, to.door.uid)] : []);
+  const ids = to.door ? [placementId(to.map.dbSymbol, to.door.uid)] : [];
+  if (to.map.dbSymbol !== view.map.dbSymbol) view.openMap(to.map.dbSymbol, ids);
+  else view.select(ids);
 };

@@ -59,5 +59,5 @@ expect('through the scene around it; the one person of the crowd whose line it i
 expect('a line of a background type: each of them, told apart by where they stand', who('crowd') === 'map012#1,map012#2' && peopleOf(projectData, names, '@sailor')[0].label === 'Sailor, Harbour (3, 4)', peopleOf(projectData, names, '@sailor'));
 expect('nobody', who('alone') === '' && peopleOf(projectData, names, 'ghost').length === 0 && peopleOf(projectData, names, 'map012#9').length === 0);
 const around = (name: string, ...more: any[]) => isAround(projectData, names, name, ...more);
-expect('is someone there at that moment: by day, at night, as if', around('lyra') === true && around('doran') === false && around('doran', checkpoint({ facts: { period: 'night' } })) === true && around('doran', undefined, { period: 'night' }) === true && around('map012#2') === false && around('map012#1') === true);
+expect('is someone there at that moment: by day, at night, as if', around('lyra') === true && around('doran') === false && around('doran', checkpoint({ facts: { period: 'night' } })) === true && around('doran', undefined, { time: '23:00' }) === true && around('map012#2') === false && around('map012#1') === true);
 expect('luck and scripts: nobody knows', around('lucky') === undefined);

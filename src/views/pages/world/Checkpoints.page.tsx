@@ -12,16 +12,15 @@ import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
 import { CommitInput, TextField, WorldBoundary, WorldSection, WorldShell } from '@components/worldLogic/WorldShell';
 import { useWorldLogicData, type WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { useCheckpoints, type Checkpoints } from '@hooks/useCheckpoints';
-import { useClock } from '@hooks/useClock';
 import { useGlobalState } from '@src/GlobalStateProvider';
-import { canBeSet, checkpointTitle, describeFacts, factId, situationOf, startOf, withFact } from '@utils/checkpoints/checkpointFacts';
+import { canBeSet, checkpointTitle, describeFacts, factId, oneTime, situationOf, startOf } from '@utils/checkpoints/checkpointFacts';
 import { checkpointProblems } from '@utils/checkpoints/checkpointProblems';
 import { expandCondition } from '@utils/memory/situations';
-import { conditionLeaves, type Fact, type FactValue } from '@utils/lines/situation';
+import { conditionLeaves, withKnowledge, type Fact, type FactValue } from '@utils/lines/situation';
 
 const FACING: [StudioCheckpointPlace['direction'], string][] = [[2, 'down'], [4, 'left'], [6, 'right'], [8, 'up']];
 /** Facts with fields of their own on this page */
-const OWN_FIELD = /^(time|period|weekday|weather|money|item:.*|badge:1:\d+)$/;
+const OWN_FIELD = /^(time|weekday|weather|money|item:.*|badge:1:\d+)$/;
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const WEATHER = ['rain', 'sun', 'sandstorm', 'hail', 'snow', 'fog', 'wind'];
 const row: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', margin: '4px 0' };
@@ -81,14 +80,13 @@ const OneCheckpoint = ({ checkpoint, checkpoints, data, onOpen, onChoose }: OneP
   const [{ projectData }, setState] = useGlobalState();
   const navigate = useNavigate();
   const { write, remove, create, play, saves } = checkpoints;
-  const { clock } = useClock();
-  const { place, player, party, facts, save, taken } = checkpoint;
+  const { place, player, party, save, taken } = checkpoint;
+  const facts = oneTime(checkpoint.facts, data.hours);
   const quests = projectData.quests ?? {};
   const change = (changes: Partial<StudioCheckpoint>) => write({ ...checkpoint, ...changes });
   const setFact = (id: string, value: FactValue | undefined) => {
-    if (value !== undefined) return change({ facts: withFact(facts, id, value, {}, clock) });
-    const dropped = id === 'time' || id === 'period' ? ['time', 'period'] : [id];
-    return change({ facts: Object.fromEntries(Object.entries(facts).filter(([key]) => !dropped.includes(key))) });
+    if (value !== undefined) return change({ facts: withKnowledge(facts, id, value) });
+    return change({ facts: Object.fromEntries(Object.entries(facts).filter(([key]) => key !== id)) });
   };
   const problems = useMemo(() => checkpointProblems(checkpoint, projectData, data, saves), [checkpoint, projectData, data, saves]);
   /** what applies when nothing is said here */
@@ -257,9 +255,9 @@ const OneCheckpoint = ({ checkpoint, checkpoints, data, onOpen, onChoose }: OneP
         <AddFacts
           data={data}
           onAdd={(ids) => {
-            const known = situationOf(checkpoint);
+            const known = situationOf(checkpoint, data.hours);
             const added = describeFacts(ids.filter((id) => facts[id] === undefined), data, quests);
-            change({ facts: added.reduce((all, fact) => withFact(all, fact.id, known[fact.id] ?? likely(fact), {}, clock), facts) });
+            change({ facts: added.reduce((all, fact) => withKnowledge(all, fact.id, known[fact.id] ?? likely(fact)), facts) });
           }}
         />
       </WorldSection>

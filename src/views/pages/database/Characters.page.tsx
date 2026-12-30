@@ -27,6 +27,13 @@ import { useGlobalState } from '@src/GlobalStateProvider';
 import { LinesTab } from '@components/lines/LinesTab';
 import { CommitInput, TextField, VirtualList, WorldBoundary, WorldSection, WorldShell } from '@components/worldLogic/WorldShell';
 import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
+import { TheirDay } from '@components/world/day/TheirDay';
+import { DAYS } from '@components/worldLogic/ConditionEditor';
+import { PickSelect } from '@components/worldLogic/PickSelect';
+import { useCheckpoints } from '@hooks/useCheckpoints';
+import { checkpointTitle } from '@utils/checkpoints/checkpointFacts';
+import type { DaySource } from '@utils/map/dayStrip';
+import { placeId } from '@utils/map/mapEdits';
 import { useOpenRequest } from '@hooks/useProjectUsage';
 import { withBarkLines } from '@utils/lines/lineEdits';
 import { asksAbout } from '@utils/lines/lineUsage';
@@ -40,7 +47,7 @@ const NEW: { [K in SpeakerCollection]: (id: number, dbSymbol: string, csvFileId:
   characterTypes: (id, dbSymbol, csvFileId) => CHARACTER_TYPE_VALIDATOR.parse({ klass: 'CharacterType', id, dbSymbol, csvFileId }),
 };
 
-type Tab = 'about' | 'lines' | 'used';
+type Tab = 'about' | 'day' | 'lines' | 'used';
 type ListRow = { heading: string } | { speaker: StudioNamedSpeaker };
 
 const Characters = () => {
@@ -185,13 +192,15 @@ type PageProps = {
   onDelete: () => void;
 };
 
-const SpeakerPage = ({ source, tab, onTab, wanted, text, onChange, onText, onDelete }: PageProps) => {
+const SpeakerPage = ({ source, tab: wantedTab, onTab, wanted, text, onChange, onText, onDelete }: PageProps) => {
   // barks of milestone 3 are shown, and from the first change on saved, as bark lines
   const speaker = useMemo(() => withBarkLines(source), [source]);
+  const tab = wantedTab === 'day' && speaker.klass !== 'Character' ? 'about' : wantedTab; // a background type has no day
   const [, setState] = useGlobalState();
   const navigate = useNavigate();
   const tabs: [Tab, string][] = [
     ['about', speaker.klass === 'Character' ? 'Character' : 'Background type'],
+    ...(speaker.klass === 'Character' ? [['day', 'Day'] as [Tab, string]] : []),
     ['lines', `Lines ${speaker.lines.length}`],
     ['used', 'Used by'],
   ];
@@ -228,12 +237,51 @@ const SpeakerPage = ({ source, tab, onTab, wanted, text, onChange, onText, onDel
               <AboutTab speaker={speaker} text={text} onChange={onChange} onText={onText} />
               {speaker.klass === 'Character' && <DoesSection character={speaker} />}
             </>
+          ) : tab === 'day' && speaker.klass === 'Character' ? (
+            <DaySection character={speaker} onChange={onChange} />
           ) : (
             <UsedByTab speaker={speaker} />
           )}
         </div>
       )}
     </div>
+  );
+};
+
+/** Where they are, hour by hour (H3.2b), at a checkpoint and on a day of the week */
+const DaySection = ({ character, onChange }: { character: StudioCharacter; onChange: PageProps['onChange'] }) => {
+  const [{ projectData }, setState] = useGlobalState();
+  const navigate = useNavigate();
+  const data = useWorldLogicData();
+  const { list, chosen, choose } = useCheckpoints();
+  const [weekday, setWeekday] = useState('');
+  const source = useMemo((): DaySource => ({ projectData, data, checkpoint: chosen, changes: weekday ? { weekday } : {} }), [projectData, data, chosen, weekday]);
+  return (
+    <WorldSection title="Their day" hint="Where they are, hour by hour: the first of their places whose “when” is true.">
+      <TheirDay
+        character={character}
+        source={source}
+        onEdit={(edit) => onChange({ ...character, ...edit(character) })}
+        onAdd={(edit) => {
+          const { key: _, ...places } = edit(character);
+          onChange({ ...character, ...places });
+        }}
+        onShow={({ key, map }) => {
+          const target = Object.values(projectData.maps ?? {}).find(({ id }) => id === map)?.dbSymbol;
+          if (!target) return;
+          setState((current) => ({ ...current, selectedDataIdentifier: { ...current.selectedDataIdentifier, map: target } }));
+          navigate('/world/view', { state: { open: { id: placeId(character.dbSymbol, key) } } });
+        }}
+      />
+      {character.places.length > 0 && (
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 6 }} className="muted">
+          as if
+          <PickSelect label="Start from" none="a new game" options={list.map((entry) => ({ id: entry.dbSymbol, label: checkpointTitle(entry, data) }))} value={chosen?.dbSymbol ?? ''} onChange={choose} />
+          on a
+          <PickSelect label="Day of the week" none={chosen ? 'day of the checkpoint' : 'Monday'} options={DAYS.map((label, i) => ({ id: String(i), label }))} value={weekday} onChange={setWeekday} />
+        </div>
+      )}
+    </WorldSection>
   );
 };
 

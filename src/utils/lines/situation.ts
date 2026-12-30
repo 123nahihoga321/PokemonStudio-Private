@@ -1,5 +1,6 @@
 import type { StudioCondition, StudioConditionLeaf } from '@modelEntities/worldLogic';
-import { asksWho, isBandOp, NO_ENTRY, PERIODS, WEATHERS } from '@modelEntities/worldLogic';
+import { periodAt, type DayHours } from '@modelEntities/clock';
+import { asksWho, isBandOp, NO_ENTRY, WEATHERS } from '@modelEntities/worldLogic';
 import type { StudioQuest } from '@modelEntities/quest';
 import { bandIndex, type StudioWorldStateEntry } from '@modelEntities/worldState';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
@@ -21,7 +22,7 @@ export type Fact = {
   start: FactValue;
   /** written after the control */
   unit?: string;
-  control: { type: 'yes_no' } | { type: 'number'; min?: number; max?: number; bands?: { key: string; from: number; name: string }[] } | { type: 'pick'; options: [string, string][] } | { type: 'text' } | { type: 'clock' };
+  control: { type: 'yes_no' } | { type: 'number'; min?: number; max?: number; bands?: { key: string; from: number; name: string }[] } | { type: 'pick'; options: [string, string][] } | { type: 'text' } | { type: 'clock'; hours?: DayHours };
 };
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -58,8 +59,10 @@ export const factId = (leaf: StudioConditionLeaf): string => {
       return `with:${leaf.who || 'this'}`;
     case 'inside':
       return `inside:${leaf.place}`;
+    case 'period':
+      return 'time'; // morning or night follows from the hour (H3.2b): one fact, said either way
     default:
-      return leaf.kind; // money, time, period, weekday, weather, map: one value for the whole situation
+      return leaf.kind; // money, time, weekday, weather, map: one value for the whole situation
   }
 };
 
@@ -88,6 +91,9 @@ const questPlaces = (symbol: string, data: WorldLogicData): [string, string][] =
 };
 
 const KNOWN_AS: [string, string][] = [['unknown', 'not known'], ['heard', 'heard'], ['confirmed', 'known to be true'], ['false', 'known to be false']];
+
+/** The hour, and with it the time of day */
+export const timeFact = (hours: DayHours | undefined): Fact => ({ id: 'time', group: 'Now', label: 'time', start: '12:00', control: { type: 'clock', hours } });
 
 /** self: who "this person" is, when it is one person's lines that ask */
 const describeFact = (leaf: StudioConditionLeaf, data: WorldLogicData, quests: Record<string, StudioQuest>, self?: string): Fact => {
@@ -127,9 +133,8 @@ const describeFact = (leaf: StudioConditionLeaf, data: WorldLogicData, quests: R
     case 'with_player':
       return { id, group: 'Player', label: describeCondition(leaf, data), start: false, control: yesNo };
     case 'time':
-      return { id, group: 'Now', label: 'time', start: '12:00', control: { type: 'clock' } };
     case 'period':
-      return { id, group: 'Now', label: 'time of day', start: 'day', control: { type: 'pick', options: PERIODS.map((word) => [word, word]) } };
+      return timeFact(data.hours);
     case 'weekday':
       return { id, group: 'Now', label: 'day', start: '1', control: { type: 'pick', options: DAYS.map((day, i) => [String(i), day]) } };
     case 'weather':
@@ -256,7 +261,7 @@ const leafHolds = (leaf: StudioConditionLeaf, value: FactValue, data: WorldLogic
     case 'weekday':
       return leaf.days.includes(Number(value));
     case 'period':
-      return (leaf.periods as string[]).includes(String(value));
+      return leaf.periods.includes(periodAt(String(value), data.hours));
     case 'weather':
       return (leaf.weathers as string[]).includes(String(value));
     case 'map':
@@ -331,11 +336,11 @@ export const whyFalse = (condition: StudioCondition | null, holds: Answer, data:
  * The situation after the player talked to someone: the memories of that talk that the lines read go up by one. Counts
  * "since" something else stay as they are: this situation does not know whether that other thing happened.
  */
-export const afterTalk = (situation: Situation, facts: Fact[], speaker: string, said: number[]): Situation => {
+export const afterTalk = (situation: Situation, facts: Fact[], speaker: string, said: number[], hours?: DayHours): Situation => {
   const type = speaker.startsWith('@');
   const talked = `${type ? 'type' : 'character'}.talked`;
   const symbol = speaker.replace(/^@/, '');
-  const period = String(situation.period ?? facts.find((fact) => fact.id === 'period')?.start ?? 'day');
+  const period = periodAt(String(situation.time ?? '12:00'), hours);
   const keys = [
     talked,
     `${talked}:${symbol}`,

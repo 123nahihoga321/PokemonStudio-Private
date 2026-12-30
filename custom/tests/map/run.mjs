@@ -13,7 +13,7 @@ const expect = (label, ok) => { if (!ok) failed++; console.log(ok ? 'PASS' : 'FA
 let page;
 const open = async (query = '') => {
   await page?.close();
-  page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  page = await browser.newPage({ viewport: { width: 1600, height: 942 } });
   page.on('pageerror', (e) => { failed++; console.log('FAIL page error:', e.message, e.stack?.split('\n').slice(1, 4).join(' | ')); });
   page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) { failed++; console.log('FAIL console:', m.text().slice(0, 300)); } });
   await page.goto(`${url}?${query}`);
@@ -456,7 +456,7 @@ try {
   expect('As if asks what the situation depends on, with the bands by name', (await debtRow.count()) === 1 && (await debtRow.locator('select option').allTextContents()).join() === 'Clear,Owing,Pressed,Hunted');
   await debtRow.locator('select').selectOption('b4'); await settle(80);
   expect('choosing a band sets where it begins', (await debtRow.locator('input').inputValue()) === '1500');
-  await page.locator('label', { hasText: 'time of day' }).locator('select').selectOption('night'); await settle(80); await shot('19-as-if-band');
+  await page.getByLabel('time of day', { exact: true }).selectOption('night'); await settle(80); await shot('19-as-if-band');
   await page.locator('h3').first().click(); await settle(80);
   const withDebt = await present();
   expect('and he is here', withDebt['p:map012:2'] === true && here.all.length === 2);

@@ -5,6 +5,7 @@ import { MapEmptyState } from '@components/world/map';
 import { MapEditorOverlay } from '@components/world/map/editors';
 import type { MapEditorAndDeletionKeys } from '@components/world/map/editors/MapEditorOverlay';
 import { MapImportOverlay, type MapImportEditorTitle } from '@components/world/map/editors/MapImport/MapImportOverlay';
+import { TimeBar } from '@components/world/day/TimeBar';
 import { ClockButton } from '@components/world/clock/ClockWindow';
 import { AsIf } from '@components/world/mapView/AsIf';
 import { DoorPicker } from '@components/world/mapView/DoorPicker';
@@ -20,9 +21,11 @@ import { PlayedOnMap } from '@hooks/useScenePlay';
 import { useOpenRequest } from '@hooks/useProjectUsage';
 import { stageKey, useStage } from '@hooks/useStage';
 import { placedKey } from '@modelEntities/eventPlacements';
+import type { StudioCharacter } from '@modelEntities/character';
 import type { StudioMap } from '@modelEntities/map';
 import { useGlobalState } from '@src/GlobalStateProvider';
-import { giveEvent, placementId, thingRef } from '@utils/map/mapEdits';
+import { timeText } from '@utils/map/dayStrip';
+import { giveEvent, placeId, placementId, thingRef } from '@utils/map/mapEdits';
 import { MapPageStyle } from './Map.page';
 
 // The map used last, per project, so Studio opens where the author stopped
@@ -92,7 +95,7 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
   const dialogsRef = useDialogsRef<MapEditorAndDeletionKeys>();
   const [, setState] = useGlobalState();
   const [tool, setTool] = useState<AreaTool>();
-  const drawing = !!tool && !tool.stopsOf;
+  const drawing = !!tool && !tool.stopsOf && !tool.pick;
   const [showNeighbours, setShowNeighbours] = useState(true);
   const [tab, setTab] = useState<'things' | 'problems'>('things');
   /** the door whose other side is being picked */
@@ -124,7 +127,7 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
     select(card.current.selected);
     card.current = undefined;
   }, [moment, map.dbSymbol, select]);
-  useOpenRequest(({ thing }) => thing !== undefined && view.select([placementId(map.dbSymbol, thing)]));
+  useOpenRequest(({ thing, id }) => (id ? view.show([id]) : thing !== undefined && view.show([placementId(map.dbSymbol, thing)])));
   useEffect(() => {
     checkMapOverview();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -141,6 +144,18 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
     if (!event) return;
     setState((state) => ({ ...state, selectedDataIdentifier: { ...state.selectedDataIdentifier, event: event as string } }));
     navigate('/world/events');
+  };
+
+  /** From somebody's day to one of their places, perhaps on another map, at that hour */
+  const goToPlace = (character: StudioCharacter, key: string, minute: number) => {
+    const place = character.places.find((one) => one.key === key);
+    const target = place && Object.values(view.projectData.maps).find(({ id }) => id === place.map);
+    if (!target) return;
+    const id = placeId(character.dbSymbol, key);
+    view.setFact('time', timeText(minute));
+    if (target.dbSymbol !== map.dbSymbol) return view.openMap(target.dbSymbol, [id]);
+    setFocus({ id, at: Date.now() });
+    view.select([id]);
   };
 
   if (stage) return <SceneStage view={view} stage={stage} ready={overview.state === 'available'} version={overview.version} onClose={close} />;
@@ -181,6 +196,7 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
           ↷
         </button>
       </div>
+      <TimeBar view={view} onPick={goToPlace} />
       {overview.state === 'unavailable' && (
         <div className="warn" style={{ padding: '6px 10px', display: 'flex', gap: 8, alignItems: 'center' }}>
           {map.tiledFilename ? 'This map has no picture yet. You can already place people; Tiled makes the picture.' : 'This map has no Tiled file yet: choose one on its Data page.'}

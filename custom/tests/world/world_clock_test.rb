@@ -436,5 +436,6 @@ if ARGV[2] == 'bench'
   check(format('the clock costs a frame less than 5 us (%.2f)', extra), extra < 5)
 end
 require_relative 'clock_studio' if ARGV[3] && File.exist?(File.join(__dir__, 'clock_studio.rb'))
+require_relative 'day_studio' if ARGV[3] && File.exist?(File.join(__dir__, 'day_studio.rb'))
 puts $fails.zero? ? 'ALL PASS' : "#{$fails} FAILED"
 exit($fails.zero? ? 0 : 1)

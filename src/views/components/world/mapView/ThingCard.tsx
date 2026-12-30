@@ -27,6 +27,8 @@ import { Sprite } from './Sprite';
 import { goThrough, speakersOf, type MapView } from './useMapView';
 import { useTalk } from './useTalk';
 import { WhatTheyDo } from './WhatTheyDo';
+import { TheirDay } from '@components/world/day/TheirDay';
+import { minutesOf, timeText } from '@utils/map/dayStrip';
 import { ScenesOfPlace } from '@components/dialogue/SceneStarts';
 import { toSceneName } from '@components/dialogue/ScenePick';
 import { zoneSubject } from '@modelEntities/eventPlacements';
@@ -294,8 +296,9 @@ const CharacterCard = ({ view, thing, tool, setTool }: Props<CharacterThing>) =>
   const goTo = (key: string, map: number) => {
     const target = Object.values(view.projectData.maps).find((entry) => entry.id === map);
     if (!target) return;
-    if (target.dbSymbol !== view.map.dbSymbol) view.openMap(target.dbSymbol);
-    view.select([`c:${symbol}:${key}`]);
+    const ids = [`c:${symbol}:${key}`];
+    if (target.dbSymbol !== view.map.dbSymbol) view.openMap(target.dbSymbol, ids);
+    else view.select(ids);
   };
   return (
     <>
@@ -304,6 +307,21 @@ const CharacterCard = ({ view, thing, tool, setTool }: Props<CharacterThing>) =>
         {speakers[0] && <LinesOf key={symbol} view={view} speaker={speakers[0]} title={`${thing.name} says`} talk={talk} from={0} request={request} folded={speakers[0].lines.length > 6} />}
       </Part>
       <JobsPart view={view} owner={{ character: symbol }} jobs={character.behaviours} place={place.key} lines={speakers[0]?.lines ?? []} onGift={onGift} onOpenLine={onOpenLine} setTool={setTool} />
+      <Part title="Their day">
+        <TheirDay
+          character={character}
+          source={view.day}
+          minute={minutesOf(view.time)}
+          open={place.key}
+          onEdit={view.editPlaces(symbol)}
+          onAdd={(edit, hours) => {
+            view.editPlaces(symbol)(edit);
+            view.setFact('time', timeText(hours.from)); // or they would not be there yet
+          }}
+          onShow={(target) => goTo(target.key, target.map)}
+          onPickTile={(say, use) => setTool({ pick: { say, use } })}
+        />
+      </Part>
       <Part title="Places">
         <div className="muted" style={{ marginBottom: 4 }}>
           {thing.name} is at the first place whose “when” is true. To another place on the same map they walk, also in front of the player; to another map they go when nobody looks.

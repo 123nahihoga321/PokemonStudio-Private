@@ -81,9 +81,12 @@ if ARGV[3] && Dir.exist?("#{ARGV[3]}-lines")
       when 'item' then value.positive? && $bag.add_item(:potion, value)
       when 'pokemon' then $actors = value ? [Struct.new(:db_symbol, :form).new(:pikachu, 0)] : []
       when 'money' then PFM.game_state.money = value
-      when 'time' then $game_variables[Yuki::Var::TJN_Hour], $game_variables[Yuki::Var::TJN_Min] = value.split(':').map(&:to_i)
+      when 'time' # the time of day follows from the hour (H3.2b)
+        hour, minute = value.split(':').map(&:to_i)
+        $game_variables[Yuki::Var::TJN_Hour] = hour
+        $game_variables[Yuki::Var::TJN_Min] = minute
+        period.(hour >= 22 || hour < 7 ? 'night' : hour < 11 ? 'morning' : hour < 19 ? 'day' : 'evening')
       when 'weekday' then $game_variables[Yuki::Var::TJN_WDay] = value == '0' ? 7 : value.to_i
-      when 'period' then period.(value)
       when 'weather' then $env.weather = value
       when 'map' then $game_map.map_id = value.empty? ? 99 : value.to_i
       when 'quest'

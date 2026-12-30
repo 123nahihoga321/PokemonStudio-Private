@@ -30,6 +30,8 @@ export type AreaTool =
       use?: (draft: MapDraft, rect: StudioMapRect) => void;
       /** no rectangle: every click is the next stop of this person's round, until Esc (H3.1) */
       stopsOf?: string;
+      /** no rectangle: the next click is a tile for this, once (H3.2b); say: what is being picked */
+      pick?: { say: string; use: (tile: Tile & { map: number }) => void };
     }
   | undefined;
 type Props = {
@@ -214,8 +216,8 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
   /** a stop is being dragged: whoever goes round there stays picked */
   const holdsStop = useRef(false);
 
-  const actions = useRef({ copy, paste, duplicate, remove, editable, setTool, setAdding, select, change, size, adding: !!stopsOf });
-  actions.current = { copy, paste, duplicate, remove, editable, setTool, setAdding, select, change, size, adding: !!stopsOf };
+  const actions = useRef({ copy, paste, duplicate, remove, editable, setTool, setAdding, select, change, size, adding: !!stopsOf || !!tool?.pick });
+  actions.current = { copy, paste, duplicate, remove, editable, setTool, setAdding, select, change, size, adding: !!stopsOf || !!tool?.pick };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const act = actions.current;
@@ -363,7 +365,18 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
         {menu}
       </ReactFlow>
       {stopsOf && <StopPicking tileAt={tileAt} onPick={(tile) => onMap(tile) && change((draft) => addStop(draft, map.dbSymbol, stopsOf, tile))} />}
-      {tool && !stopsOf && <AreaDrawing tileAt={tileAt} size={size} onDrawn={(rect) => {
+      {tool?.pick && (
+        <StopPicking
+          tileAt={tileAt}
+          say={tool.pick.say}
+          onPick={(tile) => {
+            if (!onMap(tile)) return;
+            setTool(undefined);
+            tool.pick?.use({ ...tile, map: map.id });
+          }}
+        />
+      )}
+      {tool && !stopsOf && !tool.pick && <AreaDrawing tileAt={tileAt} size={size} onDrawn={(rect) => {
         const ref = tool.area ? thingRef(tool.area) : undefined;
         setTool(undefined);
         change((draft) => {
@@ -384,10 +397,10 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
   );
 };
 
-/** Every click is the next stop of a round */
-const StopPicking = ({ tileAt, onPick }: { tileAt: (event: React.PointerEvent) => Tile; onPick: (tile: Tile) => void }) => (
-  <div aria-label="Add stops" style={{ position: 'absolute', inset: 0, zIndex: 10, cursor: 'crosshair', touchAction: 'none' }} onPointerUp={(event) => event.button === 0 && onPick(tileAt(event))}>
-    <div style={{ position: 'absolute', top: 8, left: '50%', transform: 'translateX(-50%)', background: 'rgba(0,0,0,.7)', color: '#fff', borderRadius: 6, padding: '4px 10px' }}>Click where they go next, one stop after the other. Esc when done.</div>
+/** Every click is the next stop of a round, or the one tile that is asked for */
+const StopPicking = ({ tileAt, onPick, say }: { say?: string; tileAt: (event: React.PointerEvent) => Tile; onPick: (tile: Tile) => void }) => (
+  <div aria-label={say ? 'Pick a tile' : 'Add stops'} style={{ position: 'absolute', inset: 0, zIndex: 10, cursor: 'crosshair', touchAction: 'none' }} onPointerUp={(event) => event.button === 0 && onPick(tileAt(event))}>
+    <div style={{ position: 'absolute', top: 8, left: '50%', transform: 'translateX(-50%)', background: 'rgba(0,0,0,.7)', color: '#fff', borderRadius: 6, padding: '4px 10px' }}>{say ?? 'Click where they go next, one stop after the other. Esc when done.'}</div>
   </div>
 );
 

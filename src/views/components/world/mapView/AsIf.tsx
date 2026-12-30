@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { FactControl } from '@components/lines/WhyPanel';
 import { PickSelect } from '@components/worldLogic/PickSelect';
 import { canBeSet, checkpointTitle } from '@utils/checkpoints/checkpointFacts';
-import type { Fact } from '@utils/lines/situation';
+import { timeFact, type Fact } from '@utils/lines/situation';
 import type { MapView } from './useMapView';
 
 const shown = (fact: Fact, value: unknown) => {
@@ -21,7 +21,9 @@ export const AsIf = ({ view, onStage }: { view: MapView; /** a scene is shown: a
   const { chosen } = checkpoints;
   const start = chosen ? checkpointTitle(chosen, view.data) : 'a new game';
   const value = (fact: Fact) => situation[fact.id] ?? fact.start;
-  const changed = facts.all.filter((fact) => fact.id !== 'map' && value(fact) !== (base[fact.id] ?? fact.start));
+  // the hour can be changed above the map also when nobody here asks for it
+  const known = facts.all.some(({ id }) => id === 'time') ? facts.all : [...facts.all, timeFact(view.data.hours)];
+  const changed = known.filter((fact) => fact.id !== 'map' && value(fact) !== (base[fact.id] ?? fact.start));
   /** the changes become part of the checkpoint they were made on, or of a new one */
   const keep = () => {
     if (chosen) checkpoints.write({ ...chosen, facts: { ...chosen.facts, ...view.changes() } });

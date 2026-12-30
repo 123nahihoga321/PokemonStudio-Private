@@ -464,6 +464,18 @@ Spec and how it was built: `milestones/H3_SCHEDULES.md`, sections 4 and 14. Fork
 | `questUsage.ts`, `checkpointFacts.ts`, `useMapView.ts` | Beds play scenes; "As if" by the clock's hours; the card of something just placed opens |
 | Tests | `map/clock.mjs`, `render/clock.mjs`, `world/world_clock_test.rb`, `world/clock_studio.rb` |
 
+## GG. Habitat H3.2b: the day strip, the time above the map, everybody's day (2026-12-30)
+Spec and how it was built: `milestones/H3_SCHEDULES.md`, sections 4 and 15. Studio only: the game already asks the same questions.
+| File | Purpose |
+|---|---|
+| `src/utils/map/dayStrip.ts` (new) | Where somebody is at every hour, edges and what dragging them changes, a place for some hours, two on one tile |
+| `src/utils/map/dayProblems.ts` (new), `mapProblems.ts`, `mapThings.ts` | Problems: a place nobody is ever at, hours in which somebody is nowhere, two people on one tile at the same hours |
+| `src/views/components/world/day/` (new): `DayStrip.tsx`, `TheirDay.tsx`, `TimeBar.tsx` | The strip; the strip with what can be done to it (card, character's page); the time above the map with everybody's day |
+| `situation.ts`, `checkpointFacts.ts`, `reachable.ts`, `clock.ts`, `worldLogicData.ts`, `WhyPanel.tsx`, `Checkpoints.page.tsx` | Hour and time of day are one fact (`time`); checkpoints that say `period` are still read |
+| `useMapView.ts`, `MapView.page.tsx`, `ThingCard.tsx`, `WhatGoesHere.tsx`, `MapCanvas.tsx`, `AsIf.tsx`, `useProjectUsage.ts` | One hour for all maps, picking one tile, "Also here, from … to …", opening a place on another map |
+| `Characters.page.tsx` | The tab Day |
+| Tests | `render/day_strip.tsx`, `map/day.mjs`, `world/day_studio.rb`; `map/run.mjs` has a higher window, `lines_studio.rb` works out the time of day |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - Milestone 1 playtest passed 2026-12-25; benchmarks ran on a faster CPU than the target.
@@ -512,4 +524,4 @@ Why and how: `milestones/H5_CUTSCENES.md`, section 26.
 | Tests | `render/sound_lengths.mjs` (new), `render/together.tsx`, `scenes/together.mjs`, `world/world_together_test.rb`, `world/together_studio.rb` |
 
 ## Next
-H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; its fix 1 (a new game began at the computer's hour) waits for a check (`milestones/H3_SCHEDULES.md`, section 14). Next after it: H3.2b, the day strip. Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; with fix 1 everything works (section 14 of `milestones/H3_SCHEDULES.md`). H3.2b (the day strip) was built the same day and waits for his playtest (section 15). Next after it: H3.3, through doors and over borders. Order after H5: HANDOFF.md, "Order agreed 2026-12-28".

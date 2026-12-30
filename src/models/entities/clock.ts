@@ -35,17 +35,18 @@ const PARTS = ['morning', 'day', 'evening', 'night'] as const satisfies readonly
 /** The game does not take hours that do not follow each other */
 export const clockProblem = (clock: StudioClock): string | undefined =>
   PARTS.some((part, i) => i > 0 && clock[part] <= clock[PARTS[i - 1]]) ? 'Morning, day, evening and night have to begin one after the other: until then the game takes 7, 11, 19 and 22.' : undefined;
-type Hours = Pick<StudioClock, StudioPeriod>;
-export const hoursOf = (clock: StudioClock | undefined): Hours => (clock && !clockProblem(clock) ? clock : NEW_CLOCK);
+/** At which hours the parts of the day begin */
+export type DayHours = Pick<StudioClock, StudioPeriod>;
+export const hoursOf = (clock: StudioClock | undefined): DayHours => (clock && !clockProblem(clock) ? clock : NEW_CLOCK);
 
 /** Part of the day at a time ("18:30"), the same as in the game */
-export const periodAt = (time: string, { morning, day, evening, night }: Hours = NEW_CLOCK): StudioPeriod => {
+export const periodAt = (time: string, { morning, day, evening, night }: DayHours = NEW_CLOCK): StudioPeriod => {
   const hour = Number(time.split(':')[0]);
   return hour >= night || hour < morning ? 'night' : hour < day ? 'morning' : hour < evening ? 'day' : 'evening';
 };
 const clockTime = (hour: number) => `${String(hour % 24).padStart(2, '0')}:00`;
 /** An hour in the middle of a part of the day */
-export const middleOf = (period: string, { morning, day, evening, night }: Hours = NEW_CLOCK) =>
+export const middleOf = (period: string, { morning, day, evening, night }: DayHours = NEW_CLOCK) =>
   clockTime({ morning: Math.floor((morning + day) / 2), day: Math.floor((day + evening) / 2), evening: Math.floor((evening + night) / 2), night }[period as StudioPeriod] ?? 12);
 
 /** "2 h", "24 min" */

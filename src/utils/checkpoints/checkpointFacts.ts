@@ -1,4 +1,4 @@
-import { hoursOf, middleOf, periodAt, type StudioClock } from '@modelEntities/clock';
+import { middleOf, type DayHours } from '@modelEntities/clock';
 import type { CheckpointStart, StudioCheckpoint, StudioCheckpointPlace } from '@modelEntities/checkpoint';
 import type { StudioMemoryKey, StudioMemoryQuestion, StudioConditionLeaf } from '@modelEntities/worldLogic';
 import type { StudioQuest } from '@modelEntities/quest';
@@ -69,27 +69,17 @@ export const describeFacts = (ids: string[], data: WorldLogicData, quests: Recor
 /** Can the game be put in a state where this holds? (not for luck, scripts, and where the player stands) */
 export const canBeSet = (id: string) => !/^(chance|script|map|inside)(:|$)/.test(id);
 
-// ---- hour and time of day go together ------------------------------------------------------------------------------------------
+// ---- hour and time of day are one ----------------------------------------------------------------------------------------------
 
-/**
- * A changed fact, and what follows from it
- * @param under what is true where the situation says nothing (the checkpoint)
- * @param clock the game's clock: at which hours the parts of the day begin
- */
-export const withFact = (situation: Situation, id: string, value: FactValue, under: Situation = {}, clock?: StudioClock): Situation => {
-  const hours = hoursOf(clock);
-  const next = withKnowledge(situation, id, value, under);
-  if (id === 'time') next.period = periodAt(String(value), hours);
-  if (id === 'period' && (situation.time === undefined || periodAt(String(situation.time), hours) !== value)) next.time = middleOf(String(value), hours);
-  return next;
-};
+/** Checkpoints of before H3.2b, and the game, also say the time of day: the hour decides, or an hour in the middle of it */
+export const oneTime = ({ period, ...facts }: Situation, hours?: DayHours): Situation => (period === undefined || facts.time !== undefined ? facts : { ...facts, time: middleOf(String(period), hours) });
 
 // ---- a checkpoint as a situation -----------------------------------------------------------------------------------------------
 
 const speciesOf = (checkpoint: StudioCheckpoint) => checkpoint.party ?? checkpoint.taken?.party ?? [];
 
 /** Everything a checkpoint says is true */
-export const situationOf = (checkpoint: StudioCheckpoint | undefined): Situation => {
+export const situationOf = (checkpoint: StudioCheckpoint | undefined, hours?: DayHours): Situation => {
   if (!checkpoint) return {};
   const party = checkpoint.party && Object.fromEntries(Object.keys(checkpoint.taken?.facts ?? {}).filter((id) => id.startsWith('pokemon:')).map((id) => [id, false]));
   const facts: Situation = { ...checkpoint.taken?.facts, ...party };
@@ -97,15 +87,15 @@ export const situationOf = (checkpoint: StudioCheckpoint | undefined): Situation
     facts[`pokemon:${specie}:`] = true;
     facts[`pokemon:${specie}:${Math.max(0, form)}`] = true;
   });
-  return { ...facts, ...checkpoint.facts };
+  return oneTime({ ...facts, ...oneTime(checkpoint.facts, hours) }, hours);
 };
 
 /**
  * The same for the facts a map asks about: "in the last 3 days" is worked out, and a value kept for each character is looked
  * up for whoever asks ("this")
  */
-export const situationFor = (checkpoint: StudioCheckpoint | undefined, facts: Fact[], owners: (id: string) => string[]): Situation => {
-  const situation = situationOf(checkpoint);
+export const situationFor = (checkpoint: StudioCheckpoint | undefined, facts: Fact[], owners: (id: string) => string[], hours?: DayHours): Situation => {
+  const situation = situationOf(checkpoint, hours);
   if (!checkpoint) return situation;
   facts.forEach(({ id }) => {
     if (situation[id] !== undefined) return;

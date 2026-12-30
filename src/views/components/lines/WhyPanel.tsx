@@ -2,6 +2,8 @@ import React from 'react';
 import { LINE_KINDS, type StudioLine, type StudioLineKind } from '@modelEntities/line';
 import { CommitInput } from '@components/worldLogic/WorldShell';
 import { NumberField } from '@components/worldLogic/fields';
+import { middleOf, periodAt } from '@modelEntities/clock';
+import { PERIODS } from '@modelEntities/worldLogic';
 import { bandIndex } from '@modelEntities/worldState';
 import type { LineApi } from '@hooks/useLineApi';
 import type { Fact, FactValue } from '@utils/lines/situation';
@@ -127,7 +129,16 @@ export const FactControl = ({ fact, value, onChange }: { fact: Fact; value: Fact
         );
       return <NumberField label={label} value={Number(value)} min={control.min} max={control.max} onChange={(next) => onChange(next ?? 0)} />;
     case 'clock':
-      return <input type="time" aria-label={label} value={String(value)} onChange={(e) => onChange(e.target.value || '12:00')} />;
+      return (
+        <span style={{ display: 'inline-flex', gap: 4 }}>
+          <input type="time" aria-label={label} value={String(value)} onChange={(e) => onChange(e.target.value || '12:00')} />
+          <select aria-label="time of day" value={periodAt(String(value), control.hours)} onChange={(e) => onChange(middleOf(e.target.value, control.hours))}>
+            {PERIODS.map((period) => (
+              <option key={period}>{period}</option>
+            ))}
+          </select>
+        </span>
+      );
     case 'text':
       return <CommitInput ariaLabel={label} value={String(value)} style={{ width: 130 }} onCommit={onChange} />;
     case 'pick':

@@ -83,7 +83,7 @@ const eventStates = (projectData: ProjectData, symbol: string): StudioEventState
 export const jobsOfThing = (thing: MapThing | undefined): StudioJob[] => (!thing || !isStanding(thing) ? [] : thing.kind === 'character' ? thing.character.behaviours : thing.placement.behaviours);
 
 /** Someone who blocks the path and leaves once it is free: when. undefined when they do not (H2.2) */
-const leavesWhen = (jobs: StudioJob[], place = '') => {
+export const leavesWhen = (jobs: StudioJob[], place = '') => {
   const job = jobs.find((entry): entry is JobOf<'blocks'> => entry.kind === 'blocks' && (!entry.place || entry.place === place));
   return job?.after === 'leaves' ? job.until ?? undefined : undefined;
 };

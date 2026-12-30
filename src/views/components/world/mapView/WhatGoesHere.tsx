@@ -1,9 +1,10 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StudioCharacter } from '@modelEntities/character';
-import { addSpot, placeCharacter, placeEvent, placePerson, placeSign, type Tile } from '@utils/map/mapEdits';
+import { addSpot, placeCharacter, placeId, placeEvent, placePerson, placeSign, type Tile } from '@utils/map/mapEdits';
 import { placeDoor, placeItem, placeRest, placeTrainer } from '@utils/map/mapJobs';
 import { activePlace } from '@utils/map/mapThings';
 import { describeCondition } from '@components/world/event/commands/world/worldCommandSummary';
+import { addHours, DAY, dayOf, hoursText, minutesOf, timeText } from '@utils/map/dayStrip';
 import type { MapView } from './useMapView';
 import { Sprite } from './Sprite';
 
@@ -173,6 +174,19 @@ const WhereElse = ({ character, view, tile, onDone, onBack }: { character: Studi
   const { data, map, holds } = view;
   const name = data.speakerName(character.dbSymbol);
   const now = activePlace(character, holds) ?? character.places[character.places.length - 1];
+  const hour = Math.floor(minutesOf(view.time) / 60) * 60;
+  const [hours, setHours] = useState({ from: hour, to: (hour + 240) % DAY });
+  const time = (side: 'from' | 'to') => <input type="time" aria-label={`Also here ${side}`} value={timeText(hours[side])} style={{ width: 92 }} onChange={(e) => e.target.value && setHours({ ...hours, [side]: minutesOf(e.target.value) })} />;
+  const alsoFrom = () => {
+    onDone((draft) => {
+      const current = draft.character(character.dbSymbol);
+      if (!current) return undefined;
+      const { key, ...places } = addHours(current, dayOf(current, view.day), hours, { map: map.id, ...tile });
+      draft.setCharacter(character.dbSymbol, places);
+      return placeId(character.dbSymbol, key);
+    });
+    view.setFact('time', timeText(hours.from));
+  };
   return (
     <div>
       <div style={{ marginBottom: 8 }}>
@@ -185,6 +199,12 @@ const WhereElse = ({ character, view, tile, onDone, onBack }: { character: Studi
         ))}
       </div>
       <Row icon="→" label="Move them here" hint={character.places.length > 1 ? `from ${data.mapName(now.map)}, x ${now.x} y ${now.y}` : 'from there'} onPick={() => onDone((draft) => placeCharacter(draft, map.dbSymbol, tile, character.dbSymbol, { move: now.key }))} />
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '5px 6px' }}>
+        <span style={{ width: 24, textAlign: 'center' }}>🕗</span> Also here, from {time('from')} to {time('to')}
+        <button type="button" className="primary" disabled={hours.from === hours.to} title={hours.from === hours.to ? 'Pick two different times' : `Every day, ${hoursText(hours.from, hours.to || DAY)}`} onClick={alsoFrom}>
+          Add
+        </button>
+      </div>
       <Row icon="＋" label="Also here, when…" hint="say when on their card" onPick={() => onDone((draft) => placeCharacter(draft, map.dbSymbol, tile, character.dbSymbol, { when: { all: [] } }))} />
       <button type="button" style={{ marginTop: 6 }} onClick={onBack}>
         ‹ Someone else

@@ -191,6 +191,6 @@ export const isAround = (data: ProjectData, names: WorldLogicData, who: string, 
   const thing = { id: '', name: '', x: 0, y: 0, direction: 2, ...(character ? { kind: 'character', character, place: character.places[0], order: 0 } : { kind: 'person', placement }) } as MapThing;
   const facts = collectFacts(presenceConditions(data, [thing]), names, data.quests ?? {}, who);
   if (facts.some(({ id }) => /^(chance|script|map|inside)(:|$)/.test(id))) return undefined;
-  const holds = answerIn({ ...situationFor(checkpoint, facts, () => [who]), ...changes }, facts, names);
+  const holds = answerIn({ ...situationFor(checkpoint, facts, () => [who], names.hours), ...changes }, facts, names);
   return character ? holds(withPlayer(character)) || !!activePlace(character, holds) : holds(placement?.here ?? null);
 };

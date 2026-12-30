@@ -17,7 +17,7 @@ const is_ = (got: unknown, wanted: unknown) => JSON.stringify(got) === JSON.stri
 // ---- the start ------------------------------------------------------------------------------------------------------------------------------------------
 const yard = peopleOn(moment, project.maps.map012);
 expect('everyone of the map once, those who are not here now too', yard.length === 7 && yard.filter((one: any) => one.here).length === 6 && is_(yard.filter((one: any) => one.key === 'lyra').map(({ x, y }: any) => [x, y]), [[20, 5]]), yard.map((one: any) => [one.key, one.here]));
-expect('at another moment of the story somebody is on another map', homeOf(moment, 'doran').map.id === 12 && homeOf({ ...moment, situation: () => ({ period: 'night' }) }, 'doran').map.id === 13 && !comesAlong(moment, 'doran') && comesAlong({ ...moment, situation: () => ({ 'with:doran': true }) }, 'doran'));
+expect('at another moment of the story somebody is on another map', homeOf(moment, 'doran').map.id === 12 && homeOf({ ...moment, situation: () => ({ time: '23:00' }) }, 'doran').map.id === 13 && !comesAlong(moment, 'doran') && comesAlong({ ...moment, situation: () => ({ 'with:doran': true }) }, 'doran'));
 const next = stageStart(moment, { nextTo: 'doran' }, 'doran', []);
 expect('beside somebody: in front of them, looking at them; else the nearest free tile', is_([next.player.x, next.player.y, next.player.direction], [5, 6, 8]) === false && is_(standBeside(project.maps.map012, yard, { x: 20, y: 5, direction: 4 }), { x: 19, y: 5, direction: 6 }), next.player);
 expect('nobody, or a map that is gone: no start', stageStart(moment, { nextTo: 'vex' }, 'vex', []) === undefined && stageStart(moment, { place: { map: 99, x: 1, y: 1, direction: 2 } }, '', []) === undefined);

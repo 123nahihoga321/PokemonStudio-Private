@@ -71,7 +71,7 @@ export const useSituation = (speaker: StudioSpeaker, data: WorldLogicData, quest
     };
     const said = [moment.greeted ? undefined : say('greeting'), say('talk')].filter((l) => l !== undefined);
     setMoment({
-      situation: afterTalk(situation, facts, speakerKey(speaker), said.map((l) => l.key)),
+      situation: afterTalk(situation, facts, speakerKey(speaker), said.map((l) => l.key), data.hours),
       marks: next,
       greeted: true,
       said,

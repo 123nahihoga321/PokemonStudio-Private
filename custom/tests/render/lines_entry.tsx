@@ -31,7 +31,7 @@ const { createRoot } = require('react-dom/client'); const { act } = require('rea
 const { MemoryRouter } = require('react-router-dom');
 const { ThemeProvider } = require('styled-components'); const theme = require('../../../src/AppTheme').default;
 const { setTestState, getTestState, useGlobalState } = require('./world_stub');
-const { SavingMap, SavingTextMap } = require('../../../src/utils/SavingUtils');
+const { SavingConfigMap, SavingMap, SavingTextMap } = require('../../../src/utils/SavingUtils');
 const { CharactersPage } = require('../../../src/views/pages/database/Characters.page');
 const { QuestDesigner } = require('../../../src/views/components/database/quest/design/QuestDesigner');
 const { QuestProblems } = require('../../../src/views/components/database/quest/design/QuestReports');
@@ -103,7 +103,7 @@ setTestState({
   },
   projectText: { 700001: [['en', 'fr'], ['Tomas', 'Tomas'], ['', ''], ['Nice catch, eh?', 'Belle prise !']], 100045: questNames },
   textVersion: 0,
-  savingData: new SavingMap(), savingText: new SavingTextMap(),
+  savingData: new SavingMap(), savingText: new SavingTextMap(), savingConfig: new SavingConfigMap(),
   selectedDataIdentifier: { character: 'tomas', conversation: '__undef__', event: '__undef__', quest: 'old_rod' },
   worldStateIds: { nextUid: 10, nextSwitch: 201, nextVariable: 201 },
 });

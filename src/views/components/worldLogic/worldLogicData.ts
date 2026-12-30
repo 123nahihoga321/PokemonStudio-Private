@@ -6,6 +6,7 @@ import { asPlacedPerson, isPlacedKey, splitPlacedKey, zoneSubject } from '@model
 import { ITEM_NAME_TEXT_ID } from '@modelEntities/item';
 import { MAP_NAME_TEXT_ID } from '@modelEntities/map';
 import { TRAINER_NAME_TEXT_ID } from '@modelEntities/trainer';
+import { hoursOf, type DayHours } from '@modelEntities/clock';
 import type { StudioLineOwner } from '@modelEntities/line';
 import { QUEST_NAME_TEXT_ID } from '@modelEntities/quest';
 import { MEMORY_CSV_FILE_ID, sortedBands, type StudioWorldStateEntry } from '@modelEntities/worldState';
@@ -60,6 +61,8 @@ export type WorldLogicData = MemoryNames & {
   questInfo: Record<string, QuestPickInfo>;
   items: string[];
   creatures: string[];
+  /** when morning, day, evening and night begin (the clock window) */
+  hours?: DayHours;
 };
 
 type LogicSource = Pick<ProjectData, 'worldStates' | 'quests' | 'items' | 'pokemon'>;
@@ -74,7 +77,7 @@ const buildMemoryLists = (worldStates: LogicSource['worldStates'] | undefined) =
   return { rows: all.filter((row) => row.entry.type !== 'situation' && row.entry.type !== 'fact'), situations: of('situation'), facts: of('fact'), row: (uid: number) => byUid.get(uid) };
 };
 
-const buildLists = (projectData: LogicSource) => ({
+export const buildLists = (projectData: LogicSource) => ({
   ...buildMemoryLists(projectData.worldStates),
   quests: Object.keys(projectData.quests ?? {}).sort(),
   questInfo: Object.fromEntries(
@@ -200,5 +203,6 @@ export const useWorldLogicData = (): WorldLogicData => {
     () => buildMemoryNames({ characters, characterTypes, conversations, maps, trainers, quests, eventPlacements, items, shops }, state.projectText, language),
     [characters, characterTypes, conversations, maps, trainers, quests, eventPlacements, items, shops, state.projectText, language],
   );
-  return useMemo(() => ({ ...lists, ...names }), [lists, names]);
+  const clock = state.worldStateIds?.clock;
+  return useMemo(() => ({ ...lists, ...names, hours: hoursOf(clock) }), [lists, names, clock]);
 };

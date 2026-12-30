@@ -1,6 +1,6 @@
 # Habitat H3 — Schedules: people with a day of their own
 
-Status: **spec written and answered 2026-12-30 (section 12). H3.1 built and tested the same day, playtested OK by the owner the same day: section 13. H3.2a (the clock and resting) built, tested and playtested by the owner 2026-12-30: everything works but the first hour of a new game, repaired the same day in fix 1, which waits for his check: section 14. H3.2b, H3.3 and H3.4 are not built.**
+Status: **spec written and answered 2026-12-30 (section 12). H3.1 built and tested the same day, playtested OK by the owner the same day: section 13. H3.2a (the clock and resting) built, tested and playtested by the owner 2026-12-30: everything works, with fix 1: section 14. H3.2b (the day strip, the time above the map, everybody's day) built and tested the same day, waits for his playtest: section 15. H3.3 and H3.4 are not built.**
 Four parts, each with a playtest: H3.1 what people do where they are, and walking to the next place; H3.2 the clock and the day; H3.3 through doors and over borders; H3.4 crowds.
 Follows H2 (`H2_MAP_VIEW.md`: places, spots, areas, jobs) and H5 (`H5_CUTSCENES.md`: the search for ways, borrowed people, poses, coming along).
 
@@ -294,3 +294,35 @@ RPG Maker's own command, and failed in the same way before the repair). Now only
 9. A line with the Then "It is … now: evening", while somebody with two places (morning, evening) is in view.
 10. Load an **old save**: the hour is as it was, and everything else works.
 11. A wild group that is active at "Night": sleep until night at a place where you may, then walk through the grass.
+
+**Fix 1 works (owner, 2026-12-30).**
+
+## 15. H3.2b as built (2026-12-30)
+One patch, Studio only. The game was not changed: it already asks the same list of places. What differs from section 4, or was decided while building:
+- **The time slider is a bar of its own above the map**, always there, with the parts of the day of the clock window in colour and the day of the week beside it. The hour stays when one goes to another map. The stage of a scene keeps its own hour, in "As if".
+- **"Everybody's day" opens below it**, so the hours of all strips are below the hour of the map. A click on a part goes to that place, also on another map, at that hour.
+- **Exact minutes, not quarters:** the strip asks only at the minutes at which an answer can change. Dragging goes by quarters; the fields at a chosen part take any minute.
+- **An edge between two places that both have hours moves both**, so no gap appears. One that is not an hour (time of day, a situation, "any of") has no handle; a click on the part says so. A handle does not go where it would change nothing, because the other place comes first in the list.
+- **While one drags, the strip shows what would really become of the day**, also a gap. Esc leaves it as it was.
+- **"Somewhere else from … to …"**: a tile clicked on the map, one of their other places (what they do there comes along), or a spot of any map. The new place comes before every place it takes hours from *as things stand in "As if"*, and not before others: a quest's place that does not hold now stays first when it does.
+- "Also here, from … to …" on a tile starts at the hour shown on the map, for four hours.
+- After a place was added the map goes to its first hour, or one would not see them there.
+- **On the character's page it is a tab, "Day"**, with the checkpoint and the day of the week to look at.
+- **Hour and time of day are one fact** everywhere ("As if", "Why?", checkpoints). Checkpoints that only say "night" are read as an hour in it.
+- **Problems tell only what is certain:** never here (no moment of the story at which the place holds), nowhere from … to … (only when nothing but the clock decides), two people on one tile at the same hours (the same; background people too, without an event graph). What the story decides is marked in "Everybody's day" for the moment shown.
+  A day without a gap no longer says "they are nowhere".
+- Found and repaired: a door, or a place in the list of a card, that leads to another map could lose what it was to pick there.
+- Not built: strips for background people ("Here when" has no list), dragging a whole part to another hour.
+
+**Tested:** `render/day_strip.tsx` (26 checks): 120 made-up people minute by minute, every edge of theirs dragged both ways, 500 days in about 35 ms. The game's own `active_place` was asked 11,889 times about the same people with three clocks: no difference (`world/day_studio.rb`), and who the map view shows at each of 24 hours.
+`map/day.mjs`: 33 checks with mouse and keyboard at 1366 x 768. Dragging the time over 300 things: about 22 ms a step on Claude's machine. **Not tested:** the packed Studio, the owner's PC, a real project.
+
+## Playtest H3.2b
+1. Drag the time above the map from morning to night. Do people change place where you expect it? Go to another map: is it still that hour?
+2. Pick a character with one place. In "Their day", click the strip and put them on another tile from 12:00 to 14:00.
+3. Drag the edges of that part. Then drag one until it meets its neighbour.
+4. Click an empty tile › Person › a character who already has a place › "Also here, from … to …".
+5. Open "Everybody's day". Put two people on one tile at the same hour: is it marked? Click a part of somebody on another map ("Whole game").
+6. A character whose place has a quest in its "when": choose a checkpoint in "As if". Does the strip change?
+7. Characters › somebody › Day: the same strip. Change it there, then "Open this place".
+8. Start the game a few minutes before somebody's edge ("Play from here"). Do they go when the strip says so?

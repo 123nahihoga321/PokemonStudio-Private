@@ -41,7 +41,7 @@ export const useOpenUsage = () => {
 };
 
 /** What a page is asked to open; `name`: of what (the selection of the project may arrive only after the page) */
-export type OpenRequest = UsagePart & { name?: string };
+export type OpenRequest = UsagePart & { name?: string; /** something on the map by its id there ("c:tomas:p2") */ id?: string };
 /** On the page itself: what it was asked to open, once per visit */
 export const useOpenRequest = (open: (part: OpenRequest) => void) => {
   const { state, key } = useLocation() as { state: { open?: OpenRequest } | null; key: string };

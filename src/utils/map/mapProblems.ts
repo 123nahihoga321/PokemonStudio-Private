@@ -14,6 +14,7 @@ import { questReferenceProblems } from '@utils/quests/questProblems';
 import type { MapSize } from './mapEdits';
 import { doorProblems, itemProblems, jobProblems, restThingProblems } from './jobProblems';
 import { activityProblems, placeProblems } from './activities';
+import { placeDayProblems, sameTime } from './dayProblems';
 import { isDoer, isStanding, isThing, isWall, type MapThing } from './mapThings';
 
 export type MapProblem = { id: string; text: string; level: 'warning' | 'info' };
@@ -59,7 +60,7 @@ export const mapProblems = (things: MapThing[], { projectData, map, size, data, 
       if (place.spot && !file?.spots.some((spot) => spot.key === place.spot)) add('Their spot was deleted: they stand on the tile it had when it was picked.', 'info');
       const blocker = character.places.slice(0, order).find((earlier) => isAlways(earlier.when));
       if (blocker) add(`Never here: an earlier place (${data.mapName(blocker.map)}) has no “when”, so they are always there.`);
-      if (order === character.places.length - 1 && !isAlways(place.when)) add('When none of their places fits, they are nowhere.', 'info');
+      if (!blocker && !isNever(place.when)) placeDayProblems(thing, { projectData, data }, add);
       const twice = Object.values(projectData.eventPlacements ?? {}).find((other) =>
         other.placements.some((p) => {
           const event = p.event ? events?.[p.event] : undefined;
@@ -103,6 +104,11 @@ export const mapProblems = (things: MapThing[], { projectData, map, size, data, 
     // people who come and go often share a tile on purpose
     const always = group.filter((thing) => (thing.kind === 'character' ? false : isStanding(thing) && isAlways(thing.placement.here)));
     if (always.length > 1) always.slice(1).forEach((thing) => problems.push({ id: thing.id, text: `On the same tile as ${always[0].name}.`, level: 'warning' }));
+    const people = group.filter(isDoer);
+    people.forEach((one, i) => {
+      const other = people.slice(0, i).find((before) => !(always.includes(one) && always.includes(before)) && sameTime(before, one, { projectData, data }) !== undefined);
+      if (other) problems.push({ id: one.id, text: `On the same tile as ${other.name}${sameTime(other, one, { projectData, data })}.`, level: 'warning' });
+    });
   });
   names.forEach((group, name) => {
     if (group.length > 1) group.slice(1).forEach((thing) => problems.push({ id: thing.id, text: `Another one here has the same name (${name}).`, level: 'info' }));
