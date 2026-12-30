@@ -1,3 +1,4 @@
+import { withStop, type StudioActivity, type StudioRound, type StudioRoundStop } from '@modelEntities/activity';
 import type { StudioCharacterPlace } from '@modelEntities/characterPlace';
 import { newPlacement, peopleFile, type StudioDirection, type StudioEventPlacement, type StudioEventPlacements, type StudioMapArea, type StudioMapRect, type StudioMapSpot } from '@modelEntities/eventPlacements';
 import { lineWordings, type StudioLine } from '@modelEntities/line';
@@ -104,6 +105,47 @@ export const changeSpot = (draft: MapDraft, map: string, key: string, change: Pa
 export const changeArea = (draft: MapDraft, map: string, key: string, change: Partial<StudioMapArea>) =>
   draft.setFile(map, { areas: draft.file(map).areas.map((area) => (area.key === key ? { ...area, ...change } : area)) });
 
+// ---- what people do where they are (H3.1) ---------------------------------------------------------------------------------
+
+const roundOf = (draft: MapDraft, id: string): StudioRound | undefined => {
+  const ref = thingRef(id);
+  const activity: StudioActivity | undefined =
+    ref?.kind === 'p' ? draft.file(ref.map).placements.find((p) => p.uid === ref.uid)?.activity : ref?.kind === 'c' ? draft.character(ref.character)?.places.find((p) => p.key === ref.key)?.activity : undefined;
+  return activity?.kind === 'round' ? activity : undefined;
+};
+const setRound = (draft: MapDraft, id: string, change: (round: StudioRound) => StudioRound) => {
+  const ref = thingRef(id);
+  const round = roundOf(draft, id);
+  if (!round) return;
+  if (ref?.kind === 'p') draft.setPlacement(ref.map, ref.uid, { activity: change(round) });
+  if (ref?.kind === 'c') changePlace(draft, ref.character, ref.key, { activity: change(round) });
+};
+/** A tile for a stop. On a spot it stays with the spot and looks where the spot does */
+const stopAt = (draft: MapDraft, map: string, tile: Tile): Partial<StudioRoundStop> => {
+  const spot = draft.file(map).spots.find(({ x, y }) => x === tile.x && y === tile.y);
+  return { ...tile, spot: spot?.key, ...(spot && { direction: spot.direction }) };
+};
+export const addStop = (draft: MapDraft, map: string, id: string, tile: Tile) => setRound(draft, id, (round) => withStop(round, stopAt(draft, map, tile)));
+export const changeStop = (draft: MapDraft, id: string, key: string, change: Partial<StudioRoundStop>) =>
+  setRound(draft, id, (round) => ({ ...round, stops: round.stops.map((stop) => (stop.key === key ? { ...stop, ...change } : stop)) }));
+export const moveStop = (draft: MapDraft, map: string, id: string, key: string, tile: Tile) => changeStop(draft, id, key, stopAt(draft, map, tile));
+export const removeStop = (draft: MapDraft, id: string, key: string) => setRound(draft, id, (round) => ({ ...round, stops: round.stops.filter((stop) => stop.home || stop.key !== key) }));
+/** Their own place stays the first one */
+export const reorderStop = (draft: MapDraft, id: string, key: string, by: -1 | 1) =>
+  setRound(draft, id, (round) => {
+    const stops = [...round.stops];
+    const at = stops.findIndex((stop) => stop.key === key);
+    if (at < 1 || at + by < 1 || at + by >= stops.length) return round;
+    [stops[at], stops[at + by]] = [stops[at + by], stops[at]];
+    return { ...round, stops };
+  });
+/** A copy has a round of the same shape around its own place, on tiles; an area is only on its own map */
+const copiedActivity = (activity: StudioActivity | undefined, by: Tile, sameMap: boolean, size: MapSize): StudioActivity | undefined => {
+  if (activity?.kind === 'stroll') return sameMap ? activity : { ...activity, area: '' };
+  if (activity?.kind !== 'round') return activity;
+  return { ...activity, stops: activity.stops.map((stop) => (stop.home ? stop : { ...stop, x: inside(stop.x + by.x, size.width), y: inside(stop.y + by.y, size.height), spot: undefined })) };
+};
+
 /** Moves things by whole tiles; the group stops at the edge of the map together */
 export const moveThings = (draft: MapDraft, ids: string[], by: Tile, size: MapSize) => {
   const refs = ids.map(thingRef).filter((ref): ref is ThingRef => !!ref);
@@ -189,7 +231,7 @@ export const reorderPlace = (draft: MapDraft, symbol: string, key: string, by: n
 
 type Copied = { placement: StudioEventPlacement; texts: Record<number, TextRow> } | { spot: StudioMapSpot } | { area: StudioMapArea };
 /** Things and their words, independent of the map they came from */
-export type MapClipboard = { items: Copied[]; at: Tile };
+export type MapClipboard = { items: Copied[]; at: Tile; /** the map it was copied on */ from?: string };
 
 /** Every text id a placement's words use */
 const textsOf = ({ lines, behaviours }: Pick<StudioEventPlacement, 'lines' | 'behaviours'>) => {
@@ -217,13 +259,17 @@ export const copyThings = (draft: MapDraft, ids: string[]): MapClipboard & { lef
       const placement = file.placements.find((p) => p.uid === ref.uid);
       if (!placement) return [];
       const texts = Object.fromEntries(textsOf(placement).map((text) => [text, draft.readRow(peopleFile(file.mapId), text)]));
-      return [{ placement: cloneEntity(placement), texts }];
+      const copied = cloneEntity(placement);
+      // where its spots are now: the copy has tiles of its own
+      if (copied.activity?.kind === 'round') copied.activity.stops.forEach((stop) => Object.assign(stop, file.spots.filter(({ key }) => key === stop.spot).map(({ x, y }) => ({ x, y }))[0]));
+      return [{ placement: copied, texts }];
     }
     if (ref.kind === 's') return file.spots.filter((s) => s.key === ref.key).map((spot) => ({ spot: { ...spot } }));
     return file.areas.filter((a) => a.key === ref.key).map((area) => ({ area: cloneEntity(area) }));
   });
   const tiles = items.flatMap((item): Tile[] => ('placement' in item ? [item.placement] : 'spot' in item ? [item.spot] : item.area.rects));
-  return { items, left, at: { x: Math.min(...tiles.map((tile) => tile.x)), y: Math.min(...tiles.map((tile) => tile.y)) } };
+  const ref = ids.map(thingRef).find((one) => one && one.kind !== 'c');
+  return { items, left, from: ref && 'map' in ref ? ref.map : undefined, at: { x: Math.min(...tiles.map((tile) => tile.x)), y: Math.min(...tiles.map((tile) => tile.y)) } };
 };
 
 /** Pastes with the group's top left corner on `tile`; every copy has new keys and its own words. Returns the new ids */
@@ -249,7 +295,9 @@ export const pasteThings = (draft: MapDraft, map: string, clipboard: MapClipboar
       scene: l.scene && 'blocks' in l.scene ? { ...l.scene, blocks: mapSceneTexts(l.scene.blocks, swap) } : l.scene,
     }));
     // two things with one alias would hide each other from the events that name them
-    const id = addPlacement(draft, map, { ...item.placement, ...move(item.placement), lines, behaviours: mapJobTexts(cloneEntity(item.placement.behaviours), swap), alias: '' });
+    const at = move(item.placement);
+    const activity = copiedActivity(cloneEntity(item.placement.activity), { x: at.x - item.placement.x, y: at.y - item.placement.y }, clipboard.from === map, size);
+    const id = addPlacement(draft, map, { ...item.placement, ...at, activity, lines, behaviours: mapJobTexts(cloneEntity(item.placement.behaviours), swap), alias: '' });
     if (ids.size) draft.setFile(map, { nextTextId: file.nextTextId + ids.size });
     ids.forEach((to, from) => draft.writeRow(peopleFile(file.mapId), to, item.texts[from]));
     return id;
@@ -289,7 +337,7 @@ export const makeSimple = (draft: MapDraft, map: string, uid: number): string | 
     id = placeCharacter(draft, map, placement, character, { when: placement.here }) ?? id;
     const key = thingRef(id);
     if (key?.kind === 'c') {
-      changePlace(draft, character, key.key, { direction: placement.direction, movement: moves });
+      changePlace(draft, character, key.key, { direction: placement.direction, movement: moves, activity: placement.activity });
       // the new place came first; an older place without a condition must stay reachable, one with a condition decides first
       if (!placement.here) reorderPlace(draft, character, key.key, (draft.character(character)?.places.length ?? 1) - 1);
     }

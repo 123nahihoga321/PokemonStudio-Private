@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ACTIVITY_VALIDATOR } from './activity';
 import { POSITIVE_OR_ZERO_INT } from './common';
 import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
 import { EVENT_APPEARANCE_VALIDATOR, EVENT_STATE_MOVEMENT_VALIDATOR } from './event/event';
@@ -35,6 +36,8 @@ export const EVENT_PLACEMENT_VALIDATOR = z.object({
   here: CONDITION_VALIDATOR.nullable().default(null),
   /** how they move, when no event graph decides it (null = stand still) */
   movement: EVENT_STATE_MOVEMENT_VALIDATOR.nullable().default(null),
+  /** what they do here (H3.1); absent: movement says how they move */
+  activity: ACTIVITY_VALIDATOR.optional(),
   /** jobs: a thing has one (sign, door, item), a person any number (H2.2: job.ts) */
   behaviours: z.array(JOB_VALIDATOR).default([]),
   /** words of their own, or what a sign says */

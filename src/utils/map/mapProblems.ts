@@ -1,4 +1,5 @@
 import { asPlacedPerson, peopleFile, thingKind, zoneSubject } from '@modelEntities/eventPlacements';
+import type { StudioActivity } from '@modelEntities/activity';
 import type { StudioJob } from '@modelEntities/job';
 import type { StudioMap } from '@modelEntities/map';
 import type { StudioCondition } from '@modelEntities/worldLogic';
@@ -12,7 +13,8 @@ import { walkJson } from '@utils/quests/questDesign';
 import { questReferenceProblems } from '@utils/quests/questProblems';
 import type { MapSize } from './mapEdits';
 import { doorProblems, itemProblems, jobProblems } from './jobProblems';
-import { isStanding, isThing, isWall, type MapThing } from './mapThings';
+import { activityProblems, placeProblems } from './activities';
+import { isDoer, isStanding, isThing, isWall, type MapThing } from './mapThings';
 
 export type MapProblem = { id: string; text: string; level: 'warning' | 'info' };
 type Context = { projectData: ProjectData; map: StudioMap; size: MapSize; data: WorldLogicData; text: (fileId: number, textId: number) => string };
@@ -47,8 +49,11 @@ export const mapProblems = (things: MapThing[], { projectData, map, size, data, 
     byTile.set(tile, [...(byTile.get(tile) ?? []), thing]);
     if (!isThing(thing) && isWall(map, thing.x, thing.y)) add('Stands on a wall tile. Fine behind a counter; elsewhere the player may not reach them.', 'info');
 
+    if (isDoer(thing)) activityProblems(projectData, map, thing, things, add);
+
     if (thing.kind === 'character') {
       const { character, place, order } = thing;
+      placeProblems(projectData, map, thing, add);
       question(place.when, 'Here when');
       if (place.event && !events?.[place.event]) add(`Runs the event ${place.event}, which was deleted: only their lines are left.`);
       if (place.spot && !file?.spots.some((spot) => spot.key === place.spot)) add('Their spot was deleted: they stand on the tile it had when it was picked.', 'info');
@@ -125,9 +130,13 @@ export const zoneUsage = (projectData: ProjectData, data: WorldLogicData, map: S
     return found;
   };
   const people = Object.values(projectData.characters ?? {});
+  const does = (activity: StudioActivity | undefined) => (activity?.kind === 'stroll' && activity.area === key ? 'strolls here' : activity?.kind === 'round' && activity.stops.some((stop) => stop.spot === key) ? 'stops here on a round' : '');
   const guards = (job: StudioJob) => (job.kind !== 'blocks' ? '' : job.area === subject ? 'guards it' : job.aside === subject ? 'steps aside to it' : '');
   return [
     ...people.filter((person) => person.places.some((place) => place.map === map.id && place.spot === key)).map((person) => `${data.speakerName(person.dbSymbol)} stands here`),
+    // what they do here (H3.1)
+    ...people.flatMap((person) => person.places.flatMap((place) => (place.map === map.id && does(place.activity) ? [`${data.speakerName(person.dbSymbol)} ${does(place.activity)}`] : []))),
+    ...(projectData.eventPlacements?.[map.dbSymbol]?.placements ?? []).flatMap((p) => (does(p.activity) ? [`${p.who ? data.speakerName(p.who) : `event ${p.event}`} ${does(p.activity)}`] : [])),
     ...people.filter((person) => asks([person.lines, person.places, person.behaviours])).map((person) => `${data.speakerName(person.dbSymbol)} asks about it`),
     ...Object.values(projectData.characterTypes ?? {}).filter((type) => asks(type.lines)).map((type) => `${data.speakerName(`@${type.dbSymbol}`)} (background) asks about it`),
     ...Object.values(projectData.eventPlacements ?? {}).flatMap((file) => file.placements.filter((p) => asks([p.lines, p.here, p.behaviours])).map((p) => `${p.who ? data.speakerName(p.who) : `A ${thingKind(p) ?? 'event'}`} on ${data.mapName(file.mapId)} asks about it`)),

@@ -49,64 +49,63 @@ export const Facing = ({ value, onChange }: { value: number; onChange: (directio
   </span>
 );
 
-const STILL: StudioEventStateMovement = { moveType: 0, moveSpeed: 3, moveFrequency: 3, route: '', walkAnime: true, stepAnime: false, directionFix: false, through: false, alwaysOnTop: false };
+export const STILL: StudioEventStateMovement = { moveType: 0, moveSpeed: 3, moveFrequency: 3, route: '', walkAnime: true, stepAnime: false, directionFix: false, through: false, alwaysOnTop: false };
 const LOOK_AROUND = 'face_random, wait 60';
-const WAYS: [string, string, Partial<StudioEventStateMovement>][] = [
-  ['still', 'stand', { moveType: 0, route: '' }],
-  ['look', 'stand and look around', { moveType: 3, route: LOOK_AROUND }],
-  ['wander', 'wander', { moveType: 1, route: '' }],
-  ['route', 'walk a route', { moveType: 3, route: '' }],
-  ['toward', 'walk toward the player', { moveType: 2, route: '' }],
+export type Way = 'still' | 'look' | 'wander' | 'route' | 'toward';
+/** M2's movement in five words. What people do since H3.1 is beside it: WhatTheyDo.tsx */
+export const WAYS: [Way, string, Partial<StudioEventStateMovement>][] = [
+  ['still', 'stands', { moveType: 0, route: '' }],
+  ['look', 'stands and looks around', { moveType: 3, route: LOOK_AROUND }],
+  ['wander', 'wanders, anywhere', { moveType: 1, route: '' }],
+  ['route', 'walks a route in words', { moveType: 3, route: '' }],
+  ['toward', 'walks toward the player', { moveType: 2, route: '' }],
 ];
-/** How they move: M2's movement in five words, the rest folded */
-export const Moves = ({ value, onChange }: { value: StudioEventStateMovement | null; onChange: (value: StudioEventStateMovement | null) => void }) => {
-  const moves = value ?? STILL;
-  const way = moves.moveType === 1 ? 'wander' : moves.moveType === 2 ? 'toward' : moves.moveType === 3 ? (moves.route === LOOK_AROUND ? 'look' : 'route') : 'still';
-  const set = (change: Partial<StudioEventStateMovement>) => onChange({ ...moves, ...change });
-  const unknown = unknownRouteWords(moves.route);
+export const wayOf = (moves: StudioEventStateMovement | null): Way =>
+  !moves ? 'still' : moves.moveType === 1 ? 'wander' : moves.moveType === 2 ? 'toward' : moves.moveType === 3 ? (moves.route === LOOK_AROUND ? 'look' : 'route') : 'still';
+type MovementProps = { value: StudioEventStateMovement; onChange: (value: StudioEventStateMovement) => void };
+
+/** Words of a route, speed and how often */
+export const MovementDetails = ({ way, value, onChange }: MovementProps & { way: Way }) => {
+  const set = (change: Partial<StudioEventStateMovement>) => onChange({ ...value, ...change });
+  const unknown = unknownRouteWords(value.route);
+  if (way === 'still') return null;
   return (
     <>
-      <select aria-label="Movement" value={way} onChange={(e) => set(WAYS.find(([key]) => key === e.target.value)?.[2] ?? {})}>
-        {WAYS.map(([key, label]) => (
-          <option key={key} value={key}>
-            {label}
-          </option>
-        ))}
-      </select>
       {way === 'route' && (
         <>
-          <CommitInput ariaLabel="Route" placeholder="left 2, wait 30, right 2" value={moves.route} style={{ width: '100%', marginTop: 4, boxSizing: 'border-box' }} onCommit={(route) => set({ route })} />
+          <CommitInput ariaLabel="Route" placeholder="left 2, wait 30, right 2" value={value.route} style={{ width: '100%', marginTop: 4, boxSizing: 'border-box' }} onCommit={(route) => set({ route })} />
           {unknown.length > 0 && <div className="warn">Unknown words: {unknown.join(', ')}</div>}
         </>
       )}
-      {way !== 'still' && (
-        <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-          <label className="muted">
-            speed <NumberField label="Speed" value={moves.moveSpeed} min={1} max={6} onChange={(moveSpeed) => set({ moveSpeed: moveSpeed ?? 3 })} />
-          </label>
-          <label className="muted">
-            how often <NumberField label="Frequency" value={moves.moveFrequency} min={1} max={6} onChange={(moveFrequency) => set({ moveFrequency: moveFrequency ?? 3 })} />
-          </label>
-        </div>
-      )}
-      <Fold title="More" summary={[moves.stepAnime && 'animates standing', moves.directionFix && 'keeps its direction', moves.through && 'walk through', moves.alwaysOnTop && 'always on top'].filter(Boolean).join(', ')}>
-        {(
-          [
-            ['walkAnime', 'walking animation'],
-            ['stepAnime', 'animates standing'],
-            ['directionFix', 'keeps its direction'],
-            ['through', 'the player can walk through'],
-            ['alwaysOnTop', 'always on top'],
-          ] as const
-        ).map(([key, label]) => (
-          <label key={key} style={{ display: 'block' }}>
-            <input type="checkbox" checked={moves[key]} onChange={(e) => set({ [key]: e.target.checked })} /> {label}
-          </label>
-        ))}
-      </Fold>
+      <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+        <label className="muted">
+          speed <NumberField label="Speed" value={value.moveSpeed} min={1} max={6} onChange={(moveSpeed) => set({ moveSpeed: moveSpeed ?? 3 })} />
+        </label>
+        <label className="muted">
+          how often <NumberField label="Frequency" value={value.moveFrequency} min={1} max={6} onChange={(moveFrequency) => set({ moveFrequency: moveFrequency ?? 3 })} />
+        </label>
+      </div>
     </>
   );
 };
+
+export const MovementMore = ({ value, onChange }: MovementProps) => (
+  <Fold title="More" summary={[value.stepAnime && 'animates standing', value.directionFix && 'keeps its direction', value.through && 'walk through', value.alwaysOnTop && 'always on top'].filter(Boolean).join(', ')}>
+    {(
+      [
+        ['walkAnime', 'walking animation'],
+        ['stepAnime', 'animates standing'],
+        ['directionFix', 'keeps its direction'],
+        ['through', 'the player can walk through'],
+        ['alwaysOnTop', 'always on top'],
+      ] as const
+    ).map(([key, label]) => (
+      <label key={key} style={{ display: 'block' }}>
+        <input type="checkbox" checked={value[key]} onChange={(e) => onChange({ ...value, [key]: e.target.checked })} /> {label}
+      </label>
+    ))}
+  </Fold>
+);
 
 /** The lines of one file, as cards: someone's own words, or what everyone of their type says */
 export const LinesOf = ({ view, speaker, title, hint, talk, from, folded, onlyTalk, request }: { view: MapView; speaker: StudioSpeaker; title: string; hint?: string; talk: Talk; from: number; folded?: boolean; onlyTalk?: boolean; /** a line to open, picked elsewhere on the card */ request?: { key: number } }) => {

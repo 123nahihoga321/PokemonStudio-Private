@@ -1,3 +1,4 @@
+import type { StudioActivityPose } from '@modelEntities/activity';
 import type { StudioCharacter } from '@modelEntities/character';
 import type { StudioCharacterPlace } from '@modelEntities/characterPlace';
 import type { StudioEventState } from '@modelEntities/event/event';
@@ -32,6 +33,8 @@ export type MapThing = PersonThing | SignThing | DoorThing | ItemThing | EventTh
 export type StandingThing = PersonThing | SignThing | DoorThing | ItemThing | EventThing | CharacterThing;
 
 export const isZone = (thing: MapThing): thing is SpotThing | AreaThing => thing.kind === 'spot' || thing.kind === 'area';
+/** Somebody who can have something to do at their place (H3.1) */
+export const isDoer = (thing: MapThing | undefined): thing is PersonThing | EventThing | CharacterThing => thing?.kind === 'person' || thing?.kind === 'character' || thing?.kind === 'event';
 /** A sign, a door or an item: no person, no event graph */
 export const isThing = (thing: MapThing): thing is SignThing | DoorThing | ItemThing => thing.kind === 'sign' || thing.kind === 'door' || thing.kind === 'item';
 export const isStanding = (thing: MapThing): thing is StandingThing => thing.kind !== 'old' && !isZone(thing);
@@ -111,7 +114,7 @@ export const jobConditions = (thing: MapThing | undefined): (StudioCondition | n
     return [job.when, ...(job.kind === 'trainer' && job.rematch && 'when' in job.rematch ? [job.rematch.when] : [])];
   });
 
-export type Look = { sprite: string; tile: boolean };
+export type Look = { sprite: string; tile: boolean; /** what they are seen in at their place instead (H3.1) */ pose?: StudioActivityPose };
 const NO_LOOK: Look = { sprite: '', tile: false };
 /** What someone looks like in a situation, and whether they are there at all */
 export const appearanceOf = (projectData: ProjectData, thing: MapThing, holds: Answer): { here: boolean; look: Look } => {
@@ -135,7 +138,9 @@ export const appearanceOf = (projectData: ProjectData, thing: MapThing, holds: A
   const sprite = tile ? '' : (look && !look.isFromTileset && look.characterName) || fallback();
   const presence = thing.kind === 'character' ? activePlace(thing.character, holds)?.key === thing.place.key : holds(thing.placement.here) && !left(thing.placement.behaviours, holds);
   const known = !event || !!projectData.events?.[event] || !!(thing.kind === 'character' || thing.placement.who);
-  return { here: presence && known && (!states.length || !!state), look: { sprite, tile } };
+  const activity = thing.kind === 'character' ? thing.place.activity : thing.placement.activity;
+  const pose = activity?.kind === 'pose' ? activity.pose : activity?.kind === 'round' ? activity.stops[0].pose : undefined;
+  return { here: presence && known && (!states.length || !!state), look: { sprite, tile, ...(pose?.picture && { pose }) } };
 };
 
 // ---- the ground -----------------------------------------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import type { StudioExtra } from '@modelEntities/conversation';
+import type { StudioExtra, StudioPoseBlock } from '@modelEntities/conversation';
 import { isPlacedKey, placedKey, splitPlacedKey } from '@modelEntities/eventPlacements';
 import type { StudioDirection } from '@modelEntities/eventPlacements';
 import type { StudioMap } from '@modelEntities/map';
@@ -35,7 +35,7 @@ export const stagePeople = (projectData: ProjectData, map: StudioMap, things: Ma
     if (all.has(key) && !here) return;
     const direction = ([2, 4, 6, 8] as const).find((side) => side === thing.direction) ?? 2;
     const moves = thing.kind === 'character' ? thing.place.movement : 'placement' in thing ? thing.placement.movement : null;
-    all.set(key, { key, name: thing.name, sprite: look.sprite, ...(look.tile && { tile: true }), ...(type && { type }), ...(moves?.directionFix && { fixed: true }), kind: isThing(thing) || (!look.sprite && thing.kind === 'event') ? 'thing' : 'person', here, solid: !!look.sprite || look.tile, x: thing.x, y: thing.y, direction });
+    all.set(key, { key, name: thing.name, sprite: look.sprite, ...(look.tile && { tile: true }), ...(type && { type }), ...(moves?.directionFix && { fixed: true }), ...(look.pose && { pose: { ...look.pose, id: 'here', kind: 'pose', do: 'take', who: key, wait: false } satisfies StudioPoseBlock }), kind: isThing(thing) || (!look.sprite && thing.kind === 'event') ? 'thing' : 'person', here, solid: !!look.sprite || look.tile, x: thing.x, y: thing.y, direction });
   });
   return [...all.values()];
 };

@@ -56,6 +56,7 @@ Yuki::FollowMe.define_singleton_method(:follower_entities) { $follows }
 $follows = []
 Entity = Struct.new(:character_name)
 Kernel.load(File.join(HARNESS_DIR, '4_Systems_820_World_Elsewhere.rb')) # PSDK's module is there now
+Kernel.load(File.join(HARNESS_DIR, '4_Systems_823_World_Routines.rb')) # tells it what to keep
 class Scene_Map
   alias without_follow_me update_map_logic
   def update_map_logic = (without_follow_me; Yuki::FollowMe.update)

@@ -1,6 +1,6 @@
 # Habitat H3 — Schedules: people with a day of their own
 
-Status: **spec written 2026-12-30, the owner's answers are in it (section 12; resting, a day of 2 hours and the preparation for camp were added the same day). Nothing is built yet. Next: H3.1, in a new chat.**
+Status: **spec written and answered 2026-12-30 (section 12). H3.1 built and tested the same day, waiting for the owner's playtest: section 13 says how it was built and what differs. H3.2 to H3.4 are not built.**
 Four parts, each with a playtest: H3.1 what people do where they are, and walking to the next place; H3.2 the clock and the day; H3.3 through doors and over borders; H3.4 crowds.
 Follows H2 (`H2_MAP_VIEW.md`: places, spots, areas, jobs) and H5 (`H5_CUTSCENES.md`: the search for ways, borrowed people, poses, coming along).
 
@@ -225,6 +225,24 @@ Later, not in H3: Notices (guards who react to the player), people who follow ea
 6. **Camp** is prepared for, not built: campfires at fixed places. Order: H3.2 (rest can play scenes) → after H3, choosing and changing a Pokémon in a scene together with memory for each Pokémon → a first small camp → temperament, then trauma, with the battle mechanics.
 
 Decided by Claude, say so if it should be otherwise: what people do is built before the clock; time stands still during scenes; people who are left somewhere by a scene stay there until nobody looks, as now.
+
+## 13. H3.1 as built (2026-12-30)
+Two patches (fork: new file 823 and small hooks in 806, 810, 811, 818, 820; no PSDK core file; Studio). Sections 2 and 3 are in. What differs or was decided while building:
+- **The first stop of a round is their own place** and goes with them when they are moved; the others stay where they are. It looks where the place says.
+- A stop can look "as they came" (default). "Stays" is one field: `3`, or `20 to 40`; 0 = they only walk by, which bends a way.
+- **At any one of the stops when the player comes**, except with "Play this scene" and on a map a scene shows meanwhile: there they begin at their place, as on the stage.
+- **Making way:** the player has to push for a third of a second, or a talk could not begin. Then they step aside, or let the player walk through them. Whoever holds a pose, is talked to, or blocks the path does not.
+- A stop nobody gets to is left out and tried again after half a minute; a stop somebody else stands on is given up after three seconds.
+- **While a scene plays, people it does not name go on with what they do.** Setting out for another place waits for its end.
+- After a scene that moved somebody on a round, they stay there until nobody looks (rule of section 3). A scene that only talks to them or turns them does not end the round. Somebody in a pose keeps it in a scene until they walk.
+- What people do also works for someone with an event graph ("Open full editor" keeps it).
+- **No way between two places of one map is a note, not a warning:** several rooms on one map are common.
+- A copy of a person has a round of the same shape at its own place. A picked area no longer covers the people in it on the map view.
+- Files without anything of this are saved as before (`activity` and `comes` are absent).
+- Left for H3.2b: the problems that need the day (a place that never holds, two on one tile at the same hour).
+
+**Tested:** `world_routines_test.rb` (54 checks with Ruby 3.0): among them 60 random grounds with 30 people and a player who goes everywhere, people of a map beside this one, over the border, and what Studio saved, walked tile by tile as Studio drew it. 40 people on rounds: about 0.1 ms a frame on average, 99 of 100 frames below 1 ms (Claude's machine).
+`custom/tests/map/routines.mjs`: 35 checks with mouse and keyboard. **Not tested:** inside PSDK's game window, on the owner's PC, with real pictures, stairs and bridges (the search for ways knows them since H5.1; nobody has gone a round over them).
 
 ## Playtest H3.1
 1. Give someone "goes round" with three stops and a pose at one. Without reading: how did you add and move the stops?

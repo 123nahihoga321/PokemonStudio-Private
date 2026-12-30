@@ -6,7 +6,7 @@ import type { StudioDoorTarget } from '@modelEntities/job';
 import { NumberField } from '@components/worldLogic/fields';
 import { mapOfScene } from '@utils/memory/sceneStarts';
 import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
-import { Sprite } from '@components/world/mapView/Sprite';
+import { PoseParts } from '@components/world/mapView/PoseParts';
 import { useOpenUsage } from '@hooks/useProjectUsage';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { personName } from '@utils/dialogue/stepLabels';
@@ -295,10 +295,9 @@ export const HopForm = ({ block, set }: Form<StudioHopBlock>) => (
   </div>
 );
 
-const MOTIONS: Record<StudioPoseBlock['motion'], string> = { still: 'stays still', loop: 'moves again and again', once: 'moves once, then stays' };
 /** A part of a picture with 4 x 4 of them, picked by looking at it */
 export const PoseForm = ({ block, set }: Form<StudioPoseBlock>) => {
-  const { do: action, who, picture, direction, column, motion } = block;
+  const { do: action, who, picture, motion } = block;
   return (
     <>
       <div className="form">
@@ -310,41 +309,9 @@ export const PoseForm = ({ block, set }: Form<StudioPoseBlock>) => {
         {action === 'take' && <ProjectFileField label="Picture of the pose" folder="graphics/characters" extensions={['.png']} value={picture} onChange={(next) => set({ picture: next })} />}
       </div>
       {action === 'take' && (
-        <>
-          {picture && (
-            <div role="group" aria-label="Parts of the picture" className="poses">
-              {DIRECTIONS.map(([row]) =>
-                [1, 2, 3, 4].map((part) => {
-                  const shown = (direction === 0 || direction === row) && (motion !== 'still' || part === column);
-                  return (
-                    <button key={`${row}${part}`} type="button" aria-label={`Row ${row / 2}, part ${part}`} aria-pressed={shown} onClick={() => set({ column: part, ...(direction !== 0 && { direction: row }) })}>
-                      <Sprite name={picture} direction={row} column={part - 1} fit={40} />
-                    </button>
-                  );
-                }),
-              )}
-            </div>
-          )}
-          <div className="form">
-            <select aria-label="Which row" value={direction ? 'one' : 'side'} onChange={(e) => set({ direction: e.target.value === 'one' ? 2 : 0 })}>
-              <option value="side">the row of the side they look to</option>
-              <option value="one">always the same row: click it above</option>
-            </select>
-            <select aria-label="How it moves" value={motion} onChange={(e) => set({ motion: e.target.value as StudioPoseBlock['motion'] })}>
-              {(Object.keys(MOTIONS) as StudioPoseBlock['motion'][]).map((key) => (
-                <option key={key} value={key}>
-                  {MOTIONS[key]}
-                </option>
-              ))}
-            </select>
-            {motion !== 'still' && (
-              <>
-                <span className="muted">the row in</span> <Seconds label="How long" value={block.seconds} onChange={(seconds) => set({ seconds })} />
-              </>
-            )}
-            {motion === 'once' && <Meanwhile block={block.id} value={block.wait} onChange={(wait) => set({ wait })} />}
-          </div>
-        </>
+        <PoseParts value={block} set={set} time={<Seconds label="How long" value={block.seconds} onChange={(seconds) => set({ seconds })} />}>
+          {motion === 'once' && <Meanwhile block={block.id} value={block.wait} onChange={(wait) => set({ wait })} />}
+        </PoseParts>
       )}
       <div className="muted">{action === 'take' ? 'Until they walk, “ends the pose”, or the end of the scene. The picture has four rows of four parts, as those of people who walk.' : 'They look as before.'}</div>
       <Moment id={block.id} who={who} />

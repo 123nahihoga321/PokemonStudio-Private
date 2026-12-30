@@ -9,11 +9,11 @@ import { Sprite } from './Sprite';
 import { MANY, ThingCard } from './ThingCard';
 import type { MapView } from './useMapView';
 
-type Props = { view: MapView; tab: 'things' | 'problems'; setTab: (tab: 'things' | 'problems') => void; onFocus: (id: string) => void; onOpenEditor: (id: string) => void; setTool: (tool: AreaTool) => void; onPickTarget: (id: string) => void };
+type Props = { view: MapView; tab: 'things' | 'problems'; setTab: (tab: 'things' | 'problems') => void; onFocus: (id: string) => void; onOpenEditor: (id: string) => void; tool: AreaTool; setTool: (tool: AreaTool) => void; onPickTarget: (id: string) => void };
 const ORDER: MapThing['kind'][] = ['character', 'person', 'door', 'item', 'sign', 'event', 'spot', 'area', 'old'];
 
 /** Right of the map: the card of what is picked, else everything on this map and what is wrong */
-export const MapSidePanel = ({ view, tab, setTab, onFocus, onOpenEditor, setTool, onPickTarget }: Props) => {
+export const MapSidePanel = ({ view, tab, setTab, onFocus, onOpenEditor, tool, setTool, onPickTarget }: Props) => {
   const { selected, current } = view;
   const pick = (id: string) => {
     view.select([id]);
@@ -26,7 +26,7 @@ export const MapSidePanel = ({ view, tab, setTab, onFocus, onOpenEditor, setTool
           <button type="button" style={{ marginBottom: 8 }} onClick={() => view.select([])}>
             ‹ Everything on this map
           </button>
-          <ThingCard key={current.id} view={view} thing={current} onOpenEditor={onOpenEditor} setTool={setTool} onPickTarget={onPickTarget} />
+          <ThingCard key={current.id} view={view} thing={current} onOpenEditor={onOpenEditor} tool={tool} setTool={setTool} onPickTarget={onPickTarget} />
         </div>
       ) : selected.length > 1 ? (
         <ManyCard view={view} />

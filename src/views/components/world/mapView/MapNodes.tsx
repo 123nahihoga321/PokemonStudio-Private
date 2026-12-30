@@ -13,7 +13,11 @@ export type ThingNode = Node<{ thing: MapThing; look: Look; here: boolean; warni
 export type AreaNode = Node<{ thing: MapThing; index: number; rect: StudioMapRect; onResize: (index: number, rect: StudioMapRect) => void }, 'area'>;
 /** Tiles the picked trainer sees */
 export type SightNode = Node<{ tiles: number }, 'sight'>;
-export type MapNode = PictureNode | ThingNode | AreaNode | SightNode;
+/** A stop of the picked person's round (H3.1). Their own place is not dragged: it goes with them */
+export type StopNode = Node<{ owner: string; stop: string; number: number; home: boolean; closed: boolean; name: string }, 'stop'>;
+/** The ways between the stops, or how far a stroll goes */
+export type WaysNode = Node<{ legs: { points: string; closed: boolean }[]; square?: StudioMapRect }, 'ways'>;
+export type MapNode = PictureNode | ThingNode | AreaNode | SightNode | StopNode | WaysNode;
 
 const PictureNodeView = memo(({ data, width = 0, height = 0 }: NodeProps<PictureNode>) => (
   <div style={{ opacity: data.label ? 0.45 : 1, width, height, background: '#000' }} title={data.label}>
@@ -55,7 +59,7 @@ const ThingNodeView = memo(({ data, selected }: NodeProps<ThingNode>) => {
     >
       {look.sprite ? (
         <span style={{ position: 'absolute', bottom: 0, left: '50%', transform: 'translateX(-50%)', opacity: here ? 1 : 0.25, pointerEvents: 'none' }}>
-          <Sprite name={look.sprite} direction={thing.direction} />
+          <Sprite name={look.pose?.picture ?? look.sprite} direction={look.pose?.direction || thing.direction} column={look.pose?.motion === 'still' ? look.pose.column - 1 : 0} />
         </span>
       ) : (
         <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, color: '#fff', opacity: here ? 1 : 0.4 }}>
@@ -102,4 +106,28 @@ const SightNodeView = memo(({ data }: NodeProps<SightNode>) => (
 ));
 SightNodeView.displayName = 'SightNodeView';
 
-export const NODE_TYPES = { picture: PictureNodeView, thing: ThingNodeView, area: AreaNodeView, sight: SightNodeView };
+const StopNodeView = memo(({ data }: NodeProps<StopNode>) => (
+  <div data-stop={data.number} data-closed={data.closed} title={data.home ? undefined : `Stop ${data.number}${data.name && ` · ${data.name}`}${data.closed ? ' · no way there' : ''}. Drag it to move it`} style={{ width: TILE, height: TILE, position: 'relative', cursor: 'grab' }}>
+    <span
+      style={{
+        position: 'absolute', ...(data.home ? { top: -12, left: -10 } : { inset: 4 }), width: data.home ? 18 : undefined, height: data.home ? 18 : undefined, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        borderRadius: '50%', fontSize: 12, fontWeight: 700, color: '#fff', background: data.closed ? '#d9822b' : '#2f7fd6', border: '2px solid #fff', boxShadow: '0 1px 4px rgba(0,0,0,.6)',
+      }}
+    >
+      {data.number}
+    </span>
+  </div>
+));
+StopNodeView.displayName = 'StopNodeView';
+
+const WaysNodeView = memo(({ data }: NodeProps<WaysNode>) => (
+  <svg width="100%" height="100%" style={{ overflow: 'visible', display: 'block' }}>
+    {data.square && <rect data-stroll x={data.square.x * TILE} y={data.square.y * TILE} width={data.square.w * TILE} height={data.square.h * TILE} rx={6} fill="rgba(47,127,214,.14)" stroke="rgba(120,180,255,.9)" strokeWidth={2} strokeDasharray="6 5" />}
+    {data.legs.map((leg, i) => (
+      <polyline key={i} data-leg={i + 1} data-closed={leg.closed} points={leg.points} fill="none" stroke={leg.closed ? '#ff9b3d' : 'rgba(120,180,255,.95)'} strokeWidth={leg.closed ? 2 : 4} strokeDasharray={leg.closed ? '4 6' : undefined} strokeLinejoin="round" strokeLinecap="round" />
+    ))}
+  </svg>
+));
+WaysNodeView.displayName = 'WaysNodeView';
+
+export const NODE_TYPES = { picture: PictureNodeView, thing: ThingNodeView, area: AreaNodeView, sight: SightNodeView, stop: StopNodeView, ways: WaysNodeView };

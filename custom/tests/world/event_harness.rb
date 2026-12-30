@@ -93,6 +93,7 @@ class Game_Character
   def moving? = false
   def lock = (@locked = true)
   def unlock = (@locked = false)
+  def straighten = nil
   def force_move_route(route) = (@forced_route = route; @move_route_forcing = !route.repeat)
 end
 end
@@ -193,3 +194,4 @@ Kernel.load(File.join(dir, '4_Systems_819_World_Companions.rb'))
 Kernel.load(File.join(dir, '4_Systems_820_World_Elsewhere.rb'))
 Kernel.load(File.join(dir, '4_Systems_821_World_Together.rb'))
 Kernel.load(File.join(dir, '4_Systems_822_World_Skip.rb'))
+Kernel.load(File.join(dir, '4_Systems_823_World_Routines.rb')) if File.exist?(File.join(dir, '4_Systems_823_World_Routines.rb'))

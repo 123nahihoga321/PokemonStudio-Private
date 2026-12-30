@@ -91,6 +91,7 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
   const dialogsRef = useDialogsRef<MapEditorAndDeletionKeys>();
   const [, setState] = useGlobalState();
   const [tool, setTool] = useState<AreaTool>();
+  const drawing = !!tool && !tool.stopsOf;
   const [showNeighbours, setShowNeighbours] = useState(true);
   const [tab, setTab] = useState<'things' | 'problems'>('things');
   /** the door whose other side is being picked */
@@ -160,7 +161,7 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
           ⚠ {warnings}
         </button>
         <span style={{ flex: 1 }} />
-        <button type="button" aria-pressed={!!tool} className={tool ? 'primary' : undefined} title="Draw a named zone on the ground" onClick={() => setTool(tool ? undefined : {})}>
+        <button type="button" aria-pressed={drawing} className={drawing ? 'primary' : undefined} title="Draw a named zone on the ground" onClick={() => setTool(drawing ? undefined : {})}>
           ▦ Area
         </button>
         <label className="muted" title="Maps shown beside this one in the game">
@@ -193,7 +194,7 @@ const OneMap = ({ map, listShown, onToggleList }: Props & { map: StudioMap }) =>
           {pickedDoor && <DoorPicker key={pickedDoor.uid} view={view} uid={pickedDoor.uid} onClose={() => setPicking(undefined)} />}
         </MapCanvas>
         <PlayedOnMap.Provider value={{ changes: view.changedFacts ? view.changes() : undefined, who: view.current && 'placement' in view.current ? placedKey(map.dbSymbol, view.current.placement.uid) : undefined }}>
-          <MapSidePanel view={view} tab={tab} setTab={setTab} onFocus={(id) => setFocus({ id, at: Date.now() })} onOpenEditor={openEditor} setTool={setTool} onPickTarget={pickTarget} />
+          <MapSidePanel view={view} tab={tab} setTab={setTab} onFocus={(id) => setFocus({ id, at: Date.now() })} onOpenEditor={openEditor} tool={tool} setTool={setTool} onPickTarget={pickTarget} />
         </PlayedOnMap.Provider>
       </div>
       <MapEditorOverlay ref={dialogsRef} />

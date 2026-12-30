@@ -169,7 +169,7 @@ try {
   await card().getByLabel('Here when', { exact: true }).last().click(); await settle();
   await card().getByLabel('Add condition').last().selectOption('state'); await settle();
   expect('"Here when" a flag: in a new game he is an outline', !(await isHere('p:map012:3')) && JSON.stringify((await file()).placements[2].here).includes('"uid":1'));
-  await card().getByLabel('Movement').selectOption('wander'); await settle();
+  await card().getByRole('combobox', { name: 'What they do here' }).selectOption('wander'); await settle();
   await card().getByRole('button', { name: 'Face left' }).click(); await settle();
   f = await file();
   expect('he wanders and faces left', f.placements[2].movement.moveType === 1 && f.placements[2].direction === 4);

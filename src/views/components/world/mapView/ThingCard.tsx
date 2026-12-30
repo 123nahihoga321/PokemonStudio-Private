@@ -18,18 +18,19 @@ import {
 import { arrivalOf } from '@utils/map/mapJobs';
 import { zoneUsage } from '@utils/map/mapProblems';
 import { isThing, isWall, KIND_LABELS, type AreaThing, type CharacterThing, type DoorThing, type EventThing, type ItemThing, type MapThing, type OldThing, type PersonThing, type SignThing, type SpotThing } from '@utils/map/mapThings';
-import { Facing, LinesOf, Moves, Part, Problems, TryTalk } from './cardParts';
+import { Facing, LinesOf, Part, Problems, TryTalk } from './cardParts';
 import { DoorPart, ItemPart, JobsPart, useOpenPage } from './JobCards';
 import type { AreaTool } from './MapCanvas';
 import { MARKS } from './MapNodes';
 import { Sprite } from './Sprite';
 import { goThrough, speakersOf, type MapView } from './useMapView';
 import { useTalk } from './useTalk';
+import { WhatTheyDo } from './WhatTheyDo';
 import { ScenesOfPlace } from '@components/dialogue/SceneStarts';
 import { toSceneName } from '@components/dialogue/ScenePick';
 import { zoneSubject } from '@modelEntities/eventPlacements';
 
-type Props<T extends MapThing = MapThing> = { view: MapView; thing: T; onOpenEditor: (id: string) => void; setTool: (tool: AreaTool) => void; onPickTarget: (id: string) => void };
+type Props<T extends MapThing = MapThing> = { view: MapView; thing: T; onOpenEditor: (id: string) => void; tool: AreaTool; setTool: (tool: AreaTool) => void; onPickTarget: (id: string) => void };
 
 /** Everything about one thing, on the right of the map; the map stays usable */
 export const ThingCard = (props: Props) => {
@@ -140,7 +141,7 @@ const PlacedSprite = ({ view, placement, none, set }: { view: MapView; placement
   );
 };
 
-const PersonCard = ({ view, thing, setTool }: Props<PersonThing>) => {
+const PersonCard = ({ view, thing, tool, setTool }: Props<PersonThing>) => {
   const { placement } = thing;
   const set = placementEdit(view, placement);
   const open = useOpenPage();
@@ -165,7 +166,9 @@ const PersonCard = ({ view, thing, setTool }: Props<PersonThing>) => {
       <Part title="Here when">
         <OptionalCondition label="Here when" none="Always here." value={placement.here} onChange={(here) => set({ here })} data={view.data} />
       </Part>
-      <Part title="Moves">{placement.event ? <span className="muted">Their event graph decides how they move and look.</span> : <Moves value={placement.movement} onChange={(movement) => set({ movement })} />}</Part>
+      <Part title="What they do here">
+        <WhatTheyDo view={view} thing={thing} activity={placement.activity} movement={placement.movement} graph={!!placement.event} onChange={set} tool={tool} setTool={setTool} />
+      </Part>
       <Part title="More">
         <PlacedSprite view={view} placement={placement} none="one of their type's sprites" set={set} />
         <Alias placement={placement} set={set} />
@@ -254,7 +257,7 @@ const ItemCard = ({ view, thing }: Props<ItemThing>) => {
   );
 };
 
-const CharacterCard = ({ view, thing, setTool }: Props<CharacterThing>) => {
+const CharacterCard = ({ view, thing, tool, setTool }: Props<CharacterThing>) => {
   const { character, place } = thing;
   const { speakers, talk } = useSpeakers(view, thing);
   const open = useOpenPage();
@@ -277,7 +280,7 @@ const CharacterCard = ({ view, thing, setTool }: Props<CharacterThing>) => {
       <JobsPart view={view} owner={{ character: symbol }} jobs={character.behaviours} place={place.key} lines={speakers[0]?.lines ?? []} onGift={onGift} onOpenLine={onOpenLine} setTool={setTool} />
       <Part title="Places">
         <div className="muted" style={{ marginBottom: 4 }}>
-          {thing.name} is at the first place whose “when” is true. They change place when the player does not see it.
+          {thing.name} is at the first place whose “when” is true. To another place on the same map they walk, also in front of the player; to another map they go when nobody looks.
         </div>
         {character.places.map((entry, i) => {
           const current = entry.key === place.key;
@@ -304,7 +307,16 @@ const CharacterCard = ({ view, thing, setTool }: Props<CharacterThing>) => {
                       <PickSelect label="Spot" none="none, on this tile" options={file.spots.map((spot) => ({ id: spot.key, label: spot.name || spot.key }))} value={place.spot} onChange={(spot) => set({ spot, ...(spot ? {} : { x: thing.x, y: thing.y }) })} />
                     </Row>
                   )}
-                  <Row label="Moves">{place.event ? <span className="muted">The event graph decides.</span> : <Moves value={place.movement} onChange={(movement) => set({ movement })} />}</Row>
+                  {character.places.filter(({ map }) => map === place.map).length > 1 && (
+                    <Row label="Comes here">
+                      <select aria-label="Comes here" value={place.comes ?? 'walks'} onChange={(e) => set({ comes: e.target.value === 'unseen' ? 'unseen' : undefined })}>
+                        <option value="walks">walks</option>
+                        <option value="unseen">only when nobody looks</option>
+                      </select>
+                    </Row>
+                  )}
+                  <div className="muted" style={{ margin: '8px 0 4px' }}>What they do here</div>
+                  <WhatTheyDo view={view} thing={thing} activity={place.activity} movement={place.movement} graph={!!place.event} onChange={set} tool={tool} setTool={setTool} />
                   {place.event && (
                     <Row label="Event graph">
                       <code>{view.eventName(place.event)}</code>

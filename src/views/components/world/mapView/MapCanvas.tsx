@@ -7,13 +7,14 @@ import { DELETE_KEYS, isDialogOpen, isTextField, useGraphKeys } from '@component
 import { historyMenuItems } from '@components/graph/GraphToolbar';
 import type { StudioDirection, StudioMapRect } from '@modelEntities/eventPlacements';
 import { showNotification } from '@utils/showNotification';
-import { addArea, changeArea, copyThings, moveThings, pasteThings, removeThings, thingRef, turnThings, type MapClipboard, type Tile } from '@utils/map/mapEdits';
+import { activityOf, legsOf, stopTile, strollSquare } from '@utils/map/activities';
+import { addArea, addStop, changeArea, copyThings, moveStop, moveThings, pasteThings, removeStop, removeThings, thingRef, turnThings, type MapClipboard, type Tile } from '@utils/map/mapEdits';
 import { MapDraft } from '@utils/map/mapDraft';
 import { isThing, isWall, jobsOfThing, neighbours, type MapThing } from '@utils/map/mapThings';
 import { sightTiles } from '@utils/map/mapJobs';
 import { jobOf } from '@modelEntities/job';
 import { useGlobalState } from '@src/GlobalStateProvider';
-import { NODE_TYPES, type MapNode } from './MapNodes';
+import { NODE_TYPES, type MapNode, type WaysNode } from './MapNodes';
 import { TILE } from './Sprite';
 import { goThrough, type MapView } from './useMapView';
 import { WhatGoesHere } from './WhatGoesHere';
@@ -27,6 +28,8 @@ export type AreaTool =
       area?: string;
       /** what becomes of the rectangle instead (a guard's area: H2.2) */
       use?: (draft: MapDraft, rect: StudioMapRect) => void;
+      /** no rectangle: every click is the next stop of this person's round, until Esc (H3.1) */
+      stopsOf?: string;
     }
   | undefined;
 type Props = {
@@ -120,7 +123,28 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
     }];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.current, map]);
-  const redraw = useCallback(() => setNodes([...sight, ...drawn.map((node) => (selected.includes(nodeThing(node.id)) ? { ...node, selected: true } : node))]), [drawn, sight, selected, setNodes]);
+  /** what the picked person does: their round, or how far they stroll */
+  const round = useMemo((): MapNode[] => {
+    const thing = view.current;
+    const activity = activityOf(thing);
+    const plain = { selectable: false, focusable: false, deletable: false } as const;
+    const ways = (data: WaysNode['data']): MapNode => ({ ...plain, id: 'ways', type: 'ways', position: { x: 0, y: 0 }, width: size.width * TILE, height: size.height * TILE, zIndex: 900, draggable: false, style: { pointerEvents: 'none' }, data });
+    if (!thing || !activity || activity.kind === 'pose') return [];
+    const file = projectData.eventPlacements?.[map.dbSymbol];
+    if (activity.kind === 'stroll') return file?.areas.some(({ key }) => key === activity.area) ? [] : [ways({ legs: [], square: strollSquare(activity.within, thing, size) })];
+    const tiles = activity.stops.map((stop) => stopTile(stop, thing, file));
+    const legs = legsOf(projectData, map, thing);
+    const closed = new Set(legs.filter(({ way }) => !way).map(({ to }) => to || tiles.length - 1));
+    const middle = ({ x, y }: Tile) => `${(x + 0.5) * TILE},${(y + 0.5) * TILE}`;
+    return [
+      ways({ legs: legs.map(({ from, to, way }) => ({ closed: !way, points: [tiles[from], ...(way?.length ? way : [tiles[to]])].map(middle).join(' ') })) }),
+      ...activity.stops.map((stop, i): MapNode => ({
+        ...plain, id: `stop:${stop.key}`, type: 'stop', position: { x: tiles[i].x * TILE, y: tiles[i].y * TILE }, width: TILE, height: TILE, zIndex: 1000 + i, draggable: !stop.home, ...(stop.home && { style: { pointerEvents: 'none' as const } }),
+        data: { owner: thing.id, stop: stop.key, number: i + 1, home: !!stop.home, closed: closed.has(i), name: (stop.spot && file?.spots.find(({ key }) => key === stop.spot)?.name) || '' },
+      })),
+    ];
+  }, [view.current, projectData, map, size]);
+  const redraw = useCallback(() => setNodes([...sight, ...round, ...drawn.map((node) => (selected.includes(nodeThing(node.id)) ? { ...node, selected: true } : node))]), [drawn, sight, round, selected, setNodes]);
   useEffect(redraw, [redraw]);
 
   // a new map: all of it in view
@@ -182,11 +206,20 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
     change((draft) => removeThings(draft, ids));
     select([]);
   };
-  const actions = useRef({ copy, paste, duplicate, remove, editable, setTool, setAdding, select, change, size });
-  actions.current = { copy, paste, duplicate, remove, editable, setTool, setAdding, select, change, size };
+  // somebody else was picked: the clicks are no longer theirs
+  const stopsOf = tool?.stopsOf;
+  useEffect(() => {
+    if (stopsOf && view.current?.id !== stopsOf) setTool(undefined);
+  }, [stopsOf, view.current, setTool]);
+  /** a stop is being dragged: whoever goes round there stays picked */
+  const holdsStop = useRef(false);
+
+  const actions = useRef({ copy, paste, duplicate, remove, editable, setTool, setAdding, select, change, size, adding: !!stopsOf });
+  actions.current = { copy, paste, duplicate, remove, editable, setTool, setAdding, select, change, size, adding: !!stopsOf };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const act = actions.current;
+      if (event.key === 'Escape' && act.adding && !isDialogOpen()) return act.setTool(undefined); // also right after the button at the side
       // keys belong to the field, dialog or panel button that has the focus
       const focused = document.activeElement;
       if (isTextField(event.target) || isDialogOpen() || (focused && focused !== document.body && !focused.closest('.react-flow'))) return;
@@ -255,6 +288,9 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
       ref={box}
       style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0, background: '#15151b' }}
       onMouseMove={(event) => showTile(tileAt(event))}
+      onPointerDownCapture={(event) => {
+        holdsStop.current = event.target instanceof Element && !!event.target.closest('[data-stop]');
+      }}
       onDoubleClick={(event) => {
         const tile = tileAt(event);
         const other = around.find(({ rect }) => tile.x >= rect.x && tile.y >= rect.y && tile.x < rect.x + rect.w && tile.y < rect.y + rect.h);
@@ -268,12 +304,18 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
         onNodesChange={(changes: NodeChange<MapNode>[]) => {
           onNodesChange(changes.filter((entry) => entry.type !== 'remove'));
           const picks = changes.filter((entry) => entry.type === 'select');
-          if (!picks.length) return;
+          if (!picks.length || holdsStop.current) return;
           const next = new Set(selected);
           picks.forEach((entry) => (entry.selected ? next.add(nodeThing(entry.id)) : next.delete(nodeThing(entry.id))));
           select([...next]);
         }}
         onNodeDragStop={(_, node, moved) => {
+          if (node.type === 'stop') {
+            const { owner, stop } = node.data;
+            const to = { x: Math.min(Math.max(Math.round(node.position.x / TILE), 0), size.width - 1), y: Math.min(Math.max(Math.round(node.position.y / TILE), 0), size.height - 1) };
+            change((draft) => moveStop(draft, map.dbSymbol, owner, stop, to));
+            return redraw();
+          }
           const start = drawn.find((entry) => entry.id === node.id)?.position;
           if (!start) return;
           const by = { x: Math.round((node.position.x - start.x) / TILE), y: Math.round((node.position.y - start.y) / TILE) };
@@ -291,7 +333,11 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
             ...historyMenuItems(history),
           ]);
         }}
-        onNodeContextMenu={(event, node) => nodeMenu(event, 'thing' in node.data ? node.data.thing : undefined)}
+        onNodeContextMenu={(event, node) => {
+          if (node.type !== 'stop') return nodeMenu(event, 'thing' in node.data ? node.data.thing : undefined);
+          const { owner, stop, number } = node.data;
+          return openMenu(event, [{ label: `Remove stop ${number}`, danger: true, run: () => change((draft) => removeStop(draft, owner, stop)) }, ...historyMenuItems(history)]);
+        }}
         onSelectionContextMenu={(event, chosen) => nodeMenu(event, view.byId.get(nodeThing(chosen[0]?.id ?? '')))}
         onNodeDoubleClick={(_, node) => {
           const thing = 'thing' in node.data ? node.data.thing : undefined;
@@ -307,6 +353,7 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
         zoomOnDoubleClick={false}
         multiSelectionKeyCode={['Shift', 'Control', 'Meta']}
         selectionMode={SelectionMode.Partial}
+        elevateNodesOnSelect={false} // a picked area stays under the people in it
         deleteKeyCode={null}
         disableKeyboardA11y
         nodesConnectable={false}
@@ -315,7 +362,8 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
         <Controls showInteractive={false} style={{ width: 'auto', right: 'auto' }} />
         {menu}
       </ReactFlow>
-      {tool && <AreaDrawing tileAt={tileAt} size={size} onDrawn={(rect) => {
+      {stopsOf && <StopPicking tileAt={tileAt} onPick={(tile) => onMap(tile) && change((draft) => addStop(draft, map.dbSymbol, stopsOf, tile))} />}
+      {tool && !stopsOf && <AreaDrawing tileAt={tileAt} size={size} onDrawn={(rect) => {
         const ref = tool.area ? thingRef(tool.area) : undefined;
         setTool(undefined);
         change((draft) => {
@@ -335,6 +383,13 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
     </div>
   );
 };
+
+/** Every click is the next stop of a round */
+const StopPicking = ({ tileAt, onPick }: { tileAt: (event: React.PointerEvent) => Tile; onPick: (tile: Tile) => void }) => (
+  <div aria-label="Add stops" style={{ position: 'absolute', inset: 0, zIndex: 10, cursor: 'crosshair', touchAction: 'none' }} onPointerUp={(event) => event.button === 0 && onPick(tileAt(event))}>
+    <div style={{ position: 'absolute', top: 8, left: '50%', transform: 'translateX(-50%)', background: 'rgba(0,0,0,.7)', color: '#fff', borderRadius: 6, padding: '4px 10px' }}>Click where they go next, one stop after the other. Esc when done.</div>
+  </div>
+);
 
 /** Drag a rectangle over the ground */
 const AreaDrawing = ({ tileAt, toScreen, size, onDrawn }: { tileAt: (event: React.PointerEvent) => Tile; toScreen: (tile: Tile) => Tile; size: { width: number; height: number }; onDrawn: (rect: StudioMapRect) => void }) => {

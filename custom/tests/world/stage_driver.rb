@@ -118,6 +118,8 @@ def frames(count) = count.times { frame }
 def enter(x, y, direction = 2, map = 12)
   capture do
     new_game
+    $game_player.x = x # PSDK knows the tile before the map is there
+    $game_player.y = y
     $game_map.setup(map)
     $game_player.moveto(x, y)
   end

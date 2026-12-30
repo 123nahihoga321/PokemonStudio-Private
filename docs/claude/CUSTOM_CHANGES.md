@@ -85,6 +85,8 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_807_World_Dialogue.rb`, `808`, `812` (H4.4) | the new blocks and what follows a battle; waiting scenes are looked at in the map's frame; what only Story events needed is gone |
 | `scripts/4_Systems_809_World_Lines.rb` (H4.4) | `priority` instead of `role` (old lines converted), never heard first, several wordings |
 | `scripts/4_Systems_813_World_Meters.rb`, `814` (H4.4) | a situation's `scene`; name of the menu button; `World::Journal.anything?` |
+| `scripts/4_Systems_823_World_Routines.rb` (new, H3.1), `script_index.txt` (after 822) | `World::Routines`: strolls, rounds, poses, the way to the next place, making way for the player; `RoutinesCompiler`; `Paths.standable?`. Alias on `Scene_Map#update_map_logic`; adds its part to `Elsewhere::PARTS` |
+| 806, 810, 811, 818, 820 (H3.1) | `Placement#activity`; `CharacterPlace#activity`, `#comes`, `#held` (outside the Struct fields); `Places.settle` lets people walk in view, `crossing` keeps a round; nobody blocks while underway; `Stage.borrow` takes over a pose, `place_at` notes which place held; `Game_Character#update` rests PSDK's own walking for them |
 | `scripts/4_Systems_890_Speed_Check.rb` (new, speed check 2026-12-27), `script_index.txt` | `SpeedCheck` (F8 in debug mode: walkers in steps, timings, `speed_check.txt`); alias on `Scene_Map#update` (times the game's work) |
 
 ## A. Story events and quest graph (removed in H4.4)
@@ -436,6 +438,17 @@ Spec and how it was built: `milestones/H5_CUTSCENES.md`, sections 6, 8 and 25. F
 | `sceneMoments.ts`, `conversationProblems.ts`, `conversationScript.ts`, `scenePlay.ts`, `checkpoint.ts` | Notes, problems, text, "Play from here" |
 | Tests | `render/together.tsx`, `render/yard.tsx`, `scenes/together.mjs`, `world/world_together_test.rb`, `world/together_studio.rb` |
 
+## EE. Habitat H3.1: what people do where they are, walking to the next place (2026-12-30)
+Spec and how it was built: `milestones/H3_SCHEDULES.md`, sections 2, 3 and 13. Fork: file 823 and the line marked H3.1 above.
+| File | Purpose |
+|---|---|
+| `src/models/entities/activity.ts` (new), `characterPlace.ts`, `eventPlacements.ts` | Stroll, round, pose; `activity` and `comes` of a place, `activity` of a placement (absent: as before) |
+| `src/utils/map/activities.ts` (new), `mapEdits.ts`, `mapProblems.ts`, `mapThings.ts` | Ways of a round, room for a stroll, problems; edits of stops, copies; who uses a spot or area; the pose people are seen in |
+| `mapView/WhatTheyDo.tsx`, `PoseParts.tsx` (new), `cardParts.tsx`, `ThingCard.tsx` | The card; the 4 x 4 parts of a pose, shared with scenes (`StageBlocks.tsx`); "Comes here" |
+| `mapView/MapCanvas.tsx`, `MapNodes.tsx`, `MapSidePanel.tsx`, `MapView.page.tsx` | Stops and ways on the map, clicking stops one after the other |
+| `stageStart.ts` | The stage shows people in the pose of their place |
+| Tests | `map/routines.mjs`, `world/world_routines_test.rb`, `world/routines_studio.rb` |
+
 ## Known limitations
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
 - Milestone 1 playtest passed 2026-12-25; benchmarks ran on a faster CPU than the target.
@@ -484,4 +497,4 @@ Why and how: `milestones/H5_CUTSCENES.md`, section 26.
 | Tests | `render/sound_lengths.mjs` (new), `render/together.tsx`, `scenes/together.mjs`, `world/world_together_test.rb`, `world/together_studio.rb` |
 
 ## Next
-H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. Next: H3.1 (`milestones/H3_SCHEDULES.md`; spec only so far, no code). Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was built the same day and waits for its playtest (`milestones/H3_SCHEDULES.md`, section 13). Next after it: H3.2a. Order after H5: HANDOFF.md, "Order agreed 2026-12-28".

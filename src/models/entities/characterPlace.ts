@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { ACTIVITY_VALIDATOR } from './activity';
 import { POSITIVE_OR_ZERO_INT } from './common';
 import { EVENT_STATE_MOVEMENT_VALIDATOR } from './event/event';
 import { CONDITION_VALIDATOR } from './worldLogic';
 
 // Where a named character can be (Habitat H2). Characters have an ordered list of places and are at the first whose "when"
-// holds, so they are never in two places. H3's schedules extend this list. Runtime: World::Places (PSDK fork, 810 file).
+// holds, so they are never in two places. This list is their schedule (H3). Runtime: World::Places (PSDK fork, 810 file).
 
 export const CHARACTER_PLACE_VALIDATOR = z.object({
   /** never reused */
@@ -19,5 +20,9 @@ export const CHARACTER_PLACE_VALIDATOR = z.object({
   /** event graph they run at this place; empty = their lines only */
   event: z.string().default(''),
   movement: EVENT_STATE_MOVEMENT_VALIDATOR.nullable().default(null),
+  /** what they do here (H3.1); absent: movement says how they move */
+  activity: ACTIVITY_VALIDATOR.optional(),
+  /** how they come here from another place on this map: absent = they walk, in front of the player */
+  comes: z.literal('unseen').optional(),
 });
 export type StudioCharacterPlace = z.infer<typeof CHARACTER_PLACE_VALIDATOR>;
