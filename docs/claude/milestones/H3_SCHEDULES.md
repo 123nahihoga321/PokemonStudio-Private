@@ -1,6 +1,6 @@
 # Habitat H3 — Schedules: people with a day of their own
 
-Status: **spec written and answered 2026-12-30 (section 12). H3.1 built and tested the same day, playtested OK by the owner the same day: section 13. H3.2a (the clock and resting) built and tested 2026-12-30, waiting for the owner's playtest: section 14. H3.2b, H3.3 and H3.4 are not built.**
+Status: **spec written and answered 2026-12-30 (section 12). H3.1 built and tested the same day, playtested OK by the owner the same day: section 13. H3.2a (the clock and resting) built, tested and playtested by the owner 2026-12-30: everything works but the first hour of a new game, repaired the same day in fix 1, which waits for his check: section 14. H3.2b, H3.3 and H3.4 are not built.**
 Four parts, each with a playtest: H3.1 what people do where they are, and walking to the next place; H3.2 the clock and the day; H3.3 through doors and over borders; H3.4 crowds.
 Follows H2 (`H2_MAP_VIEW.md`: places, spots, areas, jobs) and H5 (`H5_CUTSCENES.md`: the search for ways, borrowed people, poses, coming along).
 
@@ -276,8 +276,11 @@ What differs from section 4, or was decided while building:
 - Found and repaired in Studio: with Studio's real kind of state the card of something just placed did not open (`useMapView`, `made`).
 - Left for H3.2b: hour and time of day as one fact in "As if" (they already follow the clock window's hours), and the problems that need the day.
 
-**Tested:** `world_clock_test.rb` (60 checks with Ruby 3.0, PSDK's own clock, berries, player, map and menu): among them 60 random jumps compared with a clock that ran there minute by minute, and what Studio saved. A jump over a day with 60 berry trees: about 12 ms. `custom/tests/map/clock.mjs`: 20 checks with mouse
+**Tested:** `world_clock_test.rb` (65 checks with Ruby 3.0, PSDK's own clock, berries, player, map and menu): among them 60 random jumps compared with a clock that ran there minute by minute, and what Studio saved. A jump over a day with 60 berry trees: about 12 ms. `custom/tests/map/clock.mjs`: 20 checks with mouse
 and keyboard; `render/clock.mjs`: 10. **Not tested:** inside PSDK's game window, the look of the box in the menu, the money window beside the question, real tints, a real wild group "Night".
+
+**Fix 1 (2026-12-30, from the owner's playtest):** a new game began at the computer's hour. PSDK's scripts never turn on switch 7 (the computer's clock), so an event of the project does it when a new game begins, after the clock window had set the first hour (Claude has not seen the event itself; the test does the same with
+RPG Maker's own command, and failed in the same way before the repair). Now only the clock window decides: `World::Clock.keep_choice` turns the switch back before PSDK's clock looks at it, and says so once in the console. An event that sets the hour variables itself is still obeyed.
 
 ## Playtest H3.2a
 1. Open your project: what does the button above the map say? Look at the clock window. Is anything unclear?

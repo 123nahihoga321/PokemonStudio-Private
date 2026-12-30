@@ -182,6 +182,39 @@ enter(2, 2)
 $game_variables[V::TJN_Hour] = 17
 PFM.game_state.tint_time_set = :winter
 check('a season chosen by a script has its own hours', World::Clock.period_at(17) == 'night' && Yuki::TJN.send(:current_time_set) == [17, 16, 12, 10])
+PFM.game_state.tint_time_set = nil
+
+# ---- an opening event that turns on the computer's clock ---------------------------------------------------------------------------------------
+# A command of RPG Maker, "Control Switches: [7, 10] = ON", in the first frame of the map, as an opening event of PSDK's may have it
+switch_event = lambda do
+  $game_system.map_interpreter.setup([World::Events.command(121, [7, 7, 0]), World::Events.command(121, [10, 10, 0]), World::Events.command(0, [])], 0)
+  capture { 5.times { frame_with_clock } }
+end
+PC_HOUR = 3
+Time.singleton_class.alias_method(:small_new, :new)
+Time.define_singleton_method(:new) { |*args| args.empty? ? small_new(2026, 12, 30, PC_HOUR, 33) : small_new(*args) }
+with(STUDIO)
+enter(2, 2)
+first_date = date
+World.trace = true
+told = switch_event.()
+World.trace = false
+check('an event turns on the computer\'s clock: the clock window decides, the new game stays at its hour', time == '08:00' && !$game_switches[S::TJN_RealTime] && World::Memory.period == 'morning' && told.include?('switch 7'))
+capture { Yuki::TJN.force_update_tone; Yuki::TJN.update; 310.times { frame_with_clock } }
+check('... and goes on from there, also after another map was loaded', time == '08:01' && date == first_date)
+check('... the time can be set in between', begin; $game_switches[S::TJN_RealTime] = true; capture { World::Clock.set('18:00') }; time == '18:00'; end)
+with(STUDIO.merge(computerClock: true))
+enter(2, 2)
+$game_switches[S::TJN_RealTime] = false
+capture { frame_with_clock; Yuki::TJN.force_update_tone; frame_with_clock }
+check('with the computer\'s clock chosen in the window it is the computer\'s hour', $game_switches[S::TJN_RealTime] && time == '03:33')
+with(nil)
+enter(2, 2)
+switch_event.()
+capture { Yuki::TJN.force_update_tone; frame_with_clock }
+check('without a clock of Studio such an event works as ever', $game_switches[S::TJN_RealTime] && time == '03:33')
+Time.singleton_class.alias_method(:new, :small_new)
+with(STUDIO)
 
 # ---- scenes -----------------------------------------------------------------------------------------------------------------------------------
 enter(2, 2)

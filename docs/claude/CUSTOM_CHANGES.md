@@ -512,4 +512,4 @@ Why and how: `milestones/H5_CUTSCENES.md`, section 26.
 | Tests | `render/sound_lengths.mjs` (new), `render/together.tsx`, `scenes/together.mjs`, `world/world_together_test.rb`, `world/together_studio.rb` |
 
 ## Next
-H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built the same day and waits for its playtest (`milestones/H3_SCHEDULES.md`, section 14). Next after it: H3.2b, the day strip. Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; its fix 1 (a new game began at the computer's hour) waits for a check (`milestones/H3_SCHEDULES.md`, section 14). Next after it: H3.2b, the day strip. Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
