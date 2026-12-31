@@ -2,6 +2,7 @@ import React, { useId } from 'react';
 import type { z } from 'zod';
 import type { StudioWorldStateEntry, StudioWorldStateScope } from '@modelEntities/worldState';
 import { PickSelect, type PickOption } from './PickSelect';
+import { namedWho } from '@modelEntities/pokemonAsk';
 import { WHO_LABELS } from '@utils/memory/pokemonQuestions';
 
 type StateValue = boolean | number | string | (boolean | number | string)[];
@@ -77,11 +78,11 @@ const OWNER_HINT: Record<StudioWorldStateScope, string> = {
   pokemon: 'the Pokémon a When found last, everybody in the party, or the first in it',
 };
 
-type OwnerNames = { speakers: { key: string; name: string }[]; maps: { id: number; label: string }[]; quests: string[]; questName: (symbol: string) => string };
+type OwnerNames = { named?: { entry: { uid: number }; name: string }[]; speakers: { key: string; name: string }[]; maps: { id: number; label: string }[]; quests: string[]; questName: (symbol: string) => string };
 const ownerOptions = (scope: StudioWorldStateScope, data: OwnerNames): PickOption[] | undefined => {
   if (scope === 'character') return data.speakers.filter(({ key }) => !key.startsWith('@')).map(({ key, name }) => ({ id: key, label: name }));
   if (scope === 'map') return data.maps.map(({ id, label }) => ({ id: String(id), label }));
-  if (scope === 'pokemon') return [{ id: 'party', label: WHO_LABELS.all }, { id: 'first', label: WHO_LABELS.first }];
+  if (scope === 'pokemon') return [{ id: 'party', label: WHO_LABELS.all }, { id: 'first', label: WHO_LABELS.first }, ...(data.named ?? []).map(({ entry, name }) => ({ id: namedWho(entry.uid) as string, label: `“${name}”, the one with this name in the story` }))];
   if (scope === 'quest') return data.quests.map((id) => ({ id, label: data.questName(id) }));
   return undefined;
 };

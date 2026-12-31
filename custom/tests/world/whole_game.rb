@@ -89,6 +89,8 @@ module LiteRGSS
     prepend Told
     attr_accessor :bitmap, :src_rect, :width, :height, :visible, :x, :y, :z, :ox, :oy
     def initialize(viewport = nil, *) = (super; @src_rect = Rect.new)
+    def width = @width || 32
+    def height = @height || 32
     def rect = Rect.new(x, y, 32, 32)
   end
   class Shape

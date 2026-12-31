@@ -1,0 +1,141 @@
+// The player chooses a Pokémon in a scene, and what happens to it (P1.3), with mouse and keyboard in a real Chromium: the step, its settings and three ways, a name made on the
+// spot, a Then in words, the stage, the page of a name in Memory, a name in a checkpoint.
+// Run: node custom/tests/scenes/choose.mjs [screenshot folder]   (as run.mjs)
+import path from 'path';
+import { openStudio } from '../map/studio.mjs';
+const here = path.dirname(new URL(import.meta.url).pathname);
+const shots = process.argv[2];
+const { browser, url, close } = await openStudio({ store: path.join(here, '../render/tracked_stub.tsx') });
+let failed = 0;
+const expect = (label, ok, got) => { if (!ok) failed++; console.log(ok ? 'PASS' : 'FAIL', label, ok || got === undefined ? '' : JSON.stringify(got)); };
+const page = await browser.newPage({ viewport: { width: 1366, height: 768 } }); // the owner's window or smaller
+page.on('pageerror', (e) => { failed++; console.log('FAIL page error:', e.message, e.stack?.split('\n').slice(1, 4).join(' | ')); });
+page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) { failed++; console.log('FAIL console:', m.text().slice(0, 300)); } });
+page.setDefaultTimeout(8000);
+const settle = (ms = 250) => page.waitForTimeout(ms);
+const data = () => page.evaluate(() => { const s = window.getTestState(); return { ...s.projectData, text: s.projectText }; });
+const scene = async (name) => (await data()).conversations[name];
+const shot = async (name) => shots && page.screenshot({ path: path.join(shots, `choose_${name}.png`) });
+const go = async (to) => { await page.evaluate((where) => window.go(where), to); await settle(500); };
+const k = { type: (words) => page.keyboard.type(words), press: async (...keys) => { for (const key of keys) await page.keyboard.press(key); } };
+const settings = () => page.getByRole('region', { name: 'Settings of the step' });
+const entries = async () => Object.values((await data()).worldStates).flatMap((group) => group.entries);
+const body = () => page.locator('body').innerText();
+
+try {
+  await page.goto(`${url}?page=play`);
+  await page.waitForSelector('.react-flow__node');
+  await settle(500);
+  await page.evaluate(() => {
+    const s = window.getTestState();
+    const names = ['?', 'Magikarp', 'Growlithe', ...Array.from({ length: 900 }, (_, i) => `Creature ${i}`)];
+    const symbol = (name) => name.toLowerCase().replace(/ /g, '_');
+    const pokemon = Object.fromEntries(names.slice(1).map((name, i) => [symbol(name), { id: i + 1, dbSymbol: symbol(name), forms: [{ form: 0, type1: 'normal', type2: '__undef__', baseLoyalty: 70, evolutions: [], moveSet: [] }] }]));
+    const list = (all) => Object.fromEntries(all.map((dbSymbol, id) => [dbSymbol, { id, dbSymbol }]));
+    window.setTestState({ ...s, projectData: { ...s.projectData, pokemon, moves: list(['tackle', 'splash', 'strength']), types: list(['normal']), zones: list(['zone_0']) }, projectText: { ...s.projectText, 100000: [['en', 'fr'], ...names.map((name) => [name, ''])], 100006: [['en', 'fr'], ['Tackle', ''], ['Splash', ''], ['Strength', '']] } });
+  });
+  await go('/world/scenes');
+  await page.getByLabel('Name of a new scene').fill('carry');
+  await k.press('Enter');
+  await settle();
+  await k.type('Lyra: Which of yours could carry this?');
+  await k.press('Enter');
+  await k.type('/choose');
+  await settle();
+  await shot('0_menu');
+  await k.press('Enter');
+  await settle();
+  let step = (await scene('carry')).blocks[1];
+  expect('"/choose" makes the step, and its settings open', step?.kind === 'choose_pokemon' && step.asks.length === 0 && (await settings().innerText()).includes('The player chooses a Pokémon'), step);
+  await settings().getByLabel('Ask more about it').selectOption('move');
+  await settle();
+  await settings().getByLabel('Move', { exact: true }).selectOption('strength');
+  await settle();
+  const refusal = settings().getByLabel('What is said about one that does not fit');
+  await refusal.fill('{chosen} is not strong enough.');
+  await refusal.press('Tab');
+  await settle();
+  const d = await data();
+  step = d.conversations.carry.blocks[1];
+  expect('which one, and what the others hear', JSON.stringify(step.asks) === '[{"ask":"move","move":"strength"}]' && d.text[d.conversations.carry.csvFileId][step.refuse + 1][0] === '{chosen} is not strong enough.', step);
+  await shot('1_step');
+
+  await page.getByRole('group', { name: 'When a Pokémon is chosen' }).locator('[data-end]').click();
+  await k.type('Lyra: {chosen}! Of course.');
+  await k.press('Enter');
+  await k.type('/name in the story');
+  await settle();
+  await k.press('Enter');
+  await settle();
+  expect('a name that is not picked is a problem', (await settings().innerText()).includes('pick a name in the story'));
+  await settings().getByRole('button', { name: /pick from Memory/ }).click();
+  await page.getByLabel('Search Memory').fill('The carrier');
+  await shot('2_name');
+  await page.getByRole('button', { name: '＋ name of a Pokémon' }).click();
+  await settle();
+  const carrier = (await entries()).find(({ type }) => type === 'named');
+  expect('made on the spot', carrier?.label === 'The carrier' && !(await settings().innerText()).includes('⚠'), await settings().innerText());
+  await settings().getByLabel('Add effect').selectOption('change_pokemon');
+  await settings().getByLabel('What happens to it').nth(1).selectOption('hurt');
+  await settings().getByLabel('Add effect').selectOption('change_pokemon');
+  await settings().getByLabel('What happens to it').nth(2).selectOption('away');
+  await settle();
+  const list = (await scene('carry')).blocks[1].chosen.find(({ kind }) => kind === 'effects').effects;
+  expect('named, hurt, away', list.map((effect) => effect.do).join() === 'name,hurt,away' && list[2].who === `named:${carrier.uid}`, list);
+  await shot('3_changes');
+  expect('nothing is pushed out of the window', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && [...document.querySelectorAll('.settings select')].every((one) => one.getBoundingClientRect().right <= window.innerWidth && one.getBoundingClientRect().left >= document.querySelector('.settings').getBoundingClientRect().left)));
+  await page.locator('.chip', { hasText: 'the player chooses' }).first().click();
+  await settle();
+  const last = settings().getByLabel(/not the last one that can fight/);
+  expect('the chosen one is sent away by the name it got: the box is ticked by itself, and says why', (await last.isChecked()) && (await settings().innerText()).includes('the scene sends it away') && (await scene('carry')).blocks[1].notLast === undefined);
+  await settings().getByText('the player may change their mind').click();
+  await settle();
+  expect('without a way back there are two ways', (await page.getByRole('group', { name: 'When the player changes their mind' }).count()) === 0 && (await scene('carry')).blocks[1].canCancel === false);
+  await settings().getByText('the player may change their mind').click();
+  await settle();
+  const chips = await page.locator('.chips').allInnerTexts();
+  expect('the page reads as a story', chips.join(' ').includes('the player chooses a Pokémon that knows Strength') && chips.join(' ').includes('“The carrier” goes away'), chips);
+  expect('nothing is wrong with it', (await page.getByRole('button', { name: 'Problems', exact: true }).count()) === 1, (await body()).slice(0, 1500));
+  // copied into another scene: words of its own
+  await page.locator('.chip', { hasText: 'the player chooses' }).first().click();
+  await k.press('Control+c');
+  await page.getByLabel('Name of a new scene').fill('again');
+  await k.press('Enter');
+  await settle();
+  await k.press('Control+v');
+  await settle(500);
+  const copy = await data();
+  const pasted = copy.conversations.again.blocks.find(({ kind }) => kind === 'choose_pokemon');
+  expect('copied into another scene with all it has', pasted?.chosen.length === 2 && copy.text[copy.conversations.again.csvFileId][pasted.refuse + 1][0] === '{chosen} is not strong enough.', pasted);
+
+  // ---- the name in Memory, a When about it, a checkpoint --------------------------------------------------------------------------------------------------------------------
+  await go('/world/memory');
+  await page.getByRole('button', { name: /^Pokémon \d/ }).click();
+  await settle();
+  await page.getByText('The carrier').first().click();
+  await settle();
+  const about = await body();
+  expect('its page: what it is for, and who uses it', about.includes('{named:the_carrier}') && about.includes('carry') && about.includes('is hurt') === false, about.slice(0, 900));
+  await shot('4_memory');
+  await go('/world/characters');
+  await page.getByRole('button', { name: /^Lines/ }).click();
+  await settle();
+  await page.getByText('Fish aren').first().click();
+  await settle();
+  await page.getByRole('button', { name: 'When', exact: true }).first().click();
+  await page.getByLabel('Add condition').first().selectOption('pokemon');
+  await settle();
+  await page.getByLabel('Which Pokémon', { exact: true }).selectOption('named');
+  await page.getByLabel('Where it is').selectOption('away');
+  await settle();
+  const when = (await data()).characters.tomas.lines[0].when?.all?.[0];
+  expect('a line for while it is away', when?.who === `named:${carrier.uid}` && JSON.stringify(when.asks) === '[{"ask":"where","is":"away"}]', when);
+  await shot('5_when');
+} catch (e) {
+  failed++;
+  console.log('FAIL thrown:', e.message.slice(0, 600));
+  await shot('error');
+}
+await close();
+console.log(failed ? `${failed} FAILED` : 'ALL PASS');
+process.exit(failed ? 1 : 0);

@@ -7,7 +7,7 @@ import { ALWAYS, CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR } from './worldLogic
 // Memory: what the author's game knows (milestone 1: world state; meters and situations since H4.2, facts since H4.3). One file per group in Data/Studio/worldStates/<dbSymbol>.json.
 // Runtime: PSDK fork, scripts/4_Systems_805_World.rb (Studio::StateGroup, World::State) 4_Systems_813_World_Meters.rb and 4_Systems_814_World_Facts.rb.
 
-export const WORLD_STATE_TYPES = ['flag', 'number', 'choice', 'reference', 'text', 'situation', 'fact', 'moment'] as const;
+export const WORLD_STATE_TYPES = ['flag', 'number', 'choice', 'reference', 'text', 'situation', 'fact', 'moment', 'named'] as const;
 export type StudioWorldStateType = (typeof WORLD_STATE_TYPES)[number];
 export const WORLD_STATE_SCOPES = ['global', 'event', 'character', 'map', 'quest', 'pokemon'] as const;
 export type StudioWorldStateScope = (typeof WORLD_STATE_SCOPES)[number];
@@ -91,6 +91,13 @@ export const MOMENT_VALIDATOR = z.object({
 });
 export type StudioMoment = z.infer<typeof MOMENT_VALIDATOR>;
 export const NEW_MOMENT: StudioMoment = MOMENT_VALIDATOR.parse({});
+/** A name in the story for one Pokémon (P1.3): every When and Then finds it by this, whatever its nickname and wherever it is */
+export const NAMED_VALIDATOR = z.object({
+  /** the player may release or trade it */
+  free: z.boolean().default(false),
+});
+export type StudioNamed = z.infer<typeof NAMED_VALIDATOR>;
+export const NEW_NAMED: StudioNamed = NAMED_VALIDATOR.parse({});
 /** What the game notes on Pokémon by itself: kinds that are off, sentences of the project's own, days in a box that are "a long time" */
 export const MOMENT_SETTINGS_VALIDATOR = z.object({
   off: z.array(z.string()).default([]),
@@ -123,6 +130,8 @@ export const WORLD_STATE_ENTRY_VALIDATOR = z
     fact: FACT_VALIDATOR.optional(),
     /** something a Pokémon can remember */
     moment: MOMENT_VALIDATOR.optional(),
+    /** the name of a Pokémon in the story */
+    named: NAMED_VALIDATOR.optional(),
     /** a situation: its When, and what happens when it becomes true. A fact: what happens when the player learns it */
     when: CONDITION_VALIDATOR.optional(),
     then: EFFECT_LIST_VALIDATOR.optional(),
@@ -189,6 +198,9 @@ export const worldStateEntryProblem = (entry: StudioWorldStateEntry): string | u
     case 'moment':
       if (entry.scope !== 'global') return `${entry.key}: a moment is made once, every Pokémon can remember it`;
       break;
+    case 'named':
+      if (entry.scope !== 'global') return `${entry.key}: a name in the story is made once`;
+      break;
     case 'flag':
       if (typeof entry.default !== 'boolean') return `${entry.key}: a flag's default is on or off`;
       break;
@@ -233,8 +245,9 @@ export const toWorldStateKey = (text: string) => {
 };
 
 /** Default value for a type */
-export const defaultForType = (type: StudioWorldStateType): boolean | number | string => (type === 'flag' || type === 'situation' || type === 'fact' || type === 'moment' ? false : type === 'text' ? '' : 0);
+export const defaultForType = (type: StudioWorldStateType): boolean | number | string => (type === 'flag' || type === 'situation' || type === 'fact' || type === 'moment' || type === 'named' ? false : type === 'text' ? '' : 0);
 
+export const isNamed = (entry: Pick<StudioWorldStateEntry, 'type'>) => entry.type === 'named';
 export const isMoment = (entry: Pick<StudioWorldStateEntry, 'type'>) => entry.type === 'moment';
 export const isFact = (entry: Pick<StudioWorldStateEntry, 'type'>) => entry.type === 'fact';
 export type StudioSituationEntry = StudioWorldStateEntry & { type: 'situation' };

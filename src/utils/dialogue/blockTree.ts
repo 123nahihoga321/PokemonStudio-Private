@@ -277,6 +277,8 @@ export const createBlock = (kind: StudioConversationBlockKind, ids: Conversation
       return { id, kind, with: 'trainer', trainer: '', creature: '', level: 5, canLose: false, canFlee: true, win: [], lose: [], flee: [] };
     case 'scene':
       return { id, kind, scene: '' };
+    case 'choose_pokemon':
+      return { id, kind, asks: [], refuse: ids.text(), canCancel: true, fallen: false, chosen: [], cancelled: [], nobody: [] };
     case 'walk':
       return { id, kind, who: 'this', to: null, pace: 'walk', look: null, wait: true };
     case 'turn':

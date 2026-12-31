@@ -11,7 +11,7 @@ import { conversationProblems, EMPTY_CONVERSATION, type SceneSurroundings } from
 import { memoryThing, splitLineSubject } from '@utils/memory/memoryThings';
 import { walkJson } from '@utils/quests/questDesign';
 import { questReferenceProblems } from '@utils/quests/questProblems';
-import type { StudioPokemonAsk } from '@modelEntities/pokemonAsk';
+import { namedUid, type StudioPokemonAsk } from '@modelEntities/pokemonAsk';
 import { asksForChosen, findsOne, keptForEach, LIVED_LABELS, mayFind, NOTED_AS, saysChosen } from '@utils/memory/pokemonQuestions';
 import { missingOwner } from './lineUsage';
 import { isPlayable, lineFacts } from './chooseLine';
@@ -104,6 +104,14 @@ export const memoryReferenceProblems = (entity: unknown, data: WorldLogicData): 
     if (typeof node.ask === 'string' && node.kind === undefined) {
       const problem = askReferenceProblem(node as unknown as StudioPokemonAsk, data);
       if (problem) problems.add(problem);
+    }
+    [node.who, node.owner, typeof node.name === 'number' && (node.kind === 'give_pokemon' || node.kind === 'change_pokemon') ? `named:${node.name}` : undefined].forEach((who) => {
+      const name = namedUid(who);
+      if (name !== undefined && name !== NO_ENTRY && data.row(name)?.entry.type !== 'named') problems.add('It is about a name in the story that does not exist: nothing is true of it, and nothing happens to it.');
+    });
+    if (node.kind === 'change_pokemon') {
+      if (typeof node.move === 'string' && node.move && data.moveOptions?.length && !data.moveOptions.some(({ id }) => id === node.move)) problems.add(`A Pokémon learns or forgets the move ${node.move}, which does not exist.`);
+      if (typeof node.item === 'string' && node.item && data.items.length && !data.items.includes(node.item)) problems.add(`A Pokémon gets the item ${node.item}, which does not exist.`);
     }
     if (node.kind === 'state' && data.row(Number(node.uid))?.entry.scope === 'pokemon') problems.add(`“${data.row(Number(node.uid))?.name}” is kept for each Pokémon: ask “A Pokémon…” about it.`);
     if (node.kind === 'situation' && !data.row(Number(node.uid))) problems.add('Asks about a situation that does not exist: it is false.');

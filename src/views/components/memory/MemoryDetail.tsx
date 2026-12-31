@@ -20,10 +20,11 @@ import { assignStorage, changeEntryType, uniqueKey, type WorldStateIdAllocator, 
 import { FactEditor } from './FactEditor';
 import { MeterEditor } from './MeterEditor';
 import { MomentEditor } from './MomentEditor';
+import { NamedEditor } from './NamedEditor';
 import { UsedBy } from './UsedBy';
 
 const KEPT: Record<StudioWorldStateScope, string> = { global: 'once for the game', character: 'for each character', map: 'for each map', quest: 'for each quest', event: 'for each event', pokemon: 'for each Pokémon of the player' };
-const TYPES: Exclude<StudioWorldStateType, 'situation' | 'fact' | 'moment'>[] = ['flag', 'number', 'choice', 'text', 'reference'];
+const TYPES: Exclude<StudioWorldStateType, 'situation' | 'fact' | 'moment' | 'named'>[] = ['flag', 'number', 'choice', 'text', 'reference'];
 const TYPE_NAMES: Record<string, string> = { ...KIND_NAMES, reference: 'a reference (item, Pokémon…)' };
 
 const whole = (text: string) => (/^-?\d+$/.test(text.trim()) ? Number(text.trim()) : undefined);
@@ -39,7 +40,7 @@ const withLimit = (entry: StudioWorldStateEntry, which: 'min' | 'max', value: nu
 const withScope = (entry: StudioWorldStateEntry, scope: StudioWorldStateScope, allocator: WorldStateIdAllocator) =>
   assignStorage({ ...entry, scope, ...(scope === 'pokemon' && entry.meter && { meter: { ...entry.meter, daily: null, show: { ...entry.meter.show, who: [] } } }) }, allocator);
 const storage = (entry: StudioWorldStateEntry) =>
-  entry.switchId !== undefined ? `switch ${entry.switchId}` : entry.variableId !== undefined ? `variable ${entry.variableId}` : entry.type === 'situation' ? 'nothing: it follows from its When' : entry.type === 'moment' ? 'each Pokémon that lived through it' : entry.scope === 'pokemon' ? 'each Pokémon itself: it goes with it into a box and through evolution' : 'a value of its own in the save';
+  entry.switchId !== undefined ? `switch ${entry.switchId}` : entry.variableId !== undefined ? `variable ${entry.variableId}` : entry.type === 'situation' ? 'nothing: it follows from its When' : entry.type === 'named' ? 'the game: the Pokémon itself' : entry.type === 'moment' ? 'each Pokémon that lived through it' : entry.scope === 'pokemon' ? 'each Pokémon itself: it goes with it into a box and through evolution' : 'a value of its own in the save';
 
 type Props = {
   row: WorldStateRow;
@@ -78,7 +79,7 @@ export const MemoryDetail = (props: Props) => {
           {problem.level === 'warning' ? '⚠' : 'ℹ'} {problem.text}
         </div>
       ))}
-      {entry.type === 'situation' ? <Situation {...props} /> : entry.type === 'fact' ? <FactEditor entry={entry} edits={edits} data={data} text={props.text} /> : entry.type === 'moment' ? <MomentEditor entry={entry} edits={edits} text={props.text} /> : <Value {...props} />}
+      {entry.type === 'situation' ? <Situation {...props} /> : entry.type === 'fact' ? <FactEditor entry={entry} edits={edits} data={data} text={props.text} /> : entry.type === 'named' ? <NamedEditor entry={entry} edits={edits} /> : entry.type === 'moment' ? <MomentEditor entry={entry} edits={edits} text={props.text} /> : <Value {...props} />}
       {isMeter && <MeterEditor entry={entry} edits={edits} data={data} uses={uses} text={props.text} />}
       <UsedBy uses={uses} data={data} situation={entry.type === 'situation'} />
       <Fold title="Details" summary={`${stateGroupNamespace(group)} · ${storage(entry)}`}>
@@ -105,7 +106,7 @@ export const MemoryDetail = (props: Props) => {
               change((e) => ({ ...e, key }));
             }}
           />
-          <span className="muted">in texts: {`{state:${row.fullName}}`}</span>
+          <span className="muted">in texts: {entry.type === 'named' ? `{named:${entry.key}}` : `{state:${row.fullName}}`}</span>
         </Row>
         <Row label="Kept in">
           <span>{storage(entry)}</span>

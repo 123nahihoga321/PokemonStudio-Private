@@ -87,6 +87,7 @@ export const ScenePaths = ({ block, paths, width, depth }: Props) => {
           </span>
         ))}
       </div>
+      {block.kind === 'choose_pokemon' && <div className="muted hint">After “has chosen”, {'{chosen}'} is the name of that Pokémon until the talk is over.</div>}
       {block.kind === 'battle' && !block.canLose && <div className="muted hint">After a loss the player wakes up where they healed last, and nothing more of this scene happens.</div>}
     </div>
   );

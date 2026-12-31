@@ -65,3 +65,4 @@ if [ -d /tmp/verdia-studio-export ]; then
 else
   echo "SKIP Studio -> game round trip (run custom/tests/render/run.sh first)"
 fi
+ruby -W0 "$DIR/world_named_test.rb" "$1" /tmp/verdia-studio-export

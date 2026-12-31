@@ -1,6 +1,6 @@
-import type { StudioCondition, StudioConditionLeaf, StudioEffect } from '@modelEntities/worldLogic';
+import type { StudioCondition, StudioConditionLeaf, StudioEffect, StudioMomentFor } from '@modelEntities/worldLogic';
 import { isBandOp, NO_ENTRY } from '@modelEntities/worldLogic';
-import { canBeNot, type StudioLivedKind, type StudioPokemonAsk, type StudioPokemonAskKind, type StudioPokemonCount, type StudioPokemonHealth, type StudioPokemonWho, type MET_STATES, type MET_WAYS } from '@modelEntities/pokemonAsk';
+import { canBeNot, namedUid, POKEMON_WHO, type StudioPokemonPlace, type StudioLivedKind, type StudioPokemonAsk, type StudioPokemonAskKind, type StudioPokemonCount, type StudioPokemonHealth, type StudioPokemonWho, type MET_STATES, type MET_WAYS } from '@modelEntities/pokemonAsk';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { expandCondition, type EntryLookup } from './situations';
 
@@ -28,7 +28,15 @@ export const pokemonFactId = (leaf: PokemonLeaf) => {
 
 // ---- in words --------------------------------------------------------------------------------------------------------------------
 
-export const WHO_LABELS: Record<StudioPokemonWho, string> = { one: 'one in the party', first: 'the first in the party', all: 'everybody in the party', chosen: 'the chosen one' };
+export const WHO_LABELS: Record<(typeof POKEMON_WHO)[number], string> = { one: 'one in the party', first: 'the first in the party', all: 'everybody in the party', chosen: 'the chosen one' };
+/** Who is meant, in words: “Growlithe” for a name in the story (P1.3) */
+export const whoWords = (who: StudioPokemonWho | StudioMomentFor | undefined, data: Pick<WorldLogicData, 'row'>): string => {
+  const name = namedUid(who);
+  if (name !== undefined) return name === NO_ENTRY ? '?' : `“${data.row(name)?.name ?? 'a name that is gone'}”`;
+  return who === 'party' ? WHO_LABELS.all : WHO_LABELS[(who ?? 'chosen') as (typeof POKEMON_WHO)[number]];
+};
+export const PLACE_LABELS: Record<StudioPokemonPlace, string> = { party: 'in the party', box: 'in a box', daycare: 'at the daycare', away: 'away (it can come back)', gone: 'gone for good', nobody: 'nobody yet: no Pokémon was given the name' };
+const PLACE_WORDS: Record<StudioPokemonPlace, string> = { ...PLACE_LABELS, away: 'away', nobody: 'nobody yet' };
 export const HEALTH_LABELS: Record<StudioPokemonHealth, string> = { unhurt: 'not hurt (half of its health or more)', hurt: 'hurt (under half)', badly: 'badly hurt (under a third)', fallen: 'fallen' };
 const HEALTH_WORDS: Record<StudioPokemonHealth, string> = { unhurt: 'not hurt', hurt: 'hurt', badly: 'badly hurt', fallen: 'fallen' };
 export const MET_LABELS: Record<(typeof MET_WAYS)[number], string> = { caught: 'caught', hatched: 'hatched from an egg', given: 'given by somebody', traded: 'got by trade', joined: 'joining in another way', older: 'there before the game kept records' };
@@ -106,13 +114,15 @@ export const describeAsk = (ask: StudioPokemonAsk, data: WorldLogicData): string
       return `is with the player ${SIGNS[ask.op]} ${ask.value} days`;
     case 'state':
       return describeState(ask, data);
+    case 'where':
+      return `${said('is', 'is not')} ${PLACE_WORDS[ask.is]}`;
   }
 };
 
 /** "one in the party is Magikarp and was barely alive when it was caught" */
 export const describePokemon = (leaf: PokemonLeaf, data: WorldLogicData): string => {
   const { who, asks } = questionOf(leaf);
-  return `${WHO_LABELS[who]} ${asks.length ? asks.map((ask) => describeAsk(ask, data)).join(' and ') : 'is there'}`;
+  return `${whoWords(who, data)} ${asks.length ? asks.map((ask) => describeAsk(ask, data)).join(' and ') : 'is there'}`;
 };
 /** A question of before stays as short as it was */
 export const speciesAsked = (leaf: PokemonLeaf) => onlySpecies(questionOf(leaf));
@@ -151,6 +161,8 @@ export const newAsk = (ask: StudioPokemonAskKind): StudioPokemonAsk => {
       return { ask, op: 'ge', value: 5 };
     case 'state':
       return { ask, uid: NO_ENTRY, op: 'is', value: true };
+    case 'where':
+      return { ask, is: 'party' };
   }
 };
 
@@ -170,6 +182,8 @@ const ONE_ANSWER: StudioPokemonAskKind[] = ['met', 'met_at', 'met_from'];
 const excluded = (asks: StudioPokemonAsk[]): string | undefined => {
   const yes = asks.filter((ask) => !(canBeNot(ask) && ask.no));
   const different = (kind: StudioPokemonAskKind) => new Set(yes.filter((ask) => ask.ask === kind).map((ask) => JSON.stringify(ordered(ask)))).size > 1;
+  if (different('where')) return 'no Pokémon is in two places at once';
+  if (yes.some((ask) => ask.ask === 'where' && ask.is === 'nobody') && asks.length > 1) return 'while nobody has the name, nothing else is true of it';
   if (ONE_ANSWER.some(different)) return 'no Pokémon can be all of this: how, where and from whom the player got it is only one thing each';
   const species = yes.filter((ask) => ask.ask === 'species');
   if (species.filter(({ family }) => !family).length > 1 && new Set(species.map(({ pokemon }) => pokemon)).size > 1) return 'no Pokémon is of two species: for “one or the other” use a group “Any of these is true”';
@@ -177,7 +191,7 @@ const excluded = (asks: StudioPokemonAsk[]): string | undefined => {
   if ((health.has('unhurt') && health.size > 1) || (health.has('fallen') && health.size > 1)) return 'no Pokémon can be all of this at once';
   return undefined;
 };
-export const askProblems = (asks: StudioPokemonAsk[]): string[] => [...asks.flatMap((ask) => missing(ask) ?? []), ...(excluded(asks) ? [excluded(asks) as string] : [])];
+export const askProblems = (asks: StudioPokemonAsk[], who?: StudioPokemonWho): string[] => [...(namedUid(who) === NO_ENTRY ? ['pick a name in the story'] : []), ...asks.flatMap((ask) => missing(ask) ?? []), ...(excluded(asks) ? [excluded(asks) as string] : [])];
 
 // ---- the chosen one ----------------------------------------------------------------------------------------------------------------------
 
@@ -196,7 +210,7 @@ export const mayFind = (part: unknown): boolean => {
   if (Array.isArray(part)) return part.some(mayFind);
   if (!part || typeof part !== 'object') return false;
   const node = part as Record<string, unknown>;
-  if (node.kind === 'situation') return true; // looked into only where it matters
+  if (node.kind === 'situation' || node.kind === 'choose_pokemon') return true; // a situation is looked into only where it matters
   return (node.kind === 'pokemon' && ['one', 'first', undefined].includes(node.who as StudioPokemonWho | undefined)) || Object.values(node).some(mayFind);
 };
 /** Does a question or change ask for the chosen one? keptForEach: is this an entry kept for each Pokémon? */
@@ -204,7 +218,7 @@ export const asksForChosen = (part: unknown, keptForEach: (uid: number) => boole
   if (Array.isArray(part)) return part.some((one) => asksForChosen(one, keptForEach));
   if (!part || typeof part !== 'object') return false;
   const node = part as Record<string, unknown>;
-  if ((node.kind === 'pokemon' || node.kind === 'moment') && node.who === 'chosen') return true;
+  if ((node.kind === 'pokemon' || node.kind === 'moment' || node.kind === 'change_pokemon') && node.who === 'chosen') return true;
   if (/^(set|add|toggle)_state$/.test(String(node.kind)) && (node.owner === undefined || node.owner === 'this') && keptForEach(Number(node.uid))) return true;
   return Object.values(node).some((one) => asksForChosen(one, keptForEach));
 };

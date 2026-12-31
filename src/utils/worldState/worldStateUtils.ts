@@ -6,6 +6,7 @@ import {
   FIRST_FREE_VARIABLE,
   NEW_FACT,
   NEW_MOMENT,
+  NEW_NAMED,
   ownsSwitch,
   ownsVariable,
   stateGroupNamespace,
@@ -120,6 +121,7 @@ export const createWorldStateEntry = (
   if (type === 'reference') entry.refKind = 'item';
   if (type === 'fact') entry.fact = NEW_FACT;
   if (type === 'moment') entry.moment = NEW_MOMENT;
+  if (type === 'named') entry.named = NEW_NAMED;
   return assignStorage(entry, allocator);
 };
 

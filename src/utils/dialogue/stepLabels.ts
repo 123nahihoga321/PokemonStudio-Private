@@ -3,8 +3,10 @@ import type {
 } from '@modelEntities/conversation';
 import { EVERYONE } from '@modelEntities/conversation';
 import type { StudioDoorTarget } from '@modelEntities/job';
+import { NO_ENTRY } from '@modelEntities/worldLogic';
 import { describeCondition, describeEffect } from '@components/world/event/commands/world/worldCommandSummary';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
+import { describeAsk } from '@utils/memory/pokemonQuestions';
 import { createBlock, type ConversationIds } from './blockTree';
 import { headingWords, type Step } from './sceneRows';
 import { beginOrder } from './together';
@@ -26,6 +28,7 @@ export const STEP_LABELS: Record<StudioConversationBlockKind, { icon: string; na
   effects: { icon: '✦', name: 'Changes' },
   go_to: { icon: '→', name: 'Go to' },
   battle: { icon: '⚔', name: 'Battle' },
+  choose_pokemon: { icon: '☝', name: 'Choose a Pokémon' },
   branch: { icon: '◇', name: 'If / else' },
   scene: { icon: '▶', name: 'Another scene' },
   jump: { icon: '↩', name: 'Back to' },
@@ -133,6 +136,8 @@ export const chipOf = ({ block, through }: Step, names: StepNames): { icon: stri
       return say(`${(block.to && names.place(block.to)) || '?'}${through === undefined ? '' : ', through black'}`);
     case 'battle':
       return say(`${(block.with === 'wild' ? block.creature && `${block.creature} ${block.level}` : block.trainer && data.trainerName(block.trainer)) || '?'}${block.canLose ? ', may lose' : ''}`);
+    case 'choose_pokemon':
+      return say(`the player chooses a Pokémon${block.asks.length ? ` that ${block.asks.map((ask) => describeAsk(ask, data)).join(' and ')}` : ''}`);
     case 'branch':
       return say(`if ${describeCondition(block.condition, data)}`);
     case 'scene':
@@ -179,7 +184,7 @@ const walkText = ({ who: key, to, pace, wait }: StudioWalkBlock, names: StepName
   return `${where()}${wait ? '' : ' …'}`;
 };
 
-export type MenuGroup = 'Say' | 'People' | 'Show' | 'Change the world' | 'Order';
+export type MenuGroup = 'Say' | 'People' | 'Show' | 'Pokémon' | 'Change the world' | 'Order';
 /** `special`: things that are written on the page and not a block of their own */
 export type MenuEntry = {
   id: string;
@@ -243,6 +248,10 @@ export const STEP_MENU: MenuEntry[] = [
   { id: 'go_to', group: 'Change the world', icon: '→', name: 'Go to a place', words: 'teleport map transfer warp', make: block('go_to') },
   { id: 'battle', group: 'Change the world', icon: '⚔', name: 'Battle with a trainer', words: 'fight', make: block('battle') },
   { id: 'wild', group: 'Change the world', icon: '⚔', name: 'Battle with a wild Pokémon', words: 'fight pokemon', make: block('battle', { with: 'wild' }) },
+  { id: 'choose_pokemon', group: 'Pokémon', icon: '☝', name: 'The player chooses a Pokémon', words: 'pick choose select party which pokemon', make: block('choose_pokemon') },
+  { id: 'change_pokemon', group: 'Pokémon', icon: '✦', name: 'Something happens to a Pokémon', words: 'change pokemon heal hurt learn move nickname item friendship experience level', make: block('effects', { effects: [{ kind: 'change_pokemon', who: 'chosen', do: 'heal' }] }) },
+  { id: 'pokemon_away', group: 'Pokémon', icon: '✦', name: 'A Pokémon goes away or comes back', words: 'pokemon leave away return back named', make: block('effects', { effects: [{ kind: 'change_pokemon', who: `named:${NO_ENTRY}`, do: 'away' }] }) },
+  { id: 'pokemon_name', group: 'Pokémon', icon: '✦', name: 'A Pokémon gets a name in the story', words: 'pokemon named call starter', make: block('effects', { effects: [{ kind: 'change_pokemon', who: 'chosen', do: 'name', name: NO_ENTRY }] }) },
   { id: 'time', group: 'Change the world', icon: TIME, name: 'It is … now', words: 'time hour night morning evening day clock later sleep', make: block('effects', { effects: [{ kind: 'time', to: 'night' }] }) },
   { id: 'time_stop', group: 'Change the world', icon: TIME, name: 'Time stands still', words: 'clock stop freeze hour', make: block('effects', { effects: [{ kind: 'clock', do: 'stop' }] }) },
   { id: 'time_go', group: 'Change the world', icon: TIME, name: 'Time goes on', words: 'clock start again hour', make: block('effects', { effects: [{ kind: 'clock', do: 'go' }] }) },

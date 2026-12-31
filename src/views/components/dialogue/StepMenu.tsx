@@ -14,7 +14,7 @@ type Props = {
   parts?: boolean;
 };
 /** What asks, takes the player somewhere, or decides what comes next is a step of its own */
-const isPart = ({ id, group, special }: MenuEntry) => (group !== 'Change the world' || id === 'effects') && group !== 'Order' && special !== 'answer' && !/^(elsewhere|wait)/.test(id);
+const isPart = ({ id, group, special }: MenuEntry) => (group !== 'Change the world' || id === 'effects') && group !== 'Order' && special !== 'answer' && !/^(elsewhere|wait|choose_pokemon)/.test(id);
 
 /** Everything a scene can do: opened by "/" on an empty line and by ＋ */
 export const StepMenu = ({ query, onPick, onClose, keys, parts }: Props) => {

@@ -3,10 +3,12 @@ import type { DbSymbol } from '@modelEntities/dbSymbol';
 import { CREATURE_NAME_TEXT_ID } from '@modelEntities/creature';
 import { MOVE_NAME_TEXT_ID } from '@modelEntities/move';
 import { newPartyMember, type StudioCheckpointMember } from '@modelEntities/checkpoint';
+import { NO_ENTRY } from '@modelEntities/worldLogic';
 import type { StudioExpandPokemonSetup } from '@modelEntities/groupEncounter';
 import { NumberField } from '@components/worldLogic/fields';
 import { PickSelect, type PickOption } from '@components/worldLogic/PickSelect';
 import { AskRows } from '@components/worldLogic/PokemonQuestion';
+import { StatePicker } from '@components/worldLogic/StatePicker';
 import { CommitInput } from '@components/worldLogic/WorldShell';
 import { readText, type WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { useGlobalState } from '@src/GlobalStateProvider';
@@ -72,7 +74,7 @@ const Member = ({ member, creatures, moves, data, onChange, onRemove }: MemberPr
   const setMoves = (list: DbSymbol[]) => put('moves', list.length ? { type: 'moves', value: [...list, NONE, NONE, NONE, NONE].slice(0, 4) } : undefined);
   const shiny = member.shinySetup.kind === 'rate' && member.shinySetup.rate >= 1;
   const held = setup('itemHeld')?.value;
-  const [open, setOpen] = useState(!!member.story?.length);
+  const [open, setOpen] = useState(!!member.story?.length || member.named !== undefined);
   return (
     <div style={{ borderBottom: '1px solid var(--line)', padding: '6px 0', marginBottom: 6 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
@@ -107,6 +109,12 @@ const Member = ({ member, creatures, moves, data, onChange, onRemove }: MemberPr
       {open && (
         <div style={{ marginTop: 4 }} aria-label="Its story">
           <div className="muted">Its story. What is not said: it joined just now, is not hurt and lived through nothing.</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+            <label className="muted" title="By which every When and Then finds it (World › Memory › Pokémon)">
+              <input type="checkbox" aria-label="It has a name in the story" checked={member.named !== undefined} onChange={(e) => onChange({ ...member, named: e.target.checked ? data.named[0]?.entry.uid ?? NO_ENTRY : undefined })} /> in the story it is
+            </label>
+            {member.named !== undefined ? <StatePicker rows={data.named} types={['named']} value={member.named} onChange={(named) => onChange({ ...member, named })} /> : <span className="muted">nobody in particular</span>}
+          </div>
           <AskRows story value={member.story ?? []} data={data} onChange={(story) => onChange({ ...member, story: story.length ? story : undefined })} />
         </div>
       )}

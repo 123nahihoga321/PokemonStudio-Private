@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { StudioConversationBlock } from './conversation';
 import { ENCOUNTER_VALIDATOR, type StudioGroupEncounter } from './groupEncounter';
 import type { StudioDoorTarget } from './job';
-import { POKEMON_ASK_VALIDATOR } from './pokemonAsk';
+import { POKEMON_ASK_VALIDATOR, POKEMON_PLACES } from './pokemonAsk';
 
 // A saved start of the game (Habitat H4.1): Data/checkpoints/<dbSymbol>.json. Used for testing only: not part of the game's
 // data (not in Data/Studio, so the game does not compile it), written at once and not with "Save project".
@@ -19,13 +19,16 @@ export const CHECKPOINT_PLACE_VALIDATOR = z.object({
 });
 export type StudioCheckpointPlace = z.infer<typeof CHECKPOINT_PLACE_VALIDATOR>;
 
-/** A Pokémon of a checkpoint: as trainers have it, and what is true of it (P1.2) */
-export const CHECKPOINT_MEMBER_VALIDATOR = ENCOUNTER_VALIDATOR.extend({ story: z.array(POKEMON_ASK_VALIDATOR).optional() });
-export type StudioCheckpointMember = StudioGroupEncounter & Pick<z.infer<typeof CHECKPOINT_MEMBER_VALIDATOR>, 'story'>;
+/** A Pokémon of a checkpoint: as trainers have it, what is true of it (P1.2), and its name in the story (P1.3: uid) */
+export const CHECKPOINT_MEMBER_VALIDATOR = ENCOUNTER_VALIDATOR.extend({ story: z.array(POKEMON_ASK_VALIDATOR).optional(), named: z.number().int().positive().optional() });
+export type StudioCheckpointMember = StudioGroupEncounter & Pick<z.infer<typeof CHECKPOINT_MEMBER_VALIDATOR>, 'story' | 'named'>;
 const STORY_AS_KEPT = z
   .array(z.unknown())
   .optional()
   .transform((rows) => rows?.flatMap((row) => POKEMON_ASK_VALIDATOR.safeParse(row).data ?? []));
+
+/** names (P1.3): of the story; where: for those who are not in the party */
+const POKEMON_AS_KEPT = z.object({ specie: z.string(), form: z.number(), level: z.number(), story: STORY_AS_KEPT, names: z.array(z.number()).optional(), where: z.enum(POKEMON_PLACES).optional() });
 
 /** What the game wrote about a moment kept with F9, next to its complete save */
 const TAKEN_VALIDATOR = z.object({
@@ -34,7 +37,9 @@ const TAKEN_VALIDATOR = z.object({
   place: CHECKPOINT_PLACE_VALIDATOR.nullable().catch(null),
   player: z.string().default(''),
   /** story (P1.2): everything that can be asked about it, as rows that are true; one that cannot be read is left out */
-  party: z.array(z.object({ specie: z.string(), form: z.number(), level: z.number(), story: STORY_AS_KEPT })).default([]),
+  party: z.array(POKEMON_AS_KEPT).default([]),
+  /** Pokémon with a name in the story who are somewhere else */
+  others: z.array(POKEMON_AS_KEPT).default([]),
   facts: FACTS_VALIDATOR.default({}),
   /** memory key -> days since it last happened */
   ago: z.record(z.string(), z.number()).default({}),
@@ -86,7 +91,7 @@ export type SceneStart = (/** a scene of World › Scenes */ { name: string } | 
   /** what steps before it left, as blocks of the scene: where the player was taken, the colour of the screen, a picture, the music; stage: every step that moved people or the camera, and who came along or stayed behind */
   before?: SceneBefore;
 };
-export type SceneBefore = { goTo?: StudioDoorTarget; screen?: StudioConversationBlock; /** black bars (H5.4) */ bars?: true; picture?: StudioConversationBlock; music?: StudioConversationBlock; stage?: StudioConversationBlock[] };
+export type SceneBefore = { goTo?: StudioDoorTarget; screen?: StudioConversationBlock; /** black bars (H5.4) */ bars?: true; picture?: StudioConversationBlock; music?: StudioConversationBlock; /** the step “Choose a Pokémon”: the first that fits is chosen (P1.3) */ chosen?: StudioConversationBlock; stage?: StudioConversationBlock[] };
 
 export const newPartyMember = (specie: string, level = 5): StudioGroupEncounter =>
   ENCOUNTER_VALIDATOR.parse({ specie, form: 0, shinySetup: { kind: 'automatic', rate: -1 }, levelSetup: { kind: 'fixed', level }, randomEncounterChance: 1, expandPokemonSetup: [] });

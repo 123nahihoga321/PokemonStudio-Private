@@ -1,6 +1,6 @@
 # P1 — Pokémon memory: every Pokémon has a life of its own
 
-Status: **spec answered by the owner 2026-12-31 (section 13). P1.1 built and playtested OK the same day (section 14). P1.2 built and tested the same day, waiting for his playtest (section 15: how it was built, what differs, playtest steps). Next: P1.3.**
+Status: **spec answered by the owner 2026-12-31 (section 13). P1.1 built and playtested OK the same day (section 14). P1.2 built and playtested OK the same day (section 15). P1.3 built and tested the same day, waiting for his playtest (section 16: how it was built, what differs, playtest steps). With it P1 is complete; next: P2, the first small camp.**
 Three parts, each with a playtest: P1.1 the record and the life story page; P1.2 asking about a Pokémon; P1.3 choosing and changing a Pokémon in a scene.
 First step of "New order agreed 2026-12-31" (`claude/habitat-plan.md`). P2 camp, P3 temperaments and P4 trauma stand on it. Follows H4 (Memory, facts, scenes) and H3.2 (the clock).
 
@@ -330,3 +330,43 @@ Debug mode, console open. Any character on a map will do; "Hemlock" stands for t
 6. **In a scene.** Give the line a scene with a second line that says {chosen}, and "it will remember this" › the chosen one. Only that one has the moment on its page.
 7. **A checkpoint.** World › Checkpoints: a new one, a Pokémon, "＋ its story" › how hurt when caught, how it was used… Choose it in the map view: "As if" already knows the answer to Hemlock's question. ▶ Play: the game does too.
 8. **What was there before:** old lines that ask "has … in the party" work as before.
+
+## 16. P1.3 as built (2026-12-31)
+**Game (fork).** `4_Systems_830_World_Named.rb`: `World::Named` (names, where somebody is, leaving, coming back), `World::PokemonChanges` (the Then), `World::Choosing` (the step), additions to PSDK's party screen, box, trade box and NPC trades. 805: entry type `named`, effect `change_pokemon`, `name` of `give_pokemon`, `$world.named`, `$world.away`, **save version 9**. 829: `who: "named:12"`, row `where`. 815: block `choose_pokemon`. 807: `{named:…}`. 812, 816, 821: smaller parts (CUSTOM_CHANGES.md). No core file changed.
+
+**Studio.** `WhichPokemon.tsx`, `PokemonChange.tsx`, `NamedEditor.tsx`, `ChoosePokemonForm` (`SceneBlocks.tsx`); models in `pokemonAsk.ts`, `worldLogic.ts`, `worldState.ts`, `conversation.ts`.
+
+**A name is an entry of World › Memory › Pokémon** ("name of a Pokémon", ☆), made on the spot like everything else there, with Used by and Problems. Everywhere else it is written `named:<uid>`. The game keeps the Pokémon itself behind it, so nothing about it can go out of date.
+
+**What differs from section 7:**
+- **"The first in the party" can be changed too**, as it can remember since P1.1. Everybody at once: heals, is hurt, friendship.
+- **Levels as well as experience** ("gains 2 levels"): easier to think in.
+- **"Which" of the step are the rows of a question** (P1.2), so whatever can be asked can be required, also a value of its own or what it lived through.
+- **The game has words of its own for eggs, fallen ones and the last one that can fight.** The author's words are only for one that does not fit. {chosen} in them is the one that does not fit.
+- **"Not the last one that can fight" is ticked by itself** also when the chosen one is sent away by a name it gets in the same scene. The rule exists twice (`sendsChosenAway`, `Choosing.finish`).
+- **The last one that can fight never falls of "is hurt"** either, also with "it may fall".
+- **Nothing is shown where nobody talks** (a quest, a situation, a band): a fifth move is then one it can be reminded of, a nickname has to be written by the author, and nobody says that somebody came back into a box.
+- **A When about a named one chooses nobody:** it has its name for that. In texts `{named:growlithe}` (its key); while nobody has the name, the name itself.
+- **"Where it is" has a sixth answer, "nobody yet".** Nothing else is true of a name nobody has, not even turned round.
+- **Goes away** puts the day down as a box does: after 20 days or more it comes back with "Back with you after … days".
+- **Releasing and trading are refused** in the box (one or several), in PSDK's box for trades (online) and in NPC trades of scripts. A script of the author's own that takes Pokémon away is not stopped.
+- **"Play from here" behind the step:** the first of the party that fits counts as chosen.
+- **A moment kept with F9** also knows the named ones who are somewhere else.
+- Still not: whether a species can learn the move it is given (it learns it anyway), how the player gets to a Pokémon in a box in the step (choosing from a box was left out of P1).
+
+**Tests.** `world_named_test.rb` (real PSDK: names through box, battle box, daycare, evolution, save; every change; the step on PSDK's real party screen with keys; checkpoints; what Studio saved), `render/named.tsx` (with 200 questions both answer), `scenes/choose.mjs` (Chromium). `world_crowds_test.rb` repaired: 30 of 30 runs pass (its checks of the mix were stricter than the draw, and it pushed people whose tile a stroller could take; the game was right).
+Found on the way: a long step inside an answer pushed the side of the scene page out of the window (`contain: inline-size` in `ScenePageStyle.ts`).
+**Not tested, only the game can show it:** how the darker ones look on the party screen, PSDK's screens for a move and a nickname in the middle of a scene, the box's messages.
+
+### Playtest steps
+Debug mode, console open. Best with a save that has three Pokémon or more, one of which knows a move the others do not know (here: Strength).
+1. **Choosing.** World › Scenes, a new scene. A line, then `/choose` › Enter. At the side: "＋ and it…" › a move › Strength. "The others say": *{chosen} is not strong enough.* Below "Has chosen": *{chosen} it is.* Below "Changed their mind" and "Nobody fits" one line each. ▶ Play with a checkpoint or moment that has your party. Try one that does not know it (darker, says your sentence), then the right one, then B.
+2. **Changing.** Below "Has chosen": `/something happens` › Enter. Heal, hurt by 40 %, gains 2 levels, learns a move (with four moves PSDK's screen asks), gets an item. Look at it in the party after each.
+3. **A nickname** with the field left empty: the player types it.
+4. **A name.** `/gets a name` › Enter › Pick from Memory… › type "The carrier" › ＋ name of a Pokémon. Add effect › Pokémon: something happens to it › goes away. Play: it is gone from the party, and the console says so.
+5. **While it is away.** A line of somebody: When › A Pokémon… › the one called… › The carrier › is › away. He says it only now.
+6. **Coming back.** On that line, Then › Pokémon: something happens to it › The carrier › comes back. It is in the party again with its whole life story. Once more with six in the party: it goes into a box, and you are told.
+7. **The box.** Put it into a box yourself and try to release it: refused. Another one: as before. World › Memory › Pokémon › The carrier › "may release or trade it": now it works.
+8. **The last one that can fight.** With one Pokémon in the party (or the others fallen) play the scene of step 4: it says it is the last one that can fight.
+9. **Give Pokémon** with ＋ nickname, name, past › in the story: "Growlithe". `{named:growlithe}` in any line is its nickname, also when you rename it.
+10. **Save, close the game, load:** the names and who is away are still there.

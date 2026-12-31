@@ -446,8 +446,8 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
             {forks.map(({ block, path }) => (
               <select
                 key={block.id}
-                aria-label={block.kind === 'choice' ? 'The answer' : block.kind === 'battle' ? 'How the battle ends' : 'Is it so'}
-                title={block.kind === 'branch' ? `If ${describeCondition(block.condition, data)}` : block.kind === 'choice' ? 'What the player answers' : 'How the battle ends'}
+                aria-label={block.kind === 'choice' ? 'The answer' : block.kind === 'battle' ? 'How the battle ends' : block.kind === 'choose_pokemon' ? 'What the player does' : 'Is it so'}
+                title={block.kind === 'branch' ? `If ${describeCondition(block.condition, data)}` : block.kind === 'choice' ? 'What the player answers' : block.kind === 'choose_pokemon' ? 'Whether the player chooses a Pokémon' : 'How the battle ends'}
                 value={path}
                 style={{ maxWidth: 170 }}
                 onChange={(e) => {

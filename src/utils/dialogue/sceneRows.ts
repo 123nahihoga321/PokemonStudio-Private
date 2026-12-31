@@ -61,6 +61,12 @@ export const pathsOf = (block: Block, text: (id: number) => string = () => ''): 
       ];
     case 'battle':
       return battleOutcomes(block).map(({ key, short, title, hint }) => ({ path: ['win', 'lose', 'flee'].indexOf(key), title: short, name: title, hint: hint && !healsIn(block[key]) ? hint : undefined, blocks: block[key] }));
+    case 'choose_pokemon':
+      return [
+        { path: 0, title: 'Has chosen', name: 'When a Pokémon is chosen', blocks: block.chosen },
+        ...(block.canCancel ? [{ path: 1, title: 'Changed their mind', name: 'When the player changes their mind', blocks: block.cancelled }] : []),
+        { path: 2, title: 'Nobody fits', name: 'When no Pokémon of the party fits', blocks: block.nobody },
+      ];
     default:
       return [];
   }

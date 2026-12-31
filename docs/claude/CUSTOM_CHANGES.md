@@ -99,6 +99,8 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | 805, 808, 811, 815, `tools/Studio2PSDK.rb` (P1.1) | Entry type `moment`, effects `moment`, `give_pokemon` with `nickname` and `past` (whoever is talking gave it); days; `remember` of a trainer job and of a scene's battle; `:pokemon_memory` in psdk.dat |
 | `scripts/4_Systems_829_World_Asking.rb` (new, P1.2), `script_index.txt` (after 828) | `World::Asking`: questions about a Pokémon, the other way round for checkpoints. Aliases on `PFM::GameState#heal_party` and `Scene_Map#call_scene` (a menu, box or battle is over: signal `pokemon.changed`) |
 | 805, 806, 807, 809, 812, 813, 815, 816, 822, 827, 96 (P1.2) | `Context#chosen`, `found`, `finds`; `Condition#call` hands over the Pokémon it found; scope `pokemon` (`State.write_on`); `Interpreter#world_asks?`, `#world_look`; {chosen}, {chosen:species}; `Lines.choose` keeps whom each line found; `Situations.chosen_for`; checkpoint facts `asked:…`, `story` of a party member and of a kept moment; `Life#values`; what the player sees of them on top of the page (`Moments.now`) |
+| `scripts/4_Systems_830_World_Named.rb` (new, P1.3), `script_index.txt` (after 829) | `World::Named`, `PokemonChanges`, `Choosing`; `Interpreter#world_scene_choose`. Alias chains: `GamePlay::Party_Menu#create_team_buttons`, `#init_win_text`, `#on_map_choice` (mode `:world_choose`), `GamePlay::PokemonStorage#release_pokemon`, `#release_selected_pokemon`, `GamePlay::PokemonTradeStorage#trade_pokemon`, `Interpreter#npc_trade_sequence` |
+| 805, 807, 812, 815, 816, 821, 829 (P1.3) | Entry type `named` (`named?`, `free?`), effect `change_pokemon`, `name` of `give_pokemon`, `PFM::World#named`, `#away` (version 9); `{named:…}`, `Choosing.finish` after compiling a scene; `named` of a checkpoint's Pokémon, `names` and `others` of a kept moment; block `choose_pokemon`; `before.chosen` of a test start; changes that open a screen take their turn (`Part#announces?`); `who: "named:12"`, row `where`, `Asking.fits`, `make_named` |
 | `scripts/8_World_Picture.rb` (new, test of a larger picture 2026-12-31), `script_index.txt` (before `9_Loaded_Last.rb`); 818 (`Camera#edge`) | `World::Picture`: see `milestones/PICTURE_SIZE.md`. Replaces nothing at 320 × 240 |
 | `scripts/4_Systems_890_Speed_Check.rb` (new, speed check 2026-12-27), `script_index.txt` | `SpeedCheck` (F8 in debug mode: walkers in steps, timings, `speed_check.txt`); alias on `Scene_Map#update` (times the game's work) |
 
@@ -535,8 +537,23 @@ How it was built and what differs from the spec: `milestones/P1_POKEMON_MEMORY.m
 | `worldLogicData.ts`, `situation.ts`, `situations.ts`, `questUsage.ts`, `memoryProblems.ts`, `lineProblems.ts`, `conversationProblems.ts`, `questProblems.ts`, `worldCommandSummary.ts` | Names of Pokémon, moves, types and places; used by; problems |
 | Tests | `world/world_asking_test.rb`, `render/asking.tsx`, `map/asking.mjs` (new) |
 
+### P1.3: choosing, changing, naming a Pokémon, Studio (2026-12-31)
+How it was built and what differs from the spec: `milestones/P1_POKEMON_MEMORY.md`, section 16.
+| File | Purpose |
+|---|---|
+| `pokemonAsk.ts`, `worldLogic.ts`, `worldState.ts`, `conversation.ts`, `checkpoint.ts` | `named:<uid>` as a "who", row `where`; effect `change_pokemon`; entry type `named`; block `choose_pokemon`, `sendsChosenAway` (**exists twice**, fork 830), `announces`; `named` of a checkpoint's Pokémon |
+| `components/worldLogic/WhichPokemon.tsx`, `PokemonChange.tsx`, `components/memory/NamedEditor.tsx` (new) | Who is meant, with names made on the spot; the Then; the page of a name |
+| `PokemonQuestion.tsx`, `MomentFields.tsx`, `EffectEditor.tsx`, `fields.tsx`, `StatePicker.tsx`, `MemoryDetail.tsx`, `Memory.page.tsx`, `PartyEditor.tsx`, `UsedBy.tsx`, `MarkerTextArea.tsx` | A named one in every When and Then, in "Give Pokémon" and in a checkpoint; {named:…} |
+| `SceneBlocks.tsx` (`ChoosePokemonForm`), `StepSettings.tsx`, `StepMenu.tsx`, `ScenePaths.tsx`, `useSceneEditing.ts` (`writeRefusal`), `stepLabels.ts`, `blockTree.ts`, `sceneRows.ts`, `lineEdits.ts` | The step, its three ways, group "Pokémon" of the "/" menu |
+| `conversationScript.ts`, `sceneScript.ts` | `[choose pokemon {…}]` with "has chosen", "changed their mind", "nobody fits" |
+| `scenePlay.ts`, `useScenePlay.ts`, `stageMoments.ts`, `stageTimeline.ts`, `SceneStage.tsx` | "Play from here" behind the step, a note when there is no party, the stage |
+| `pokemonQuestions.ts`, `partyAnswers.ts`, `situation.ts`, `questUsage.ts`, `memoryProblems.ts`, `lineProblems.ts`, `conversationProblems.ts`, `worldCommandSummary.ts`, `worldLogicData.ts`, `useMemoryEdits.ts`, `worldStateUtils.ts` | In words, answers for a checkpoint, used by, problems, `data.named` |
+| `ScenePageStyle.ts` | Long steps and long lists no longer push the side out of the window |
+| Tests | `world/world_named_test.rb`, `render/named.tsx`, `scenes/choose.mjs` (new); `world_crowds_test.rb` repaired; `whole_game.rb`: pictures have a size |
+
 ## Known limitations
-- P1.2 waits for the owner's playtest. "Play this scene" from a step in the middle does not know whom an "if" before it had found.
+- P1.3 waits for the owner's playtest. A save made with it can still be loaded by a fork without file 830, but names and who is away are ignored there.
+- P1.2 playtest passed 2026-12-31. "Play this scene" from a step in the middle does not know whom an "if" before it had found.
 - P1.1 playtest passed 2026-12-31. A save made with it cannot be loaded by a fork without file 827 (the records are objects of that file).
 - Online trades (PSDK's GTS) take the record along with its days; they are the other game's days.
 - H3.3 and H3.4 playtests passed 2026-12-31.
@@ -589,4 +606,4 @@ Why and how: `milestones/H5_CUTSCENES.md`, section 26.
 | Tests | `render/sound_lengths.mjs` (new), `render/together.tsx`, `scenes/together.mjs`, `world/world_together_test.rb`, `world/together_studio.rb` |
 
 ## Next
-H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; with fix 1 everything works (section 14 of `milestones/H3_SCHEDULES.md`). H3.2b (the day strip) was built the same day and playtested OK on 2026-12-31. H3.3 (through doors and over borders, "… is at …") was built and playtested OK on 2026-12-31 (section 16). H3.4 (crowds) was built and playtested OK the same day (section 17): H3 is done. P1.1 (Pokémon memory: the record and its page) was built and playtested OK the same day (`milestones/P1_POKEMON_MEMORY.md`, section 14). P1.2 (asking about a Pokémon) was built the same day and waits for the owner's playtest (section 15). Next: P1.3, in a new chat. Order: HANDOFF.md, "Order agreed 2026-12-31".
+H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; with fix 1 everything works (section 14 of `milestones/H3_SCHEDULES.md`). H3.2b (the day strip) was built the same day and playtested OK on 2026-12-31. H3.3 (through doors and over borders, "… is at …") was built and playtested OK on 2026-12-31 (section 16). H3.4 (crowds) was built and playtested OK the same day (section 17): H3 is done. P1.1 (Pokémon memory: the record and its page) was built and playtested OK the same day (`milestones/P1_POKEMON_MEMORY.md`, section 14). P1.2 (asking about a Pokémon) was built and playtested OK the same day (section 15). P1.3 (choosing, changing, naming) was built the same day and waits for the owner's playtest (section 16). Next: P2, the first small camp, in a new chat. Order: HANDOFF.md, "Order agreed 2026-12-31".

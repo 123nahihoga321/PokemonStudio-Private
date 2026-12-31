@@ -108,7 +108,7 @@ const Battle = () => {
     await type(field('Who remembers it'), 'first');
     await type(field('Add effect'), 'give_pokemon');
     await type(field('Pokémon'), 'growlithe');
-    await click(button('＋ nickname, past'));
+    await click(button('＋ nickname, name, past'));
     await type(field('Nickname'), 'Ember');
     await click(button('Pick from Memory'));
     await type(field('Search Memory'), 'Doran found it as a starving pup', false);

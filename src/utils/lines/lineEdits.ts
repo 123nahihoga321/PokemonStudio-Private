@@ -81,6 +81,7 @@ export const mapSceneTexts = (blocks: StudioConversationBlock[], map: (id: numbe
       if (block.speaker.nameText !== undefined) block.speaker.nameText = map(block.speaker.nameText);
     }
     if (block.kind === 'choice') block.options.forEach((option) => void (option.text = map(option.text)));
+    if (block.kind === 'choose_pokemon' && block.refuse !== null) block.refuse = map(block.refuse);
   });
   return copy;
 };

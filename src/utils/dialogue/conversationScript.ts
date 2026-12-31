@@ -1,7 +1,7 @@
-import type { StudioChoiceOption, StudioConversationBlock, StudioConversationSpeaker } from '@modelEntities/conversation';
+import { CONVERSATION_BLOCK_VALIDATOR, type StudioChoiceOption, type StudioConversationBlock, type StudioConversationSpeaker } from '@modelEntities/conversation';
 import type { StudioCondition, StudioEffect, StudioFactChange, StudioStateOp } from '@modelEntities/worldLogic';
 import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR, isBandOp } from '@modelEntities/worldLogic';
-import { BATTLE_WORDS, isBattleWord, isSceneBlock, looksLikeCommand, readCommand, writeCommand, type BattleWord } from './sceneScript';
+import { BATTLE_WORDS, CHOOSE, CHOOSE_WORDS, isBattleWord, isChooseWord, isSceneBlock, looksLikeCommand, readCommand, writeCommand, type BattleWord, type ChooseWord } from './sceneScript';
 
 // A scene as text, in the way the owner already writes dialogue, and back: what is pasted into the scene page and what is copied
 // from it (H4.5; until then also a tab of its own, "Script").
@@ -197,7 +197,8 @@ export class ConversationScriptParser {
       const parts = this.parseParts(line.indent);
       return push({ id: this.context.blockId(), kind: 'together', blocks: parts });
     }
-    const read = readCommand(line.content);
+    const [, choosing] = CHOOSE.exec(line.content) ?? [];
+    const read = choosing === undefined ? readCommand(line.content) : this.readChoosing(choosing);
     if ('problem' in read) {
       this.problem(line.no, read.problem);
       if (this.context.keepUnread) {
@@ -211,7 +212,26 @@ export class ConversationScriptParser {
       const word = this.lines[this.index++].content as BattleWord;
       block[BATTLE_WORDS[word]] = this.parseChildren(line.indent);
     }
+    while (block.kind === 'choose_pokemon' && this.lines[this.index]?.indent === line.indent && isChooseWord(this.lines[this.index].content)) {
+      const word = this.lines[this.index++].content as ChooseWord;
+      block[CHOOSE_WORDS[word]] = this.parseChildren(line.indent);
+    }
     return push(block);
+  }
+
+  /** "Choose a Pokémon" (P1.3): what is said about one that does not fit is a text of this scene */
+  private readChoosing(json: string): { block: object } | { problem: string } {
+    try {
+      const { says, ...rest } = JSON.parse(json || '{}');
+      const parsed = CONVERSATION_BLOCK_VALIDATOR.safeParse({ ...rest, id: 'x', kind: 'choose_pokemon', refuse: null });
+      if (parsed.success) {
+        const { id: _, ...block } = parsed.data;
+        return { block: { ...block, refuse: this.context.textId(typeof says === 'string' ? decodeText(says) : '') } };
+      }
+    } catch {
+      // reported below
+    }
+    return { problem: 'the choice of a Pokémon written as JSON is not valid' };
   }
 
   /** Parts of “at the same time”: each a step, with its time in brackets at the end */
@@ -422,7 +442,7 @@ export type ScriptWriterContext = {
 
 /** A narration that the parser would read as a speaker, a command or a comment */
 const looksLikeSyntax = (text: string) =>
-  /^[^:]{1,40}?\s*(\([a-z0-9_]+\))?\s*:(\s|$)/.test(text) || /^(if\s|else\b|end(\s|$)|>|#|->|\[effects|\/\/)/.test(text) || looksLikeCommand(text) || isBattleWord(text) || text === TOGETHER;
+  /^[^:]{1,40}?\s*(\([a-z0-9_]+\))?\s*:(\s|$)/.test(text) || /^(if\s|else\b|end(\s|$)|>|#|->|\[effects|\/\/)/.test(text) || looksLikeCommand(text) || isBattleWord(text) || isChooseWord(text) || text === TOGETHER;
 /** Line breaks inside a text are written \n in the script */
 const encodeText = (text: string) => text.replace(/\r?\n/g, '\\n');
 const decodeText = (text: string) => text.replace(/\\n/g, '\n');
@@ -475,6 +495,18 @@ export const conversationToScript = (blocks: StudioConversationBlock[], context:
         return;
       }
       switch (block.kind) {
+        case 'choose_pokemon': {
+          const { asks, refuse, canCancel, fallen, notLast } = block;
+          const says = refuse === null ? '' : encodeText(context.text(refuse));
+          out.push(`${indent}[choose pokemon ${JSON.stringify({ asks, ...(says && { says }), ...(!canCancel && { canCancel }), ...(fallen && { fallen }), ...(notLast !== undefined && { notLast }) })}]`);
+          (Object.keys(CHOOSE_WORDS) as ChooseWord[]).forEach((word) => {
+            const after = block[CHOOSE_WORDS[word]];
+            if (!after.length) return;
+            out.push(`${indent}${word}`);
+            write(after, `${indent}  `);
+          });
+          break;
+        }
         case 'together': {
           out.push(`${indent}${TOGETHER}`);
           block.blocks.forEach((part) => {

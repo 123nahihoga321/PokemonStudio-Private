@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 
-const TEXT_VARIABLES = ['{player}', '{money}', '{state:…}', '{item:…}', '{pokemon:…}', '{character:…}', '{chosen}', '{chosen:species}'];
-const ABOUT: Record<string, string> = { '{chosen}': 'The name of the Pokémon the When found', '{chosen:species}': 'The species of the Pokémon the When found' };
+const TEXT_VARIABLES = ['{player}', '{money}', '{state:…}', '{item:…}', '{pokemon:…}', '{character:…}', '{chosen}', '{chosen:species}', '{named:…}'];
+const ABOUT: Record<string, string> = { '{chosen}': 'The name of the Pokémon the When found, or the player chose', '{chosen:species}': 'The species of the Pokémon the When found, or the player chose', '{named:…}': 'How the Pokémon with this name in the story is called now, for example {named:growlithe} (World › Memory › Pokémon)' };
 const keep = (e: React.MouseEvent) => e.preventDefault(); // the text keeps its focus and selection
 
 /** Buttons for PSDK's text markers and variables; they never take the focus from the text */

@@ -15,9 +15,9 @@ type StatePickerProps = {
   kept?: 'pokemon' | 'not pokemon';
 };
 
-export const TYPE_MARK: Record<StudioWorldStateType, string> = { flag: '⚑', number: '#', choice: '☰', reference: '→', text: 'T', situation: '◆', fact: '✎', moment: '❖' };
+export const TYPE_MARK: Record<StudioWorldStateType, string> = { flag: '⚑', number: '#', choice: '☰', reference: '→', text: 'T', situation: '◆', fact: '✎', moment: '❖', named: '☆' };
 export const memoryMark = (entry: StudioWorldStateEntry) => (entry.meter ? '◐' : TYPE_MARK[entry.type]);
-export const KIND_NAMES: Record<MemoryKind, string> = { flag: 'yes / no', number: 'number', meter: 'meter', choice: 'choice', text: 'text', situation: 'situation', fact: 'fact', moment: 'moment' };
+export const KIND_NAMES: Record<MemoryKind, string> = { flag: 'yes / no', number: 'number', meter: 'meter', choice: 'choice', text: 'text', situation: 'situation', fact: 'fact', moment: 'moment', named: 'name of a Pokémon' };
 const KEPT = { global: 'once for the game', character: 'for each character', map: 'for each map', quest: 'for each quest', pokemon: 'for each Pokémon' } as const;
 const NEW_KINDS: MemoryKind[] = ['flag', 'number', 'meter', 'choice', 'text'];
 
@@ -53,8 +53,8 @@ const Choices = ({ rows, value, types, only: which, onPick, onClose }: { rows: W
   const [kept, setKept] = useState<keyof typeof KEPT>(which === 'pokemon' ? 'pokemon' : 'global');
   const pool = useMemo(() => (types || which ? rows.filter(({ entry }) => (!types || types.includes(entry.type)) && (!which || (which === 'pokemon') === (entry.scope === 'pokemon'))) : rows), [rows, types, which]);
   const matches = useMemo(() => filterWorldStateRows(pool, query, 50), [pool, query]);
-  // facts and moments are the same for the whole game: there is only the one thing to make
-  const only = types?.[0] === 'fact' || types?.[0] === 'moment' ? types[0] : undefined;
+  // facts, moments and names are the same for the whole game: there is only the one thing to make
+  const only = types?.[0] === 'fact' || types?.[0] === 'moment' || types?.[0] === 'named' ? types[0] : undefined;
   const kinds: readonly MemoryKind[] = only ? [only] : NEW_KINDS.filter((kind) => !types || types.includes(kind === 'meter' ? 'number' : (kind as StudioWorldStateType)));
   const { label } = splitMemoryName(query);
   const make = (kind: MemoryKind) => {
@@ -95,7 +95,7 @@ const Choices = ({ rows, value, types, only: which, onPick, onClose }: { rows: W
       {label && (
         <div style={{ borderTop: '1px solid var(--line)', marginTop: 4, paddingTop: 6 }} aria-label="Make a new one">
           <div>
-            New “{label}”{only ? ': its words are written on the Memory page' : which === 'pokemon' ? `, kept ${KEPT.pokemon}` : ', kept '}
+            New “{label}”{only ? (only === 'named' ? ', for one Pokémon' : ': its words are written on the Memory page') : which === 'pokemon' ? `, kept ${KEPT.pokemon}` : ', kept '}
             {!only && which !== 'pokemon' && (
               <select aria-label="Kept" value={kept} onChange={(e) => setKept(e.target.value as keyof typeof KEPT)}>
                 {Object.entries(KEPT).filter(([scope]) => which !== 'not pokemon' || scope !== 'pokemon').map(([scope, words]) => (

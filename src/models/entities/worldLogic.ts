@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BAND_OPS, COMPARE_OPS, POKEMON_ASK_VALIDATOR, POKEMON_WHO, STATE_OPS, STATE_VALUE } from './pokemonAsk';
+import { BAND_OPS, COMPARE_OPS, NAMED_WHO_VALIDATOR, POKEMON_ASK_VALIDATOR, POKEMON_WHO, type StudioNamedWho, STATE_OPS, STATE_VALUE } from './pokemonAsk';
 
 // Shared condition and effect JSON (milestone 1). Every system uses these from milestone 2 on: event states, dialogue,
 // quests, schedules, shops, encounters. Runtime: World::Conditions / World::Effects in the PSDK fork.
@@ -56,7 +56,7 @@ export const CONDITION_LEAF_VALIDATOR = z.discriminatedUnion('kind', [
     kind: z.literal('pokemon'),
     pokemon: z.string().optional(),
     form: z.number().int().nonnegative().optional(),
-    who: z.enum(POKEMON_WHO).optional(),
+    who: z.union([z.enum(POKEMON_WHO), NAMED_WHO_VALIDATOR]).optional(),
     asks: z.array(POKEMON_ASK_VALIDATOR).optional(),
   }),
   z.object({ kind: z.literal('badge'), badge: z.number().int().min(1).max(8), region: z.number().int().positive().optional() }),
@@ -103,7 +103,17 @@ export const ALWAYS: StudioCondition = { all: [] };
 
 /** chosen (P1.2): the Pokémon a When found last */
 export const MOMENT_FOR = ['party', 'first', 'chosen'] as const;
-export type StudioMomentFor = (typeof MOMENT_FOR)[number];
+/** … or the one with a name in the story (P1.3) */
+export type StudioMomentFor = (typeof MOMENT_FOR)[number] | StudioNamedWho;
+const TARGET = z.union([z.enum(MOMENT_FOR), NAMED_WHO_VALIDATOR]);
+
+/** "Change a Pokémon" (P1.3). Runtime: World::PokemonChanges (830) */
+export const POKEMON_CHANGES = ['heal', 'hurt', 'friendship', 'exp', 'learn', 'forget', 'get_item', 'give_item', 'nickname', 'name', 'away', 'back', 'leave'] as const;
+export type StudioPokemonChange = (typeof POKEMON_CHANGES)[number];
+/** What can happen to everybody in the party at once */
+export const FOR_EVERYBODY: readonly StudioPokemonChange[] = ['heal', 'hurt', 'friendship'];
+/** Only one with a name can be away, and come back */
+export const ONLY_NAMED: readonly StudioPokemonChange[] = ['away', 'back'];
 
 export const EFFECT_VALIDATOR = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('set_state'), uid: z.number().int().positive(), value: STATE_VALUE, owner: OWNER }),
@@ -114,9 +124,26 @@ export const EFFECT_VALIDATOR = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('take_item'), item: z.string(), count: z.number().int().positive() }),
   z.object({ kind: z.literal('money'), amount: z.number().int() }),
   // nickname, past (P1.1): what it is called, and moments (uids) it lived through before the player knew it
-  z.object({ kind: z.literal('give_pokemon'), pokemon: z.string(), level: z.number().int().min(1).max(1000), shiny: z.boolean().optional(), nickname: z.string().optional(), past: z.array(z.number().int().positive()).optional() }),
+  z.object({ kind: z.literal('give_pokemon'), pokemon: z.string(), level: z.number().int().min(1).max(1000), shiny: z.boolean().optional(), nickname: z.string().optional(), past: z.array(z.number().int().positive()).optional(), /** uid of its name in the story (P1.3) */ name: z.number().int().positive().optional() }),
   // "it will remember this" (P1.1): a moment of Memory; who: everybody in the party, the first in it, or the chosen one
-  z.object({ kind: z.literal('moment'), uid: z.number().int().positive(), who: z.enum(MOMENT_FOR).default('party') }),
+  z.object({ kind: z.literal('moment'), uid: z.number().int().positive(), who: TARGET.default('party') }),
+  z.object({
+    kind: z.literal('change_pokemon'),
+    who: TARGET,
+    do: z.enum(POKEMON_CHANGES),
+    /** hurt: of its full health; fall: it may faint of it */
+    percent: z.number().int().min(1).max(100).optional(),
+    fall: z.boolean().optional(),
+    /** friendship: more or less; exp: experience, or levels */
+    amount: z.number().int().optional(),
+    unit: z.literal('level').optional(),
+    move: z.string().optional(),
+    item: z.string().optional(),
+    /** nickname: the author's; absent: the player types it */
+    text: z.string().optional(),
+    /** name: uid of the name in the story it gets */
+    name: z.number().int().positive().optional(),
+  }),
   z.object({
     kind: z.literal('quest'),
     quest: z.string(),
@@ -223,6 +250,8 @@ export const newEffect = (kind: StudioEffectKind, firstUid = 1): StudioEffect =>
       return { kind, pokemon: '', level: 5 };
     case 'moment':
       return { kind, uid: firstUid, who: 'party' };
+    case 'change_pokemon':
+      return { kind, who: 'chosen', do: 'heal' };
     case 'quest':
       return { kind, quest: '', action: 'start' };
     case 'badge':

@@ -13,7 +13,7 @@ import { firstOf } from '@utils/dialogue/scenePlay';
 import { headingWords, stepsOf } from '@utils/dialogue/sceneRows';
 import { chipOf, STEP_LABELS } from '@utils/dialogue/stepLabels';
 import { TextMarkers } from './MarkerTextArea';
-import { BattleForm, BubbleForm, GoToForm, PictureForm, SceneForm, ScreenForm, Seconds, SoundForm } from './SceneBlocks';
+import { BattleForm, BubbleForm, ChoosePokemonForm, GoToForm, PictureForm, SceneForm, ScreenForm, Seconds, SoundForm } from './SceneBlocks';
 import { useScene } from './sceneContext';
 import { CameraForm, ElsewhereForm, HopForm, PersonForm, PoseForm, TurnForm, WalkForm } from './StageBlocks';
 import { PartStart, TogetherForm } from './TogetherLine';
@@ -130,6 +130,8 @@ const Form = ({ block, through, ids }: { block: StudioConversationBlock; through
       return <div className="form"><PictureForm block={block} set={set} data={data} /></div>;
     case 'battle':
       return <div className="form"><BattleForm block={block} set={set} data={data} /></div>;
+    case 'choose_pokemon':
+      return <ChoosePokemonForm block={block} set={set} data={data} />;
     case 'scene':
       return <div className="form"><SceneForm value={block.scene} own={conversation.dbSymbol} onChange={(scene_) => set({ scene: scene_ })} data={data} character={conversation.character} /></div>;
     case 'go_to':

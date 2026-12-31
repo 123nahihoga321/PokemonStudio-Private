@@ -669,6 +669,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
         return state.away ? { state: comeBack(state), problem: 'The player is not there to fight: the game goes back to them first. Put “back to the player” before it.' } : { state: settled(state) };
       case 'wait':
       case 'choice':
+      case 'choose_pokemon':
         return { state: settled(state) };
       default:
         return { state };

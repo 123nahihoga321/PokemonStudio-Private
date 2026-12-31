@@ -13,6 +13,7 @@ import type { StudioDoorTarget } from '@modelEntities/job';
 //   [play inner_scene]
 //   [battle vex, may lose]                    then, at the same indent, "won", "lost", "away" with their blocks indented below
 //   [battle wild gastly 12, may lose, no escape]
+//   [choose pokemon {"asks": […], "says": "It is not strong enough."}]    then "has chosen", "changed their mind", "nobody fits" in the same way (P1.3)
 //
 //   [walk vex to 12 7 8, runs]                map number, x, y
 //   [walk vex next to lyra, go on]  [walk vex in front of player, looks down]  [walk +guard behind vex, go on]
@@ -37,9 +38,14 @@ const FACINGS: Record<string, StudioDoorTarget['direction']> = { down: 2, left: 
 /** Words below a battle -> what follows it */
 export const BATTLE_WORDS = { won: 'win', lost: 'lose', away: 'flee' } as const;
 export type BattleWord = keyof typeof BATTLE_WORDS;
+/** Words below "choose pokemon" -> what follows it */
+export const CHOOSE_WORDS = { 'has chosen': 'chosen', 'changed their mind': 'cancelled', 'nobody fits': 'nobody' } as const;
+export type ChooseWord = keyof typeof CHOOSE_WORDS;
+export const isChooseWord = (text: string): text is ChooseWord => text in CHOOSE_WORDS;
+export const CHOOSE = /^\[choose pokemon\b\s*([\s\S]*)\]$/;
 export const isBattleWord = (text: string): text is BattleWord => text in BATTLE_WORDS;
 
-const COMMAND = /^\[(wait|sound|jingle|music|noise|stop|map music|cry|screen|bubble|picture|go to|play|battle|block|walk|turn|appear|gone|hop|pose|camera|meanwhile|back)\b\s*([\s\S]*)\]$/;
+const COMMAND = /^\[(wait|sound|jingle|music|noise|stop|map music|cry|screen|bubble|picture|go to|play|battle|choose pokemon|block|walk|turn|appear|gone|hop|pose|camera|meanwhile|back)\b\s*([\s\S]*)\]$/;
 /** Is this whole line one of the commands above? */
 export const looksLikeCommand = (text: string) => COMMAND.test(text);
 

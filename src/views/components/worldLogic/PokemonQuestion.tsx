@@ -1,14 +1,15 @@
 import React, { createContext, useContext } from 'react';
 import {
-  canBeNot, COMPARE_OPS, LIVED_KINDS, MET_STATES, MET_WAYS, POKEMON_COUNTS, POKEMON_WHO, STORY_KINDS, type StudioLivedKind, type StudioPokemonAsk, type StudioPokemonAskKind, type StudioPokemonWho,
+  canBeNot, COMPARE_OPS, isNamedWho, LIVED_KINDS, MET_STATES, MET_WAYS, POKEMON_COUNTS, POKEMON_PLACES, POKEMON_WHO, STORY_KINDS, type StudioLivedKind, type StudioPokemonAsk, type StudioPokemonAskKind, type StudioPokemonWho,
 } from '@modelEntities/pokemonAsk';
 import { isBandOp, NO_ENTRY } from '@modelEntities/worldLogic';
-import { COUNT_LABELS, HEALTH_LABELS, LIVED_LABELS, MET_LABELS, MET_STATE_LABELS, newAsk, questionOf, WHO_LABELS, type PokemonLeaf } from '@utils/memory/pokemonQuestions';
+import { COUNT_LABELS, HEALTH_LABELS, LIVED_LABELS, MET_LABELS, MET_STATE_LABELS, newAsk, PLACE_LABELS, questionOf, WHO_LABELS, type PokemonLeaf } from '@utils/memory/pokemonQuestions';
 import { NumberField, StateValueInput } from './fields';
 import { PersonSelect } from './FactFields';
 import { PickSelect } from './PickSelect';
 import { StatePicker } from './StatePicker';
 import { freshValueQuestion, OpSelect } from './ValueQuestion';
+import { WhichPokemon } from './WhichPokemon';
 import type { WorldLogicData } from './worldLogicData';
 
 // "A Pokémon…" (P1.2), read as a sentence: "[one in the party] [is] [Magikarp] or what it evolves into, and [was] [barely alive] when it was caught".
@@ -18,6 +19,7 @@ import type { WorldLogicData } from './worldLogicData';
 export const NobodyChosen = createContext(false);
 
 const GROUPS: [string, StudioPokemonAskKind[]][] = [
+  ['Where it is', ['where']], // only one with a name in the story
   ['What it is', ['species', 'type', 'level', 'move', 'item']],
   ['How it is now', ['health', 'friendship']],
   ['How you met', ['met', 'met_at', 'met_from', 'met_state']],
@@ -26,15 +28,15 @@ const GROUPS: [string, StudioPokemonAskKind[]][] = [
 ];
 const KIND_LABELS: Record<StudioPokemonAskKind, string> = {
   species: 'species', type: 'type', level: 'level', move: 'a move', item: 'what it holds', health: 'health', friendship: 'friendship', met: 'how you met', met_at: 'where you met', met_from: 'from whom it came',
-  met_state: 'how hurt when caught', lived: 'what it lived through', used: 'how it was used', days: 'days with you', state: 'a value of its own',
+  met_state: 'how hurt when caught', lived: 'what it lived through', used: 'how it was used', days: 'days with you', state: 'a value of its own', where: 'where it is',
 };
 /** Yes and no of a row, so that it reads as a sentence */
 const VERBS: Partial<Record<StudioPokemonAskKind, [string, string]>> = {
   species: ['is', 'is not'], type: ['is', 'is not'], move: ['knows', 'does not know'], item: ['holds', 'does not hold'], health: ['is', 'is not'], met: ['was', 'was not'], met_at: ['joined at', 'did not join at'],
-  met_from: ['came from', 'did not come from'], met_state: ['was', 'was not'], lived: ['lived through', 'did not live through'],
+  met_from: ['came from', 'did not come from'], met_state: ['was', 'was not'], lived: ['lived through', 'did not live through'], where: ['is', 'is not'],
 };
 
-type RowProps = { value: StudioPokemonAsk; onChange: (ask: StudioPokemonAsk) => void; onRemove?: () => void; data: WorldLogicData; /** it says what is so, instead of asking */ story?: boolean };
+type RowProps = { value: StudioPokemonAsk; onChange: (ask: StudioPokemonAsk) => void; onRemove?: () => void; data: WorldLogicData; /** it says what is so, instead of asking */ story?: boolean; /** of one with a name in the story: where it is can be asked */ named?: boolean };
 
 const Choice = <T extends string>({ label, options, value, onChange }: { label: string; options: Record<T, string>; value: T; onChange: (value: T) => void }) => (
   <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)}>
@@ -47,11 +49,11 @@ const Choice = <T extends string>({ label, options, value, onChange }: { label: 
 );
 const pickFrom = <T extends string>(ids: readonly T[], labels: Record<T, string>) => Object.fromEntries(ids.map((id) => [id, labels[id]])) as Record<T, string>;
 
-const KindSelect = ({ value, onChange, story, label = 'What is asked' }: { value: StudioPokemonAskKind | ''; onChange: (kind: StudioPokemonAskKind) => void; story?: boolean; label?: string }) => (
+const KindSelect = ({ value, onChange, story, named, label = 'What is asked' }: { value: StudioPokemonAskKind | ''; onChange: (kind: StudioPokemonAskKind) => void; story?: boolean; named?: boolean; label?: string }) => (
   <select aria-label={label} value={value} onChange={(e) => e.target.value && onChange(e.target.value as StudioPokemonAskKind)}>
     {!value && <option value="">{story ? '＋ what is true of it…' : '＋ and it…'}</option>}
     {GROUPS.map(([title, kinds]) => {
-      const shown = story ? kinds.filter((kind) => STORY_KINDS.includes(kind)) : kinds;
+      const shown = kinds.filter((kind) => (!story || STORY_KINDS.includes(kind)) && (kind !== 'where' || named || value === 'where'));
       return shown.length ? (
         <optgroup key={title} label={title}>
           {shown.map((kind) => (
@@ -66,11 +68,11 @@ const KindSelect = ({ value, onChange, story, label = 'What is asked' }: { value
 );
 
 /** One thing asked about (or said of) a Pokémon */
-export const AskRow = ({ value, onChange, onRemove, data, story }: RowProps) => {
+export const AskRow = ({ value, onChange, onRemove, data, story, named }: RowProps) => {
   const verbs = VERBS[value.ask];
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '2px 0' }} data-ask={value.ask}>
-      <KindSelect value={value.ask} onChange={(kind) => onChange(story ? asStory(newAsk(kind)) : newAsk(kind))} story={story} />
+      <KindSelect value={value.ask} onChange={(kind) => onChange(story ? asStory(newAsk(kind)) : newAsk(kind))} story={story} named={named} />
       {verbs && !story && canBeNot(value) && (
         <select aria-label="Is it so" value={value.no ? 'no' : 'yes'} onChange={(e) => onChange({ ...value, no: e.target.value === 'no' || undefined })}>
           <option value="yes">{verbs[0]}</option>
@@ -158,6 +160,8 @@ const AskFields = ({ value, onChange, data, story }: Omit<RowProps, 'onRemove'>)
       );
     case 'days':
       return <Compared value={value} onChange={onChange} label="Days with you" story={story} />;
+    case 'where':
+      return <Choice label="Where it is" options={pickFrom(POKEMON_PLACES, PLACE_LABELS)} value={value.is} onChange={(is) => onChange({ ...value, is })} />;
     case 'state':
       return <OwnValue value={value} onChange={onChange} data={data} story={story} />;
   }
@@ -217,18 +221,18 @@ const OwnValue = ({ value, onChange, data, story }: { value: Extract<StudioPokem
 };
 
 /** Rows with their "＋" */
-export const AskRows = ({ value, onChange, data, story }: { value: StudioPokemonAsk[]; onChange: (asks: StudioPokemonAsk[]) => void; data: WorldLogicData; story?: boolean }) => (
+export const AskRows = ({ value, onChange, data, story, named, none }: { value: StudioPokemonAsk[]; onChange: (asks: StudioPokemonAsk[]) => void; data: WorldLogicData; story?: boolean; named?: boolean; /** it can be without a row: what the last one is taken away for */ none?: boolean }) => (
   <div>
     {value.map((ask, i) => (
       <div key={i} style={{ display: 'flex', gap: 6 }}>
         <span className="muted" style={{ width: 26, textAlign: 'right', paddingTop: 5 }}>
           {i ? 'and' : ''}
         </span>
-        <AskRow value={ask} data={data} story={story} onChange={(next) => onChange(value.map((one, j) => (j === i ? next : one)))} onRemove={story || value.length > 1 ? () => onChange(value.filter((_, j) => j !== i)) : undefined} />
+        <AskRow value={ask} data={data} story={story} named={named} onChange={(next) => onChange(value.map((one, j) => (j === i ? next : one)))} onRemove={story || none || value.length > 1 ? () => onChange(value.filter((_, j) => j !== i)) : undefined} />
       </div>
     ))}
     <div style={{ paddingLeft: 32, paddingTop: 2 }}>
-      <KindSelect label={story ? 'Say something of it' : 'Ask more about it'} value="" story={story} onChange={(kind) => onChange([...value, story ? asStory(newAsk(kind)) : newAsk(kind)])} />
+      <KindSelect label={story ? 'Say something of it' : 'Ask more about it'} value="" story={story} named={named} onChange={(kind) => onChange([...value, story ? asStory(newAsk(kind)) : newAsk(kind)])} />
     </div>
   </div>
 );
@@ -238,21 +242,21 @@ export const PokemonQuestion = ({ value, onChange, data }: { value: PokemonLeaf;
   const nobody = useContext(NobodyChosen);
   const { who, asks } = questionOf(value);
   const set = (next: { who?: StudioPokemonWho; asks?: StudioPokemonAsk[] }) => onChange({ kind: 'pokemon', who, asks, ...next });
+  const named = isNamedWho(who);
+  /** where it is is only asked of one with a name; what is asked of the others stays */
+  const setWho = (next: StudioPokemonWho) => {
+    const kept = asks.filter((ask) => (isNamedWho(next) ? !(ask.ask === 'species' && !ask.pokemon) : ask.ask !== 'where'));
+    set({ who: next, asks: kept.length ? kept : [newAsk(isNamedWho(next) ? 'where' : 'species')] });
+  };
   return (
     <>
-      <select aria-label="Which Pokémon" value={who} onChange={(e) => set({ who: e.target.value as StudioPokemonWho })}>
-        {POKEMON_WHO.filter((one) => one !== 'chosen' || !nobody || who === 'chosen').map((one) => (
-          <option key={one} value={one}>
-            {WHO_LABELS[one]}
-          </option>
-        ))}
-      </select>
+      <WhichPokemon label="Which Pokémon" options={POKEMON_WHO.filter((one) => one !== 'chosen' || !nobody || who === 'chosen').map((one) => [one, WHO_LABELS[one]])} value={who} onChange={setWho} data={data} />
       <span className="muted">
-        {who === 'one' || who === 'first' ? 'becomes the chosen one: {chosen} in texts is its name' : who === 'chosen' ? 'the one a When found last' : 'eggs do not count'}
+        {who === 'one' || who === 'first' ? 'becomes the chosen one: {chosen} in texts is its name' : who === 'chosen' ? 'the one a When found last, or the player chose' : named ? 'wherever it is' : 'eggs do not count'}
       </span>
       {/* below the first line, which ends with the ✕ of the whole question */}
       <div style={{ width: '100%', order: 1 }} aria-label="What is asked about it">
-        <AskRows value={asks} onChange={(next) => set({ asks: next })} data={data} />
+        <AskRows value={asks} onChange={(next) => set({ asks: next })} data={data} named={named} />
       </div>
     </>
   );

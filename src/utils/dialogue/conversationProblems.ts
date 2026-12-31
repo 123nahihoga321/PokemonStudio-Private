@@ -1,9 +1,9 @@
 import { characterPortrait, type StudioCharacter } from '@modelEntities/character';
-import { canBePart, EVERYONE, innerLists, peopleIn, walkConversationBlocks, type StudioConversation, type StudioConversationBlock, type StudioWalkTarget } from '@modelEntities/conversation';
+import { canBePart, EVERYONE, innerLists, peopleIn, sendsChosenAway, walkConversationBlocks, type StudioConversation, type StudioConversationBlock, type StudioWalkTarget } from '@modelEntities/conversation';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
-import { asksForChosen, mayFind, saysChosen } from '@utils/memory/pokemonQuestions';
+import { askProblems, asksForChosen, mayFind, saysChosen } from '@utils/memory/pokemonQuestions';
 import { looksUnread } from './conversationScript';
 import { sceneMoments } from './sceneMoments';
 import { headingWords } from './sceneRows';
@@ -163,6 +163,13 @@ export const conversationProblems = (
         innerLists(block).forEach(unreachable);
         break;
       }
+      case 'choose_pokemon':
+        askProblems(block.asks).forEach((problem) => add(`which Pokémon: ${problem}`));
+        if (block.refuse !== null && looksUnread(text(block.refuse))) add('What is said about one that does not fit has something in brackets that could not be read.');
+        if (block.notLast === false && sendsChosenAway(conversation.blocks)) add('The scene sends the chosen one away, but it may be the last one that can fight: then it stays. Tick “not the last one that can fight”.');
+        if (!block.canCancel && block.cancelled.length) add('What follows “changed their mind” never happens: the player has to choose.');
+        innerLists(block).forEach(unreachable);
+        break;
       case 'scene':
         if (!block.scene) add('Pick the scene it plays.');
         else if (around.conversations && !around.conversations[block.scene]) add(`It plays ${block.scene}, which does not exist.`);

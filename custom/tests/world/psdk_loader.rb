@@ -49,5 +49,6 @@ module PsdkLoader
     Kernel.load(File.join(dir, '4_Systems_808_World_Quests.rb')) # quest conditions and effects (its hooks do not need 806 or 807)
     Kernel.load(File.join(dir, '4_Systems_827_World_Pokemon.rb')) # who gets a Pokémon by a Then (P1.1); all of it: world_lives_test.rb
     Kernel.load(File.join(dir, '4_Systems_829_World_Asking.rb')) # questions about the party (P1.2); all of it: world_asking_test.rb
+    Kernel.load(File.join(dir, '4_Systems_830_World_Named.rb')) # names, changes, choosing (P1.3); all of it: world_named_test.rb
   end
 end

@@ -2,7 +2,8 @@ import type { StudioEventCommand } from '@modelEntities/event/command';
 import { isBandOp, NO_ENTRY, type StudioCondition, type StudioEffect, type StudioFactAsk } from '@modelEntities/worldLogic';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { describeMemory, periodWords } from '@utils/memory/memoryThings';
-import { describePokemon, speciesAsked, WHO_LABELS } from '@utils/memory/pokemonQuestions';
+import { isNamedWho } from '@modelEntities/pokemonAsk';
+import { describePokemon, speciesAsked, WHO_LABELS, whoWords } from '@utils/memory/pokemonQuestions';
 import { conversationOutputLabels } from '@utils/dialogue/conversationOutputs';
 
 const DIRECTION_NAMES: Record<number, string> = { 0: 'same direction', 2: 'down', 4: 'left', 6: 'right', 8: 'up' };
@@ -99,7 +100,7 @@ const personOr = (who: string | undefined, data: WorldLogicData) => (!who || who
 export const describeEffect = (effect: StudioEffect, data: WorldLogicData): string => {
   const name = (uid: number) => data.row(uid)?.name ?? `#${uid}`;
   /** a value kept for each Pokémon: of whom (P1.2) */
-  const whose = (owner: unknown, uid: number) => (data.row(uid)?.entry.scope === 'pokemon' ? ` of ${owner === 'party' ? WHO_LABELS.all : owner === 'first' ? WHO_LABELS.first : WHO_LABELS.chosen}` : '');
+  const whose = (owner: unknown, uid: number) => (data.row(uid)?.entry.scope === 'pokemon' ? ` of ${whoWords(owner === 'party' || owner === 'first' || isNamedWho(owner) ? owner : 'chosen', data)}` : '');
   switch (effect.kind) {
     case 'set_state':
       return `${name(effect.uid)}${whose(effect.owner, effect.uid)} = ${effect.value === true ? 'on' : effect.value === false ? 'off' : String(effect.value)}`;
@@ -125,9 +126,11 @@ export const describeEffect = (effect: StudioEffect, data: WorldLogicData): stri
     case 'money':
       return `${effect.amount >= 0 ? '+' : '-'}${Math.abs(effect.amount)} money`;
     case 'give_pokemon':
-      return `give ${effect.pokemon || '?'}${effect.nickname ? ` “${effect.nickname}”` : ''} lv ${effect.level}${effect.past?.length ? `, who lived through ${effect.past.map((uid) => `“${name(uid)}”`).join(', ')}` : ''}`;
+      return `give ${effect.pokemon || '?'}${effect.nickname ? ` “${effect.nickname}”` : ''} lv ${effect.level}${effect.name ? `, in the story “${effect.name === NO_ENTRY ? '?' : name(effect.name)}”` : ''}${effect.past?.length ? `, who lived through ${effect.past.map((uid) => `“${name(uid)}”`).join(', ')}` : ''}`;
     case 'moment':
-      return `${WHO_LABELS[effect.who === 'party' ? 'all' : effect.who]} will remember “${effect.uid === NO_ENTRY ? '?' : name(effect.uid)}”`;
+      return `${whoWords(effect.who, data)} will remember “${effect.uid === NO_ENTRY ? '?' : name(effect.uid)}”`;
+    case 'change_pokemon':
+      return describePokemonChange(effect, data);
     case 'quest':
       return describeQuestEffect(effect, data);
     case 'badge':
@@ -147,6 +150,28 @@ export const describeEffect = (effect: StudioEffect, data: WorldLogicData): stri
     case 'script':
       return `script: ${effect.code}`;
   }
+};
+
+const nameIn = (list: { id: string; label: string }[] | undefined, id: string | undefined) => (id ? list?.find((one) => one.id === id)?.label ?? id : '?');
+/** “the chosen one learns Strength” (P1.3) */
+const describePokemonChange = (effect: Extract<StudioEffect, { kind: 'change_pokemon' }>, data: WorldLogicData): string => {
+  const amount = effect.amount ?? 0;
+  const what = {
+    heal: () => 'is healed',
+    hurt: () => `is hurt by ${effect.percent ?? 0} %${effect.fall ? ', and may fall' : ''}`,
+    friendship: () => `${amount < 0 ? 'loses' : 'gains'} ${Math.abs(amount)} friendship`,
+    exp: () => `gains ${amount} ${effect.unit === 'level' ? `level${amount === 1 ? '' : 's'}` : 'experience'}`,
+    learn: () => `learns ${nameIn(data.moveOptions, effect.move)}`,
+    forget: () => `forgets ${nameIn(data.moveOptions, effect.move)}`,
+    get_item: () => `gets ${effect.item ? data.itemName(effect.item) : '?'} to hold`,
+    give_item: () => 'gives the player what it holds',
+    nickname: () => (effect.text ? `is nicknamed ${effect.text}` : 'gets a nickname from the player'),
+    name: () => `is “${effect.name === undefined || effect.name === NO_ENTRY ? '?' : data.row(effect.name)?.name ?? 'a name that is gone'}” in the story`,
+    away: () => 'goes away',
+    back: () => 'comes back',
+    leave: () => 'leaves for good',
+  }[effect.do];
+  return `${whoWords(effect.who, data)} ${what()}`;
 };
 
 const describeQuestEffect = (effect: Extract<StudioEffect, { kind: 'quest' }>, data: WorldLogicData) => {

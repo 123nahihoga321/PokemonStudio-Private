@@ -10,7 +10,7 @@ import { createStateGroup, createWorldStateEntry, groupSymbolForPath, uniqueKey,
 import { applyTexts } from './useDialogueData';
 
 /** What can be made on the Memory page and in every picker */
-export const MEMORY_KINDS = ['flag', 'number', 'meter', 'choice', 'text', 'situation', 'fact', 'moment'] as const;
+export const MEMORY_KINDS = ['flag', 'number', 'meter', 'choice', 'text', 'situation', 'fact', 'moment', 'named'] as const;
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
 export type NewMemory = { kind: MemoryKind; /** "Paid the collector", or with its folder: "oars_rest/Paid the collector" */ name: string; scope?: StudioWorldStateScope; when?: StudioCondition; /** a situation: what it plays */ scene?: string; /** instead of the folder in the name or the one used last; it is not remembered */ folder?: string };
 /** Everything with a When or a Then in it */
@@ -119,7 +119,7 @@ export const useMemoryEdits = () => {
       const groups = current.projectData.worldStates ?? {};
       const group = groupFor(groups, folder);
       const allocator = new WorldStateIdAllocator(current.worldStateIds, reservedFrom(sources));
-      const entry = createWorldStateEntry(allocator, uniqueKey(group, label), kind === 'meter' ? 'number' : kind, kind === 'situation' || kind === 'fact' || kind === 'moment' ? 'global' : scope);
+      const entry = createWorldStateEntry(allocator, uniqueKey(group, label), kind === 'meter' ? 'number' : kind, kind === 'situation' || kind === 'fact' || kind === 'moment' || kind === 'named' ? 'global' : scope);
       entry.label = label;
       if (kind === 'meter') Object.assign(entry, { min: 0, max: 100, meter: NEW_METER });
       if (kind === 'situation') Object.assign(entry, { when: when ?? { all: [] }, then: [], repeat: 'once', ...(scene && { scene }) });

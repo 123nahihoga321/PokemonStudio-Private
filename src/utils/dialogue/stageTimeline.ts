@@ -56,6 +56,7 @@ export const lasts = (moment: StageMoment, words: (block: StudioConversationBloc
       return 0.7;
     case 'battle':
     case 'scene':
+    case 'choose_pokemon':
       return 1.2;
     default:
       return 0;

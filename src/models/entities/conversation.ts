@@ -3,6 +3,7 @@ import { POSITIVE_OR_ZERO_INT } from './common';
 import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
 import { CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR, type StudioCondition, type StudioEffect } from './worldLogic';
 import { EMOTION_VALIDATOR } from './emotion';
+import { POKEMON_ASK_VALIDATOR, type StudioPokemonAsk } from './pokemonAsk';
 import { DOOR_TARGET_VALIDATOR, type StudioDoorTarget } from './job';
 import type { StudioDirection } from './eventPlacements';
 
@@ -109,6 +110,23 @@ export type StudioBattleBlock = BlockBase & {
   lose: StudioConversationBlock[];
   flee: StudioConversationBlock[];
 };
+/** The player chooses one of their Pokémon, who is “the chosen one” from then on (P1.3). Game: World::Choosing (830) */
+export type StudioChoosePokemonBlock = BlockBase & {
+  kind: 'choose_pokemon';
+  /** everything here is true of whoever can be chosen; nothing: anybody */
+  asks: StudioPokemonAsk[];
+  /** what is said about one that does not fit; {chosen} is that one. null, or without words: the game's own */
+  refuse: number | null;
+  /** the player may change their mind */
+  canCancel: boolean;
+  /** those who have fallen can be chosen too */
+  fallen: boolean;
+  /** not the last one that can fight; absent: when the scene sends the chosen one away (`sendsChosenAway`) */
+  notLast?: boolean;
+  chosen: StudioConversationBlock[];
+  cancelled: StudioConversationBlock[];
+  nobody: StudioConversationBlock[];
+};
 export type StudioSceneBlock = BlockBase & { kind: 'scene'; /** a scene of World › Scenes; its "end" ends only that one */ scene: string };
 
 
@@ -203,12 +221,14 @@ export type StudioTogetherBlock = BlockBase & { kind: 'together'; blocks: Studio
 /** What can be a part: not a question, a battle, “go to”, a wait, another scene (World::Together::KINDS) */
 export const TOGETHER_KINDS = ['line', 'walk', 'turn', 'person', 'hop', 'pose', 'camera', 'sound', 'screen', 'bubble', 'picture', 'effects'] as const;
 export const canBePart = (block: { kind: string }) => (TOGETHER_KINDS as readonly string[]).includes(block.kind);
-/** Changes that open a box of their own: a gift with the game's jingle and message. They take their turn among the words (World::Together::Part#announces?) */
-export const announces = (block: StudioConversationBlock) => block.kind === 'effects' && block.effects.some((effect) => effect.kind === 'give_item' && !!effect.announce);
+/** Changes that open a box or a screen of their own: a gift with the game's jingle and message, a Pokémon that learns something (P1.3). They take their turn among the words (World::Together::Part#announces?) */
+const opensBox = (effect: StudioEffect) =>
+  effect.kind === 'give_item' ? !!effect.announce : effect.kind === 'change_pokemon' && (effect.do === 'exp' || effect.do === 'learn' || effect.do === 'back' || (effect.do === 'nickname' && !effect.text));
+export const announces = (block: StudioConversationBlock) => block.kind === 'effects' && block.effects.some(opensBox);
 
 export type StudioConversationBlock =
   | StudioLineBlock | StudioChoiceBlock | StudioBranchBlock | StudioEffectsBlock | StudioJumpBlock | StudioEndBlock | StudioWaitBlock | StudioSoundBlock
-  | StudioScreenBlock | StudioBubbleBlock | StudioPictureBlock | StudioGoToBlock | StudioBattleBlock | StudioSceneBlock
+  | StudioScreenBlock | StudioBubbleBlock | StudioPictureBlock | StudioGoToBlock | StudioBattleBlock | StudioSceneBlock | StudioChoosePokemonBlock
   | StudioWalkBlock | StudioTurnBlock | StudioPersonBlock | StudioHopBlock | StudioPoseBlock | StudioCameraBlock | StudioElsewhereBlock | StudioTogetherBlock;
 export type StudioConversationBlockKind = StudioConversationBlock['kind'];
 
@@ -218,7 +238,7 @@ export type StudioConversationBlockKind = StudioConversationBlock['kind'];
  * The editor groups its buttons the same way.
  */
 export const BLOCK_ROLES: Record<StudioConversationBlockKind, 'say' | 'show' | 'place' | 'change' | 'flow'> = {
-  line: 'say', choice: 'say',
+  line: 'say', choice: 'say', choose_pokemon: 'say',
   wait: 'show', bubble: 'show', sound: 'show', screen: 'show', picture: 'show', hop: 'show', camera: 'show', elsewhere: 'show',
   walk: 'place', turn: 'place', person: 'place', pose: 'place',
   effects: 'change', go_to: 'change', battle: 'change',
@@ -314,6 +334,18 @@ export const CONVERSATION_BLOCK_VALIDATOR: z.ZodType<StudioConversationBlock, z.
       flee: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]),
     }),
     z.object({ ...BASE, kind: z.literal('scene'), scene: z.string().default('') }),
+    z.object({
+      ...BASE,
+      kind: z.literal('choose_pokemon'),
+      asks: z.array(POKEMON_ASK_VALIDATOR).default([]),
+      refuse: POSITIVE_OR_ZERO_INT.nullable().default(null),
+      canCancel: z.boolean().default(true),
+      fallen: z.boolean().default(false),
+      notLast: z.boolean().optional(),
+      chosen: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]),
+      cancelled: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]),
+      nobody: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]),
+    }),
     z.object({ ...BASE, kind: z.literal('walk'), who: WHO, to: WALK_TARGET_VALIDATOR.nullable().default(null), pace: z.enum(PACES).default('walk'), look: LOOK_VALIDATOR.nullable().default(null), wait: z.boolean().default(true), via: z.array(z.object({ map: POSITIVE_OR_ZERO_INT, x: POSITIVE_OR_ZERO_INT, y: POSITIVE_OR_ZERO_INT })).optional() }),
     z.object({ ...BASE, kind: z.literal('turn'), who: WHO, look: LOOK_VALIDATOR.default({ direction: 2 }), keep: z.boolean().default(false) }),
     z.object({
@@ -398,6 +430,8 @@ export const innerLists = (block: StudioConversationBlock): StudioConversationBl
       return [block.then, block.else];
     case 'battle':
       return [block.win, block.lose, block.flee];
+    case 'choose_pokemon':
+      return [block.chosen, block.cancelled, block.nobody];
     case 'together':
       return [block.blocks];
     default:
@@ -413,6 +447,8 @@ export const withInnerLists = (block: StudioConversationBlock, map: (list: Studi
       return { ...block, then: map(block.then), else: map(block.else) };
     case 'battle':
       return { ...block, win: map(block.win), lose: map(block.lose), flee: map(block.flee) };
+    case 'choose_pokemon':
+      return { ...block, chosen: map(block.chosen), cancelled: map(block.cancelled), nobody: map(block.nobody) };
     case 'together':
       return { ...block, blocks: map(block.blocks) };
     default:
@@ -426,6 +462,21 @@ export const walkConversationBlocks = (blocks: StudioConversationBlock[], visit:
     visit(block, depth);
     innerLists(block).forEach((list) => walkConversationBlocks(list, visit, depth + 1));
   });
+};
+
+/**
+ * Is the chosen Pokémon sent away somewhere in this, also by a name it gets here? Then the last one that can fight must not be chosen (World::Choosing.sends_away? in the game:
+ * change both)
+ */
+export const sendsChosenAway = (blocks: StudioConversationBlock[]): boolean => {
+  const changes: Extract<StudioEffect, { kind: 'change_pokemon' }>[] = [];
+  const read = (effects: StudioEffect[]) => effects.forEach((effect) => effect.kind === 'change_pokemon' && changes.push(effect));
+  walkConversationBlocks(blocks, (block) => {
+    if (block.kind === 'effects' || block.kind === 'line') read(block.effects);
+    if (block.kind === 'choice') block.options.forEach((option) => read(option.effects));
+  });
+  const meant = new Set<string>(['chosen', ...changes.flatMap((change) => (change.do === 'name' && change.who === 'chosen' && change.name !== undefined ? [`named:${change.name}`] : []))]);
+  return changes.some(({ who, do: what }) => (what === 'away' || what === 'leave') && meant.has(who));
 };
 
 /** Outcome words of the conversation's "end" blocks, in order of appearance (the event node's outputs) */

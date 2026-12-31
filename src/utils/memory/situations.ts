@@ -84,7 +84,7 @@ export const situationProblem = (condition: StudioCondition, data: EntryLookup):
   }
   if ('not' in condition) return situationProblem(condition.not, data);
   if (condition.kind === 'chance') return 'Luck cannot be part of a situation: it would be true for one person and false for the next.';
-  if (condition.kind === 'pokemon' && condition.who === 'chosen') return 'A situation is the same for everyone: no Pokémon is chosen there. Ask for “one in the party”; the one it finds is the chosen one of its Then and its scene.';
+  if (condition.kind === 'pokemon' && condition.who === 'chosen') return 'A situation is the same for everyone: no Pokémon is chosen there. Ask for “one in the party”, or for one by its name in the story; the one it finds is the chosen one of its Then and its scene.';
   if (condition.kind === 'fact' && asksWho(condition.ask) && (!condition.who || condition.who === 'this')) return 'A situation is the same for everyone: say which person is meant, not “this person”.';
   if (condition.kind === 'with_player' && (!condition.who || condition.who === 'this')) return 'A situation is the same for everyone: say who is with the player, not “this person”.';
   if (condition.kind === 'whereabouts' && (!condition.who || condition.who === 'this')) return 'A situation is the same for everyone: say who is meant, not “this person”.';

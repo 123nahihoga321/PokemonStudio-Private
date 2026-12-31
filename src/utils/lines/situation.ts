@@ -6,7 +6,8 @@ import { bandIndex, type StudioWorldStateEntry } from '@modelEntities/worldState
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { describeCondition } from '@components/world/event/commands/world/worldCommandSummary';
 import { describeMemoryKey, memoryKey, ON_ARRIVAL } from '@utils/memory/memoryThings';
-import { describePokemon, pokemonFactId, speciesAsked } from '@utils/memory/pokemonQuestions';
+import { partyAnswers } from '@utils/checkpoints/partyAnswers';
+import { describePokemon, pokemonFactId, questionOf, speciesAsked } from '@utils/memory/pokemonQuestions';
 import { expandCondition, isWhere } from '@utils/memory/situations';
 
 // A made-up moment of the game for the Why? panel: only the facts some line asks about, each starting as in a new game.
@@ -129,7 +130,7 @@ const describeFact = (leaf: StudioConditionLeaf, data: WorldLogicData, quests: R
       return { id, group: 'Player', label: `${leaf.item || '?'} in the bag`, start: 0, control: { type: 'number', min: 0 } };
     case 'pokemon': {
       const species = speciesAsked(leaf);
-      return { id, group: 'Player', label: species ? `${species.pokemon || '?'} in the party` : describePokemon(leaf, data), start: false, control: yesNo };
+      return { id, group: 'Player', label: species ? `${species.pokemon || '?'} in the party` : describePokemon(leaf, data), start: partyAnswers(questionOf(leaf), [], data), control: yesNo }; // only “nobody has the name yet” is true at the start
     }
     case 'badge':
       return { id, group: 'Player', label: `badge ${leaf.badge}`, start: false, control: yesNo };

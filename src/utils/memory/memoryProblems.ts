@@ -1,6 +1,6 @@
 import type { StudioQuest } from '@modelEntities/quest';
 import { isBandOp, type StudioEffect, type StudioFactChange } from '@modelEntities/worldLogic';
-import { isFact, isMoment, isSituation, NEW_FACT, NEW_MOMENT, situationWhen, worldStateEntryProblem, type StudioStateGroup, type StudioWorldStateEntry } from '@modelEntities/worldState';
+import { isFact, isMoment, isNamed, isSituation, NEW_FACT, NEW_MOMENT, situationWhen, worldStateEntryProblem, type StudioStateGroup, type StudioWorldStateEntry } from '@modelEntities/worldState';
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
@@ -13,6 +13,7 @@ import { findsOne, nobodyIsChosen } from './pokemonQuestions';
 import { canBe } from './reachable';
 import { readStart } from './sceneStarts';
 import { leadsTo, situationProblem } from './situations';
+import { namedUid } from '@modelEntities/pokemonAsk';
 
 export type MemoryProblem = { /** absent: about several entries */ uid?: number; text: string; level: 'warning' | 'info' };
 export type MemoryProblemContext = {
@@ -106,6 +107,18 @@ const momentProblems = (entry: StudioWorldStateEntry, uses: MemoryUse[], outside
   else if (given && !asked && !see && !outside) add('The player does not read it, and nothing asks about it yet.', 'info');
 };
 
+/** A name in the story (P1.3) */
+const namedProblems = (entry: StudioWorldStateEntry, uses: MemoryUse[], inTexts: boolean, outside: boolean, add: (text: string, level?: MemoryProblem['level']) => void) => {
+  if (outside) return;
+  const changes = uses.flatMap(({ what }) => (what?.kind === 'change_pokemon' && namedUid(what.who) === entry.uid ? [what.do] : []));
+  const gives = ({ what }: MemoryUse) => (what?.kind === 'give_pokemon' || (what?.kind === 'change_pokemon' && what.do === 'name')) && what.name === entry.uid;
+  const given = uses.some(gives);
+  const meant = inTexts || uses.some((use) => !gives(use));
+  if (!given) add(`${meant ? 'Something is about it, but no' : 'No'} Pokémon is ever given this name: use “Give Pokémon” or “Change a Pokémon › is called” in a Then.`, meant ? 'warning' : 'info');
+  else if (!meant) add('A Pokémon gets this name, but nothing asks about it or changes it yet.', 'info');
+  if (changes.includes('back') && !changes.includes('away') && !changes.includes('leave') && !entry.named?.free) add('It comes back somewhere, but nothing lets it go away.', 'info');
+};
+
 const situationProblems = (entry: StudioWorldStateEntry, { data, quests }: MemoryProblemContext, add: (text: string, level?: MemoryProblem['level']) => void) => {
   const when = situationWhen(entry);
   const problem = situationProblem(when, data);
@@ -132,7 +145,7 @@ export const memoryProblems = (context: MemoryProblemContext): MemoryProblem[] =
   const scripts = usage.scripts.join('\n');
   const told = data.moments.filter(({ entry }) => (entry.moment ?? NEW_MOMENT).see && usage.byUid.get(entry.uid)?.length).length;
   if (told > MANY_TOLD) problems.push({ text: `${told} moments that the player reads are given: a Pokémon that lives through more than ${MANY_TOLD} of them has less room for its own (24 lines are kept).`, level: 'info' });
-  [...data.rows, ...data.situations, ...data.facts, ...data.moments].forEach(({ entry, fullName }) => {
+  [...data.rows, ...data.situations, ...data.facts, ...data.moments, ...data.named].forEach(({ entry, fullName }) => {
     const add = (text: string, level: MemoryProblem['level'] = 'warning') => problems.push({ uid: entry.uid, text, level });
     const broken = worldStateEntryProblem(entry);
     if (broken) add(broken);
@@ -145,6 +158,7 @@ export const memoryProblems = (context: MemoryProblemContext): MemoryProblem[] =
     }
     // RPG Maker events can teach a fact by its switch, but Studio does not see that
     if (isFact(entry)) return void factProblems(entry, uses, entry.tags.includes('rmxp') || scripts.includes(fullName) || shownInTexts.has(fullName) || uses.some((use) => !use.what), context.text, data, add);
+    if (isNamed(entry)) return void namedProblems(entry, uses, shownInTexts.has(fullName) || shownInTexts.has(`named:${entry.key}`), scripts.includes(fullName), add);
     if (isMoment(entry)) return void momentProblems(entry, uses, scripts.includes(fullName), context.text, add);
     // engine switches and what came from RPG Maker are used where Studio cannot see it
     if (entry.tags.includes('engine') || entry.tags.includes('rmxp') || scripts.includes(fullName)) return;
@@ -166,6 +180,7 @@ export const statesInTexts = (projectText: Record<number, string[][]> | undefine
   const found = new Set<string>();
   Object.values(projectText ?? {}).forEach((file) => file.forEach((row) => row.forEach((text) => {
     if (text.includes('{state:')) for (const [, name] of text.matchAll(/\{state:([\w.]+)\}/g)) found.add(name);
+    if (text.includes('{named:')) for (const [, name] of text.matchAll(/\{named:([\w.]+)\}/g)) found.add(name.includes('.') ? name : `named:${name}`); // by its key alone
   })));
   return found;
 };

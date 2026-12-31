@@ -153,6 +153,7 @@ export const useSceneEditing = (source: SceneSource) => {
       walkConversationBlocks(blocks, (block) => {
         if (block.kind === 'line') uses += Number(block.text === id) + Number(block.speaker.nameText === id);
         if (block.kind === 'choice') uses += block.options.filter((option) => option.text === id).length;
+        if (block.kind === 'choose_pokemon') uses += Number(block.refuse === id);
       });
       if (uses > 1 || (id === 0 && now.current.source.selfName !== undefined)) return ids.text(value);
       ids.write(id, value);
@@ -368,6 +369,15 @@ export const useSceneEditing = (source: SceneSource) => {
             if (block.kind !== 'choice' || !block.options[path]) return block;
             const textId = wordsInto(block.options[path].text, value, ids, blocks);
             return textId === block.options[path].text ? block : { ...block, options: block.options.map((option, i) => (i === path ? { ...option, text: textId } : option)) };
+          }),
+        ),
+      /** what is said about a Pokémon that cannot be chosen (P1.3) */
+      writeRefusal: (id: string, value: string) =>
+        edit((blocks, ids) =>
+          updateBlock(blocks, id, (block) => {
+            if (block.kind !== 'choose_pokemon') return block;
+            const textId = block.refuse === null ? ids.text(value) : wordsInto(block.refuse, value, ids, blocks);
+            return textId === block.refuse ? block : { ...block, refuse: textId };
           }),
         ),
       /** the cursor left a line */

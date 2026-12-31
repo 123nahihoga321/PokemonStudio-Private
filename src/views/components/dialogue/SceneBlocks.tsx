@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import {
   BUBBLES,
   type StudioBattleBlock,
+  sendsChosenAway,
   type StudioBubbleBlock,
+  type StudioChoosePokemonBlock,
   type StudioConversationBlock,
   type StudioGoToBlock,
   type StudioPictureBlock,
@@ -14,6 +16,7 @@ import {
 import type { StudioDoorTarget } from '@modelEntities/job';
 import { NumberField } from '@components/worldLogic/fields';
 import { PickSelect } from '@components/worldLogic/PickSelect';
+import { AskRows } from '@components/worldLogic/PokemonQuestion';
 import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
 import { CommitInput, WorldShell } from '@components/worldLogic/WorldShell';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
@@ -324,6 +327,41 @@ export const BattleForm = ({ block, set, data }: Form<StudioBattleBlock>) => (
     </label>
   </>
 );
+
+/** Which of their Pokémon the player can choose, and what is said to the others (P1.3) */
+export const ChoosePokemonForm = ({ block, set, data }: Form<StudioChoosePokemonBlock>) => {
+  const { scene } = useScene();
+  const { act, source } = scene;
+  const sent = sendsChosenAway(source.conversation.blocks);
+  return (
+    <div>
+      <strong>The player chooses a Pokémon</strong> <span className="muted">of the party, on the game’s own screen</span>
+      <div style={{ margin: '6px 0 2px' }}>{block.asks.length ? 'which' : 'which: anybody'}</div>
+      <div aria-label="Who can be chosen">
+        <AskRows none value={block.asks} onChange={(asks) => set({ asks })} data={data} />
+      </div>
+      {block.asks.length > 0 && (
+        <div className="form" style={{ marginTop: 6 }}>
+          the others say{' '}
+          <CommitInput ariaLabel="What is said about one that does not fit" placeholder="That one will not do." title="{chosen} is the one that does not fit: “{chosen} is not strong enough.”" value={block.refuse === null ? '' : source.text(block.refuse)} style={{ flex: 1, minWidth: 180 }} onCommit={(words) => act.writeRefusal(block.id, words)} />
+        </div>
+      )}
+      <div style={{ display: 'grid', gap: 3, marginTop: 6 }}>
+        <label>
+          <input type="checkbox" checked={block.canCancel} onChange={(e) => set({ canCancel: e.target.checked })} /> the player may change their mind
+        </label>
+        <label>
+          <input type="checkbox" checked={block.fallen} onChange={(e) => set({ fallen: e.target.checked })} /> one that has fallen can be chosen
+        </label>
+        <label title="Whoever leaves must not be the only one that can fight. Ticked by itself when the scene sends the chosen one away">
+          <input type="checkbox" checked={block.notLast ?? sent} onChange={(e) => set({ notLast: e.target.checked === sent ? undefined : e.target.checked })} /> not the last one that can fight
+          {block.notLast === undefined && sent && <span className="muted"> (the scene sends it away)</span>}
+        </label>
+      </div>
+      <div className="muted" style={{ marginTop: 4 }}>Eggs can never be chosen.</div>
+    </div>
+  );
+};
 
 export const SceneForm = ({ value, own, onChange, data, character }: { value: string; /** a scene cannot play itself */ own: string; onChange: (scene: string) => void; data: WorldLogicData; character: string }) => (
   <>

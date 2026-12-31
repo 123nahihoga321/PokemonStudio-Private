@@ -87,7 +87,7 @@ export const conditionProblems = (value: StudioCondition, where = 'condition'): 
   if (value.kind === 'fact' && value.uid === NO_ENTRY) problems.push(`${label}: pick a fact`);
   if (value.kind === 'situation' && value.uid === NO_ENTRY) problems.push(`${label}: pick a situation`);
   if (value.kind === 'item' && !value.item) problems.push(`${label}: pick an item`);
-  if (value.kind === 'pokemon') askProblems(questionOf(value).asks).forEach((problem) => problems.push(`${label}: ${problem}`));
+  if (value.kind === 'pokemon') askProblems(questionOf(value).asks, value.who).forEach((problem) => problems.push(`${label}: ${problem}`));
   if (value.kind === 'happened' && value.op !== undefined && value.op !== 'never' && value.op !== 'ge' && value.window && 'days' in value.window && value.window.days > 0)
     problems.push(`${label}: over several days the game only knows "at least once" or "never"`);
   if (value.kind === 'happened' && value.op === 'first' && !firstTimeFits(value.signal))

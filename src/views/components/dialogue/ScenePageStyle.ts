@@ -13,7 +13,7 @@ export const ScenePageStyle = styled.div<{ $side: number }>`
   .writing {
     flex: 1;
     min-width: 0;
-    ${({ $side }) => ($side ? 'overflow-y: auto; padding: 8px 12px 120px;' : '')}
+    ${({ $side }) => ($side ? 'overflow-y: auto; padding: 8px 12px 120px; contain: inline-size;' /* a long chip inside a path never makes the page wider than the window */ : '')}
   }
   .side {
     flex: none;
@@ -406,6 +406,9 @@ export const ScenePageStyle = styled.div<{ $side: number }>`
     align-items: center;
     gap: 6px;
     margin-bottom: 8px;
+  }
+  && .settings select { /* the longest entry of a list never pushes the side out of the window */
+    max-width: 100%;
   }
   .settings .play-from {
     margin-top: 10px;

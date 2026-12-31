@@ -125,6 +125,8 @@ const leave = (left: SceneBefore, block: StudioConversationBlock, conversations:
       return inside.length && peopleIn(block).some((who) => who.startsWith('+')) ? left : { ...left, stage: [...(left.stage ?? []), block] };
     case 'battle':
       return backFirst(left, block.id);
+    case 'choose_pokemon': // whom it is about: what follows it is not needed
+      return { ...left, chosen: { ...block, chosen: [], cancelled: [], nobody: [] } };
     case 'together': {
       // people and the camera by the game, in the order it all would have been over; the rest as anywhere
       const seen = inside.length ? block.blocks.filter((part) => !peopleIn(part).some((who) => who.startsWith('+'))) : block.blocks;
@@ -163,7 +165,13 @@ export const onlyMapOf = (data: Pick<Data, 'characters' | 'eventPlacements'>, wh
  */
 export const leftBefore = (blocks: Blocks, id: string, conversations: Conversations, map?: number): SceneBefore => {
   const way: Blocks[] = [];
-  for (let at = locate(blocks, id); at; at = at.list ? locate(blocks, at.list.block) : undefined) way.unshift(at.items.slice(0, at.index));
+  for (let at = locate(blocks, id); at; ) {
+    const outer = at.list && locate(blocks, at.list.block);
+    way.unshift(at.items.slice(0, at.index));
+    // inside of “has chosen” somebody was chosen
+    if (outer && at.list?.path === 0 && outer.items[outer.index].kind === 'choose_pokemon') way.unshift([outer.items[outer.index]]);
+    at = outer || undefined;
+  }
   const left = way.flat().reduce((now, block) => leave(now, block, conversations, [], map), {} as SceneBefore);
   return Object.fromEntries(Object.entries(left).filter(([, value]) => value !== undefined && !(Array.isArray(value) && !value.length)));
 };
@@ -179,14 +187,17 @@ export const firstOf = (blocks: Blocks, chosen: { ids: string[]; path?: number }
 
 // ---- what to know before it starts -----------------------------------------------------------------------------------------------
 
-/** Is there a battle in it, or in a scene it plays? */
-export const hasBattle = (blocks: Blocks, conversations: Conversations, inside: string[] = []): boolean => {
+/** Is there a step of this kind in it, or in a scene it plays? */
+const hasStep = (kind: StudioConversationBlock['kind'], blocks: Blocks, conversations: Conversations, inside: string[] = []): boolean => {
   let found = false;
   walkConversationBlocks(blocks, (block) => {
-    found ||= block.kind === 'battle' || (block.kind === 'scene' && !inside.includes(block.scene) && hasBattle(conversations[block.scene]?.blocks ?? [], conversations, [...inside, block.scene]));
+    found ||= block.kind === kind || (block.kind === 'scene' && !inside.includes(block.scene) && hasStep(kind, conversations[block.scene]?.blocks ?? [], conversations, [...inside, block.scene]));
   });
   return found;
 };
+export const hasBattle = (blocks: Blocks, conversations: Conversations) => hasStep('battle', blocks, conversations);
+/** The player chooses a Pokémon in it (P1.3) */
+export const hasChoosing = (blocks: Blocks, conversations: Conversations) => hasStep('choose_pokemon', blocks, conversations);
 
 /** Has the player a Pokémon at that moment? */
 export const hasParty = (checkpoint: StudioCheckpoint | undefined, changes: Situation = {}) =>

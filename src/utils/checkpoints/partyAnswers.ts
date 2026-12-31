@@ -1,7 +1,7 @@
 import { bandIndex, type StudioWorldStateEntry } from '@modelEntities/worldState';
 import type { StudioCheckpoint, StudioCheckpointMember } from '@modelEntities/checkpoint';
 import { isBandOp } from '@modelEntities/worldLogic';
-import type { StudioPokemonAsk, StudioPokemonHealth } from '@modelEntities/pokemonAsk';
+import { namedUid, type StudioPokemonAsk, type StudioPokemonHealth, type StudioPokemonPlace } from '@modelEntities/pokemonAsk';
 import type { CreatureInfo, WorldLogicData } from '@components/worldLogic/worldLogicData';
 import type { PokemonQuestion } from '@utils/memory/pokemonQuestions';
 
@@ -23,6 +23,9 @@ export type KnownPokemon = {
   lived: { moment: string | number; who?: string }[];
   counts: Record<string, number>;
   values: Record<number, Value>;
+  /** its names in the story, and where it is (P1.3): only those with a name are known outside of the party */
+  names: number[];
+  where: StudioPokemonPlace;
 };
 
 const NONE = '__undef__';
@@ -40,7 +43,7 @@ const movesOfLevel = (creature: CreatureInfo | undefined, form: number, level: n
 /** Somebody the player got a moment ago */
 const newcomer = (specie: string, form: number, level: number, data: WorldLogicData): KnownPokemon => {
   const creature = data.creature?.(specie);
-  return { specie, form: Math.max(0, form), level, moves: movesOfLevel(creature, form, level), item: '', health: 'unhurt', friendship: formOf(creature, form)?.friendship ?? 70, met: { how: 'joined' }, days: 0, lived: [], counts: {}, values: {} };
+  return { specie, form: Math.max(0, form), level, moves: movesOfLevel(creature, form, level), item: '', health: 'unhurt', friendship: formOf(creature, form)?.friendship ?? 70, met: { how: 'joined' }, days: 0, lived: [], counts: {}, values: {}, names: [], where: 'party' };
 };
 
 /** One row of its story, as World::Asking.make does it */
@@ -100,15 +103,22 @@ const memberKnown = (member: StudioCheckpointMember, data: WorldLogicData): Know
     if (entry.type === 'moves') entry.value.forEach((move, i) => move !== NONE && (known.moves[Math.min(i, known.moves.length)] = move));
   });
   member.story?.forEach((ask) => tell(known, ask, data));
+  if (member.named !== undefined) known.names = [member.named];
   return known;
 };
 
 /** The party of a checkpoint, as far as it can be known; undefined: it says nothing about the party */
 export const knownParty = (checkpoint: Pick<StudioCheckpoint, 'party' | 'taken'>, data: WorldLogicData): KnownPokemon[] | undefined => {
-  if (checkpoint.party) return checkpoint.party.map((member) => memberKnown(member, data));
-  return checkpoint.taken?.party.map(({ specie, form, level, story }) => {
-    if (!story) return { ...newcomer(specie, form, level, data), met: { how: '' }, days: undefined }; // kept before P1.2: nothing more is known
-    const known = { ...newcomer(specie, form, level, data), moves: [], days: undefined };
+  // one name is one Pokémon: of two that are given it the later one has it
+  if (checkpoint.party) {
+    const members = checkpoint.party.map((member) => memberKnown(member, data));
+    return members.map((known, i) => ({ ...known, names: known.names.filter((name) => !members.slice(i + 1).some(({ names }) => names.includes(name))) }));
+  }
+  const { taken } = checkpoint;
+  return taken && [...taken.party, ...taken.others].map(({ specie, form, level, story, names, where }) => {
+    const more = { names: names ?? [], where: where ?? ('party' as const) };
+    if (!story) return { ...newcomer(specie, form, level, data), met: { how: '' }, days: undefined, ...more }; // kept before P1.2: nothing more is known
+    const known: KnownPokemon = { ...newcomer(specie, form, level, data), moves: [], days: undefined, ...more };
     story.forEach((ask) => tell(known, ask, data));
     return known;
   });
@@ -167,12 +177,21 @@ const holds = (ask: StudioPokemonAsk, known: KnownPokemon, data: WorldLogicData)
       if (ask.op === 'is' || ask.op === 'eq') return value === ask.value;
       return ask.op === 'ne' ? value !== ask.value : COMPARE[ask.op](Number(value), Number(ask.value));
     }
+    case 'where':
+      return known.where === ask.is;
   }
 };
 
 /** Does a question about a Pokémon hold for this party? Nobody is chosen before anything was asked */
-export const partyAnswers = ({ who, asks }: PokemonQuestion, party: KnownPokemon[], data: WorldLogicData): boolean => {
-  const fits = (known: KnownPokemon) => asks.every((ask) => holds(ask, known, data) !== ('no' in ask && !!ask.no));
+export const partyAnswers = ({ who, asks }: PokemonQuestion, known: KnownPokemon[], data: WorldLogicData): boolean => {
+  const party = known.filter(({ where }) => where === 'party');
+  const fits = (one: KnownPokemon) => asks.every((ask) => holds(ask, one, data) !== ('no' in ask && !!ask.no));
+  const name = namedUid(who);
+  if (name !== undefined) {
+    const one = known.find(({ names }) => names.includes(name));
+    // nobody has the name: only questions about where it is have an answer
+    return one ? fits(one) : asks.length > 0 && asks.every((ask) => ask.ask === 'where' && (ask.is === 'nobody') !== !!ask.no);
+  }
   if (who === 'all') return party.length > 0 && party.every(fits);
   if (who === 'first') return party.length > 0 && fits(party[0]);
   return who === 'one' && party.some(fits);
