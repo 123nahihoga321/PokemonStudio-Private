@@ -82,6 +82,20 @@ The two rows "finding paths" (25: 32.3 fps, 50: 26.0 fps) use PSDK's own pathfin
 Eleven steps, about 2 minutes: the map as it is; 50, 100 and 200 walking at random; 25 of them on the screen; 25, 50 and 100 on rounds of four stops up to 20 tiles apart, with hardly a rest (harder than any real town); 100, 25 and 50 people as a crowd strolls, the last two on the screen. The rows "finding paths" are gone: they measured PSDK's own search, which nothing uses any more.
 People on rounds share 3 ms of search a frame (`World::Paths`), so "game work" may stand near that number while the frame rate stays: what counts is fps and the slowest 1 %.
 
+## After H3.4 (owner's PC, 2026-12-31)
+Map 19, 48 × 96 tiles, 54 events, 1 linked map: 59.3 to 60 fps in every row. Game work a frame:
+
+| | ms |
+|---|---|
+| the map as it is | 2.70 |
+| at random 50 / 100 / 200 | 3.18 / 4.24 / 5.24 |
+| at random, 25 on screen | 2.82 |
+| on rounds 25 / 50 / 100 | 3.24 / 4.28 / 7.67 |
+| crowd, 100 on the map | 4.73 |
+| crowd, on screen 25 / 50 | 3.23 / 3.75 |
+
+100 on rounds: 59.3 fps, slowest 1 % 23.5 ms, worst frame 36.2 ms. So crowds of 100 are fine, 50 people on rounds are comfortable, 100 on rounds is the edge (the test's rounds hardly rest). Studio's warning above 30 people of crowds in one picture is too strict: 50 (`MANY_ON_SCREEN` in `crowds.ts`), with the next commit that changes code.
+
 ## Tests (Claude)
 `custom/tests/world/world_speed_check_test.rb`: PSDK's own Game_Character, Game_Event and Game_Map with stubbed sprites:
 F8 only in debug mode, the eleven steps and their walker counts, walkers only on walkable free tiles, on-screen walkers around

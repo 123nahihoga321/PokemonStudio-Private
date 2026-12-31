@@ -300,7 +300,7 @@ Milestones 1 to 4 are finished and playtested. **Habitat**, the living-world sys
 - **H1 Memory and lines**: the game records what happens; characters and background types have pools of reactive lines
   (rules) whose result can play any scene; quest stages own lines, written on the quest page.
 - **H2 Map view**: Studio's home screen; place and edit characters, doors, items, spots and areas on the map.
-- **H3 Schedules** (`milestones/H3_SCHEDULES.md`, spec 2026-12-30): what people do where they are and walking to the next place; the clock and the day; through doors; crowds. The speed check is done. All four parts are built (2026-12-31); crowds wait for the playtest.
+- **H3 Schedules** (`milestones/H3_SCHEDULES.md`, spec 2026-12-30): what people do where they are and walking to the next place; the clock and the day; through doors; crowds. The speed check is done. All four parts are done (2026-12-31).
 - **H4 Memory 2.0 and consolidation** (done 2026-12-27; H4.5, the scene page, follows, `milestones/H4_MEMORY_AND_CONSOLIDATION.md`): Play from here and
   checkpoints; meters, situations (a named When with an optional Then: the general rule without an owner), facts; Conversations
   become the Scenes library; fewer pages. Story events is removed, not converted. Dropped: turning old graphs' message blocks into
@@ -311,7 +311,9 @@ Milestones 1 to 4 are finished and playtested. **Habitat**, the living-world sys
 Old events keep working throughout: nothing is removed before its replacement and a conversion work.
 Then: UI editor, trainer and NPC AI.
 
-**Order changed again 2026-12-28** (agreed with the owner): H5 (`milestones/H5_CUTSCENES.md`) → H3 → small missing pieces → screen editor → a few battle mechanics → world kit, H6/H7.
+**Order changed 2026-12-31** (agreed with the owner; replaces the ones below): P1 Pokémon memory (`milestones/P1_POKEMON_MEMORY.md`) → P2 first small camp → P3 temperaments → P4 trauma → parts of the map that change → Notices → the wild → screen editor → the rest.
+
+**Order of 2026-12-28** (agreed with the owner): H5 (`milestones/H5_CUTSCENES.md`) → H3 → small missing pieces → screen editor → a few battle mechanics → world kit, H6/H7.
 What follows is the older order; its rules still hold.
 
 **Order and rules changed 2026-12-27** (`claude/verdia-direction.md` in the Claude project; H0 to H2 done): speed check (the

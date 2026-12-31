@@ -93,6 +93,7 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | 805, 810, 811, 812, 815, 818, 823 (H3.3) | Condition `whereabouts`; `CharacterPlace#by` (outside the Struct fields); `Places.settle` lets journeys go on, also through a warp on the same map; a save keeps no tile of somebody on the way; a scene that asks for somebody who is still coming has them at once; `Routines::Walk` to any goal, `Routine#task` |
 | `scripts/4_Systems_826_World_Crowds.rb` (new, H3.4), `script_index.txt` (after 825) | `World::Crowds`: people who fill an area, `CrowdsCompiler`; adds its part to `Elsewhere::PARTS`. No alias, no core file |
 | 805, 806, 809, 810, 816, 823, 825, 890 (H3.4) | `$world.crowd_visit` (saved); `PlaceZone#crowd`, `Placement#crowd` (outside the Struct fields); pictures of a kind in turn; `Places.install_people`, `settle_all`, `wanted_now` ask the crowd; "map012.a1#@sailor" in a test start; `Routines::Linger`, two repairs of walks and rounds; `Network.older_events`; rows for rounds and crowds in the F8 check |
+| `scripts/8_World_Picture.rb` (new, test of a larger picture 2026-12-31), `script_index.txt` (before `9_Loaded_Last.rb`); 818 (`Camera#edge`) | `World::Picture`: see `milestones/PICTURE_SIZE.md`. Replaces nothing at 320 × 240 |
 | `scripts/4_Systems_890_Speed_Check.rb` (new, speed check 2026-12-27), `script_index.txt` | `SpeedCheck` (F8 in debug mode: walkers in steps, timings, `speed_check.txt`); alias on `Scene_Map#update` (times the game's work) |
 
 ## A. Story events and quest graph (removed in H4.4)
@@ -503,7 +504,7 @@ Spec and how it was built: `milestones/H3_SCHEDULES.md`, sections 6 and 17. Fork
 | Tests | `render/crowds.tsx`, `map/crowds.mjs`, `world/world_crowds_test.rb`, `world/crowds_studio.rb`; `render/ways.tsx` writes `worlds.json` (it had overwritten `ways.json` of `scene_ways.tsx`) |
 
 ## Known limitations
-- H3.3 playtest passed 2026-12-31. H3.4 waits for its playtest.
+- H3.3 and H3.4 playtests passed 2026-12-31.
 - H3.2b playtest passed 2026-12-31.
 - Studio does not know doors made in RPG Maker: its note "No door and no border leads here" can be wrong for them (the game finds them).
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
@@ -553,4 +554,4 @@ Why and how: `milestones/H5_CUTSCENES.md`, section 26.
 | Tests | `render/sound_lengths.mjs` (new), `render/together.tsx`, `scenes/together.mjs`, `world/world_together_test.rb`, `world/together_studio.rb` |
 
 ## Next
-H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; with fix 1 everything works (section 14 of `milestones/H3_SCHEDULES.md`). H3.2b (the day strip) was built the same day and playtested OK on 2026-12-31. H3.3 (through doors and over borders, "… is at …") was built and playtested OK on 2026-12-31 (section 16). H3.4 (crowds) was built the same day and waits for his playtest (section 17); it is the last part of H3. Next after it: the small missing pieces. Order: HANDOFF.md, "Order agreed 2026-12-28".
+H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; with fix 1 everything works (section 14 of `milestones/H3_SCHEDULES.md`). H3.2b (the day strip) was built the same day and playtested OK on 2026-12-31. H3.3 (through doors and over borders, "… is at …") was built and playtested OK on 2026-12-31 (section 16). H3.4 (crowds) was built and playtested OK the same day (section 17): H3 is done. Next: P1 Pokémon memory, spec in `milestones/P1_POKEMON_MEMORY.md` (answered by the owner; nothing is built). Order: HANDOFF.md, "Order agreed 2026-12-31".

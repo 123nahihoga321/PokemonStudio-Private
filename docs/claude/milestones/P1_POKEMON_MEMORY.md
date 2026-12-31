@@ -1,0 +1,256 @@
+# P1 — Pokémon memory: every Pokémon has a life of its own
+
+Status: **spec written and answered by the owner 2026-12-31 (section 13). Nothing is built. Next: P1.1.**
+Three parts, each with a playtest: P1.1 the record and the life story page; P1.2 asking about a Pokémon; P1.3 choosing and changing a Pokémon in a scene.
+First step of "New order agreed 2026-12-31" (`claude/habitat-plan.md`). P2 camp, P3 temperaments and P4 trauma stand on it. Follows H4 (Memory, facts, scenes) and H3.2 (the clock).
+
+## Goal
+Two Magikarp are not the same Magikarp. The game knows what each one lived through, the player can read it, and every line, quest and scene can ask about it and add to it.
+
+**Rules for this milestone:**
+1. **The memory is kept on the Pokémon itself.** It goes wherever the Pokémon goes: box, daycare, evolution, a save.
+2. **The game notes facts, never opinions.** "Was pulled back while badly hurt: 6 times", not "is timid". Which temperament that feeds is decided in P3, after the talk with the owner.
+3. **The player reads moments, never numbers.** What the author wants hidden stays hidden.
+4. **No second system.** What an author notes on a Pokémon is an entry of World › Memory, like everything else.
+
+**Verdia** (a suggestion for the playtests, not story): after Doran's arrest his Growlithe goes with the player. It lives through the camp and the raid. When Doran leaves, it leaves with him. If it ever comes back, its page still tells all of it.
+**Another game, a Pokémon shelter:** each one arrives with a past the author wrote. A visitor asks for a companion, the player chooses which one goes home with her, and she says something about its past. No battles.
+
+## Facts that shape this milestone
+Read in the fork (`ef8eea0`) and Studio (`b679c79`) on 2026-12-31. **Nothing was run in the game.** "Measured" = plain Ruby on Claude's machine with a made-up record.
+
+What exists:
+- PSDK keeps on each Pokémon: where, when and at what level it was caught, the ball, its first trainer, how an egg was obtained, friendship (0 to 255). Nothing about its life after that.
+- **The date it keeps is the computer's date** (`Time.now`), and the first page of the summary prints it. That goes against the owner's rule that the game never depends on real time.
+- When a battle ends, each battler still has its list of hits: who hit it, with which move, and whether it fell. So almost everything about a battle can be read once, at the end, without touching the battle itself.
+- Studio can ask one thing about Pokémon ("this species is in the party") and do two ("give a Pokémon", "heal the party").
+- PSDK has a screen for picking one Pokémon of the party. It cannot refuse one that doesn't fit.
+
+Traps found in the source:
+- **The evolution screen works on a shallow copy, which would share the record** (tried in plain Ruby: a change to the copy shows in the original). Only the real one may write "evolved".
+- **A Pokémon caught a moment ago already counts as "from the party"** when the battle ends (`from_party?` asks `$actors`). Without care, it would remember having fought on the player's side. `from_player_party?` is the right question.
+- In a battle the game works with stand-ins and copies only listed values back. The record is written to the original, never to the stand-in.
+- The AI copies both parties when it thinks ahead (`SceneMock`). So the record has to be small, and nothing may be noted while it does.
+
+**Measured:** a record with 24 moments is about 1 KB, with 40 about 1.5 KB. 600 Pokémon with 24 moments each: 0.5 MB more in the save, 11 ms to write. Copying a party of six: 0.25 ms. Most Pokémon in boxes will have two or three moments.
+
+## 1. The first question: what can't quests, scenes and Memory do yet?
+| Wish | Today | Missing |
+|---|---|---|
+| "The player caught a Magikarp" | works | — |
+| "*This* Magikarp was half dead when you caught it" | — | **a record on each Pokémon** |
+| The player reads its history | the place and a real date | **a life story page** |
+| "It was there when the camp burned" | a flag for the whole game | **a Then: "it will remember this"** |
+| A value for each Pokémon ("wary of people") | values for each character, map, quest, event | **the same for each Pokémon** |
+| Somebody talks about a Pokémon's past | — | **questions about one Pokémon** |
+| "Which of yours should carry it?" | — | **a step "Choose a Pokémon"** |
+| It gets hurt, learns, leaves, comes back | — | **a Then "Change a Pokémon"** |
+| A Pokémon of the story is known again later | — | **a name for one individual** |
+
+Only the last column is built.
+
+## 2. What the game notes by itself (P1.1)
+The record begins when a Pokémon joins the player. Wild and trainers' Pokémon have none, so they cost nothing.
+
+**How you met.** Caught, hatched, given, traded or joined · where · day and time of day of the game · level · from whom, if somebody gave it during a talk · for a caught one also its state: *unhurt*, *hurt* (under half), *barely standing* (under 15 %).
+
+**How it was used.** Plain counts, for questions and for P3 and P4. The player never sees them:
+
+| Count | Counts when |
+|---|---|
+| battles | it was sent out at least once |
+| turns fought | each turn on the field |
+| beat an opponent · a stronger one | the last hit was its own |
+| fell · to a stronger one | it was knocked out |
+| was pulled back badly hurt | the player switched it out under a third of its health |
+| stood to the end badly hurt | the battle was won and it was on the field under a third |
+| days with you · days in the party | at each midnight of the game |
+
+- **"Stronger" has one definition in one place:** the sum of its six stats at its present level is at least 15 % higher (a first guess, one number to change). Not the level: a Dragonite at 25 is stronger than a Magikarp at 30. The confidence cue of P3 will use the same rule.
+- For the last five times it fell, also to whom. P4 needs "again and again, to something it already feared".
+- A new count can be added later; it begins at zero then.
+
+**Moments.** Only what one would tell somebody about it:
+
+| Moment | When | How often |
+|---|---|---|
+| You met | it joins | once |
+| Its first victory | the first opponent it beats | once |
+| Somebody who matters | in a battle against a **named character** it beat one of their Pokémon, or fell | one line for each person, eight people at most |
+| Beat a much stronger one | 30 % stronger, by its own last hit | the three greatest |
+| Fell for the first time | | once |
+| The last one standing | everybody else had fallen: it won alone, or fell last (then it is added to "Fell to …") | the first and the latest |
+| Evolved | | each time |
+| Back after a long time | taken from a box after 20 days or more | the latest |
+
+- **Named characters matter, background trainers don't.** Nothing has to be set. A trainer job and a scene's Battle step get a box "they will remember this battle" to change it.
+- **One line for each person, however often they fight.** It is brought up to date: "Fell to Vex" becomes "Beat Vex". With more than eight people, the first and the latest seven stay.
+- **Ordinary battles make no line,** apart from the firsts, the last one standing and the three greatest above. A hundred wild Pokémon are a hundred in the counts and nothing more on the page.
+- **At most 24 moments are kept,** so that questions can ask about them; **the page lists them all** (section 4). Above 24 the oldest of the least important kinds goes. Meeting, evolving and what the author wrote always stay. Studio says so when one Pokémon could get more than 5 of the author's that are shown, because they leave less room for its own.
+- Each kind can be switched off, and its sentence rewritten, in Studio (section 5).
+
+## 3. What the author adds (P1.1)
+**A Then: "It will remember this".** For the chosen Pokémon, a named one, or everybody in the party:
+```
+ [ everybody in the party ▾ ]  will remember  [ The night the camp burned ▾ ]      ＋ new
+```
+- The moment is an entry in World › Memory › **Moments** with one sentence for the page: *"Was there the night the camp burned."* It is made on the spot, like a fact, and so has Used by, Problems and renaming from the start.
+- **The player sees it:** yes (default) · no. A hidden one can still be asked about.
+- Facts are what the *player* knows. Moments are what a *Pokémon* lived through. That is the whole difference, and the Memory page says so.
+
+**Give a Pokémon** (exists) gets four optional fields: its nickname · its name in the story (section 7) · the first sentence of its story · hidden moments from before. So Growlithe arrives with *"Doran found it as a starving pup."*
+
+## 4. The life story page (P1.1)
+**One new page in the summary, one short line for each moment, and it can be scrolled** (owner, 2026-12-31). The summary's other pages are not changed. Also reachable from the box:
+```
+ ┌──────────────────────────────────────────────┐
+ │  Splash                          Magikarp ♂  │
+ │                                              │
+ │  Day 3   Caught at Oars-Rest, barely alive   │
+ │  Day 5   First win, against a Wingull        │
+ │  Day 12  Beat a much stronger Machop         │
+ │  Day 19  Fell to Vex, the last one standing  │
+ │  Day 24  Evolved into Gyarados               │
+ │  Day 31  Beat Vex                            │
+ │  Day 40  Was there the night the camp burned │
+ └──────────────────────────────────────────────┘
+```
+- **All moments that are kept** (24 at most), in order of time, how you met on top.
+- **The list fits itself:** how many lines are shown, and how wide they are, is worked out from the size of the frame the page stands in, never a fixed number. When the menus get a larger picture later, more is shown and one scrolls less or not at all. Nothing here may count on 320 × 240 or on 480 × 270.
+- When not everything fits: A enters the list, up and down scroll, B leaves it; small arrows show that there is more. When everything fits, none of that is there.
+- **A sentence has to fit its line** (about 35 letters beside the day; measured with the game's font when it is built). Studio shows the line as it will look and warns when it is too long. The game's own sentences are written to fit. Where something happened is only told for the meeting.
+- One line for a person tells the latest: "Fell to Vex", later "Beat Vex". What happened before stays in the record, for questions.
+- It is the last page. The pages go round, so **one press to the left of the first page opens it**. Placing it second would mean rewriting PSDK's page numbers in many places; the screen editor can do that later. Outside the list, up and down change the Pokémon, as on the first page.
+- **The first page no longer prints the computer's date** but "Day 3, evening". This also holds for Pokémon caught before this milestone: they have no game day, so only place and level are shown.
+- Sentences are put together when the page opens, from what is noted. Rename Vex, and old moments say the new name.
+- Not shown for eggs, and not during a battle.
+- The game's own sentences come in English and French, as with resting.
+- The size of the picture is a setting of the project (`PICTURE_SIZE.md`). PSDK's menus stand in a frame of 320 × 240 for now.
+
+## 5. In Studio (P1.1)
+World › Memory gets a folder **Pokémon** with three parts:
+- **Moments:** what authors made (section 3).
+- **What the game notes:** the table of section 2; each kind on or off, with its sentence (`{it}`, `{place}`, `{who}`), and "a long time" in days.
+- **For each Pokémon:** entries kept for each Pokémon (P1.2).
+
+## 6. Asking about a Pokémon (P1.2)
+**One question, "A Pokémon…",** in every When. The question "this species is in the party" becomes its simplest form; existing ones load unchanged.
+```
+ [ one in the party ▾ ]   is    [ Magikarp or its evolutions ]
+                          and   [ how you met ▾ ] [ caught ] [ barely standing ]
+                          and   [ lived through ▾ ] [ Its first victory ]
+                          ＋
+```
+**Who:** the chosen one · one in the party · the first in the party · everybody in the party · a named one.
+**What:** species or family, type, level, knows a move, holds an item, health (unhurt, hurt, badly hurt, fallen), friendship · how you met (way, place, from whom, state) · lived through (a moment, of the game or an author's) · how it was used (a count of section 2) · days with you · an entry kept for each Pokémon · for a named one: where it is (section 7).
+
+- **All rows are about the same Pokémon.** Two questions may be about two different ones.
+- **The one that was found is "the chosen one"** for the rest: its line, what follows, its scene. So Hemlock can say: *"That {chosen} of yours. I heard you carried it home half dead."* With several, the first in the party.
+- In texts: `{chosen}`, `{chosen:species}`, `{named:growlithe}`.
+
+**Kept for each Pokémon.** Entries of Memory (on/off, number with bands, choice, text) can be kept "for each: Pokémon", as for each character today. They are stored on the Pokémon.
+- "The player sees it" shows a band's word on the life story page ("Wary of people"). Hidden by default.
+- **No change per day in P1.** A number that moves in 600 boxed Pokémon every midnight needs its own rule, and care at camp (P2) decides which. Studio does not offer the field.
+- Temperament and trauma can be entries of this kind, instead of a system of their own. P3 decides.
+
+**When rules look again:** after a battle, a moment, a change by a Then, and when the party or a box is closed. Situations and people whose "when" asks about Pokémon follow then; nothing is checked every frame. A situation cannot ask about "the chosen one", because it belongs to no scene; Studio does not offer it there.
+
+**"As if", Why? and checkpoints:** each question is one line to switch ("one in the party that was barely standing: yes"). A checkpoint's party members get "Its story": how you met, moments, counts, entries.
+
+## 7. Choosing, changing, naming (P1.3)
+**The step "Choose a Pokémon":**
+```
+ The player chooses a Pokémon   which  [ any that knows Strength ＋ ]
+   the others say  [ It isn't strong enough. ]      [x] the player may change their mind
+   ├ has chosen          …
+   ├ changed their mind  …
+   └ nobody fits         …
+```
+- PSDK's own party screen. Those that don't fit are darker and answer with the author's words. Eggs never fit, fallen ones only when ticked.
+- If a later step sends the chosen one away, "not the last one that can fight" is ticked by itself.
+- Skipping stops here, as at a question or a battle.
+- It stays the chosen one until the outermost scene ends. A scene cannot be saved halfway, so nothing of this is in the save.
+
+**The Then "Change a Pokémon",** for the chosen one, a named one or everybody in the party:
+
+| Change | Note |
+|---|---|
+| heals · is hurt by … % | never below 1 HP, unless "it may fall" is ticked |
+| gains friendship · experience | levels are told in a box; it evolves on the next usual occasion |
+| learns a move · forgets one | with four moves PSDK's own screen asks which; outside a scene the move goes to those it can be reminded of |
+| gets an item · gives it to the player | what it held goes to the bag |
+| gets a value of its own | entries kept for each Pokémon |
+| gets a nickname | the player types it, or the author sets it |
+| **goes away** · **comes back** | named ones only; it is gone from the party but not lost |
+| **leaves for good** | asks for nothing: the scene should have asked |
+
+- For everybody in the party only: heals, is hurt, friendship, a value, remembers.
+- The game never lets the last one that can fight leave. It stays, the console says so, and Studio warned before.
+- If the party is full when it comes back, it goes to a box and the player is told.
+
+**A name in the story.** "Call it [Growlithe]" (as a Then, or when it is given) lets every When and Then find this one individual for ever, whatever its nickname and even evolved.
+- **The player can box a named one, but not release or trade it,** unless "the player may let it go" is ticked for that name.
+- **Where it is:** with the player · in a box · at the daycare · away · gone. This is looked up, not noted, so it cannot be wrong.
+- Because the game holds on to a named one, it can come back even from "gone", with its whole story.
+- **"The chosen one for a whole quest" is a name.** A quest that lasts for days calls it "the carrier" and asks for it by that name. The name can be given to another one next time. (This replaces "for the rest of the quest" in `verdia-direction.md`, block 7.)
+- A name can also be a role ("the starter"): lines and quests ask for it, whichever species the player took.
+
+"Goes away" is as much of Stashes as this step needs. Stashes for parties, items and money stay where the order has them.
+
+## 8. Problems Studio shows
+A moment nobody gives, or nobody reads (information) · a line, step or change that asks for "the chosen one" where none can be chosen · a name nobody gives · "comes back" for a name that never goes away · a scene that may send away the last one that can fight · a question no Pokémon can meet (a move this species cannot learn is only a note) · a sentence without a text, or too long for its line · an entry kept for each Pokémon that is asked where there is no Pokémon.
+
+## 9. In the code
+**Game (fork), no PSDK core file changed:**
+- `4_Systems_827_World_Pokemon.rb` — `World::Life` (the record; an ordinary class, not a Struct, so it can grow), `World::Lives` (joins, evolves, midnight, boxes; `stronger?`), `World::Moments` (which to keep, sentences), names, questions and changes. `PFM::Pokemon#life`, empty until it joins.
+- `4_Systems_828_World_Life_Page.rb` — the page, the date on the first page, the picking screen that refuses.
+- `5_Battle_96_World_Lives.rb` — reads the finished battle **before** `battle_end` runs, because evolution happens inside it and its moment has to come second. One small hook at switching (pulled back). Neither does anything in the AI's copy.
+- Aliases: `PFM::GameState#add_pokemon` (whoever has no record yet has just joined; whoever has one is only back), `PFM::Pokemon#evolve` (only if it is really in the party), `#egg_finish`, `Battle::Scene#give_pokemon_procedure`, `GamePlay::Summary`, `UI::Summary_Memo#load_text_info`, `GamePlay::Party_Menu`, `GamePlay::PokemonStorage`.
+- 805: scope `pokemon` (`Context#chosen`, `owner_for`), condition `pokemon` with `who` and `asks`, effects `pokemon` and `moment`, `inputs_of`, save version 9 (names). 807: text variables. 809: the one found goes with the line. 812: parties with a story. 815, 816: the step.
+- `Studio2PSDK.rb`: moments, sentences and settings.
+- A name is a reference to the Pokémon itself. Ruby keeps it the same object through save and load (measured in plain Ruby; the game writes everything in one piece).
+
+**Studio:** entry type `moment` and scope `pokemon` (`worldState.ts`); `worldLogic.ts`; `PokemonQuestion.tsx`, `PokemonChange.tsx`; block `choose_pokemon` with every place HANDOFF.md lists for a new block (its paths, skipping, the stage, "Play from here"); `factId` and `leafOf` for the question; `CheckpointParty` with "Its story".
+**Exists twice, so a test compares both sides:** the answer to a question about a Pokémon. Studio needs it for the party of a checkpoint ("As if", Why?). What the game notes, and how, exists only in the game.
+
+**Older saves:** Pokémon caught before get a record when the save is loaded, with place and level but no day, and no moments. Nothing is made up.
+
+## 10. Knock-on check
+| System | Effect |
+|---|---|
+| Pokémon data, battles | One object more on each Pokémon the player owns. Battles are read at their end, not changed. Friendship keeps PSDK's rules until P3 |
+| Quests, events | Pokémon jobs need no system: choose, name, goes away, comes back. Goals can ask about a Pokémon |
+| NPCs, dialogue, relationships | Lines about a Pokémon's past; who gave it is part of its story |
+| Factions, world state | A new "for each" in Memory. Moments can note what a faction did to it |
+| NPC and trainer AI | Trainers' Pokémon have no record (owner). The AI's copy grows by at most 0.25 ms on Claude's machine |
+| Maps, encounters | Wild ones have no record. P3 and the wild (lure, trap) can write "how you met: trapped" |
+| Save, load | About 1 KB for a Pokémon that lived through a lot. Save version 9 |
+| Menus, UI editors | One more page; the picking screen. Both are opened up again by the screen editor |
+| PSDK | Three new files, aliases only. Online trades: the record goes along, a name does not |
+
+## 11. Parts
+- **P1.1 The record and its page.** Sections 2 to 5. *First, because a life only begins to be noted once this is in.*
+- **P1.2 Asking.** Section 6.
+- **P1.3 Choosing, changing, naming.** Section 7. Then P2, the first small camp, needs only content and a Pokémon by the fire.
+
+Not in P1: temperaments, trauma, the new trust, the confidence cue, looks and scars, hidden levels, daily change for each Pokémon, choosing from a box, moments inside a battle.
+
+## 12. Tests and targets
+- **Real battles without a window,** with PSDK's own classes as far as the harness carries them: won, lost, fled, caught, double battle, a partner's Pokémon, evolution afterwards. The one just caught remembers no fight; a partner's Pokémon gets nothing; each moment comes once and in the right order. If PSDK's battle cannot run there, the end of a battle is rebuilt from its own classes, and the playtest has to cover the rest.
+- **One Pokémon through everything:** caught, boxed, daycare, evolved, named, away, saved, loaded, back. Same record, same name.
+- **The AI thinks 1,000 times:** nothing is noted.
+- **Limits:** 10,000 battles, 60 named characters among them, leave at most 24 moments, eight people at most, under 1.5 KB; how you met is always one of them; the page fills frames of 320 × 240, 400 × 240 and 480 × 270 without a line cut off, and the last moment can be reached in each. A named one cannot be released or traded, also not in a group.
+- **Speed, Claude's machine:** end of a battle under 1 ms; a line's question about six Pokémon under 0.05 ms; loading a save with 600 older Pokémon under 50 ms.
+- **Studio and game agree:** 400 random questions about random parties, as with situations.
+- Ruby 3.0, and everything of H1 to H5 again.
+- **Only the owner's playtest can show:** the page's look, the picking screen, a real battle, PSDK's screen for learning a move inside a scene.
+
+## 13. Answers of the owner (2026-12-31)
+1. **The page also tells the bad moments.**
+2. **It is told about the Pokémon, short:** "Fell to Vex. It was the last one standing."
+3. **A Pokémon of the story (a named one) can be boxed, but not released or traded,** unless the author allows it for that one.
+4. **Only named ones can come back** after they are gone. Every other released Pokémon is really gone.
+
+He asked whether many battles would fill the page. Ordinary battles are only counted and never shown. Battles against named characters could have crowded it, so section 2 is stricter since then: one line for each person, only for a Pokémon that beat one of theirs or fell to them, at most eight people.
+
+Decided by Claude, say so if it should be otherwise: the numbers are never shown; 24 moments, eight of them people; named characters matter and background trainers don't; the page is the last one, one press to the left of the first; friendship stays PSDK's until temperaments come; every percentage in section 2 is a first guess.

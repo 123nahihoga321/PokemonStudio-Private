@@ -22,6 +22,10 @@ WORK="$(mktemp -d)"
 ruby -W0 "$DIR/world_jobs_test.rb" "$1" "$WORK" bench /tmp/verdia-studio-export
 WORK="$(mktemp -d)"
 ruby -W0 "$DIR/world_speed_check_test.rb" "$1" "$WORK"
+for SIZE in "320 240" "400 240" "480 270"; do
+  WORK="$(mktemp -d)"
+  ruby -W0 "$DIR/world_picture_test.rb" "$1" "$WORK" $SIZE
+done
 WORK="$(mktemp -d)"
 ruby -W0 "$DIR/world_checkpoints_test.rb" "$1" "$WORK"
 WORK="$(mktemp -d)"
