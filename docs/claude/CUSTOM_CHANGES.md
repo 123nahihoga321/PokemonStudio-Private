@@ -91,6 +91,8 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | 805, 806, 811, 812, 818, `tools/Studio2PSDK.rb` (H3.2a) | effects `time`, `clock`; save version 8 (`clock_started`); job and thing `rest`; checkpoints ask `World::Clock` for the hours; "Play from here" moves the time; `:world_clock` in psdk.dat |
 | `scripts/4_Systems_825_World_Ways.rb` (new, H3.3), `script_index.txt` (after 824) | `World::Ways`: from map to map (`Network`, `Ground`), journeys, doors, "… is at …"; alias on `Scene_Map#update_map_logic`. Reads maps that are not shown with PSDK's own `Yuki::MapLinker.load_map_data` |
 | 805, 810, 811, 812, 815, 818, 823 (H3.3) | Condition `whereabouts`; `CharacterPlace#by` (outside the Struct fields); `Places.settle` lets journeys go on, also through a warp on the same map; a save keeps no tile of somebody on the way; a scene that asks for somebody who is still coming has them at once; `Routines::Walk` to any goal, `Routine#task` |
+| `scripts/4_Systems_826_World_Crowds.rb` (new, H3.4), `script_index.txt` (after 825) | `World::Crowds`: people who fill an area, `CrowdsCompiler`; adds its part to `Elsewhere::PARTS`. No alias, no core file |
+| 805, 806, 809, 810, 816, 823, 825, 890 (H3.4) | `$world.crowd_visit` (saved); `PlaceZone#crowd`, `Placement#crowd` (outside the Struct fields); pictures of a kind in turn; `Places.install_people`, `settle_all`, `wanted_now` ask the crowd; "map012.a1#@sailor" in a test start; `Routines::Linger`, two repairs of walks and rounds; `Network.older_events`; rows for rounds and crowds in the F8 check |
 | `scripts/4_Systems_890_Speed_Check.rb` (new, speed check 2026-12-27), `script_index.txt` | `SpeedCheck` (F8 in debug mode: walkers in steps, timings, `speed_check.txt`); alias on `Scene_Map#update` (times the game's work) |
 
 ## A. Story events and quest graph (removed in H4.4)
@@ -488,7 +490,20 @@ Spec and how it was built: `milestones/H3_SCHEDULES.md`, sections 5 and 16. Fork
 | `worldLogic.ts`, `ConditionEditor.tsx`, `worldCommandSummary.ts`, `situations.ts`, `situation.ts`, `checkpointFacts.ts`, `lineProblems.ts`, `worldLogicData.ts` | The question `whereabouts`; `leavesWhen` moved to `job.ts` |
 | Tests | `render/ways.tsx`, `map/ways.mjs`, `world/world_ways_test.rb`, `world/ways_studio.rb`; the test maps can be read from "files" (`engine_harness.rb`) |
 
+## II. Habitat H3.4: crowds (2026-12-31)
+Spec and how it was built: `milestones/H3_SCHEDULES.md`, sections 6 and 17. Fork: file 826 and the line marked H3.4 above.
+| File | Purpose |
+|---|---|
+| `crowd.ts` (new), `eventPlacements.ts` | `crowd` of an area (optional: files without one are saved as before); the name of one of a crowd, "map012.a1#@sailor" |
+| `src/utils/map/crowds.ts` (new), `ways.ts` | How many and when, tiles for them, the example that is drawn, problems, too many for a small PC. **The rules for tiles and mix exist twice** (826) |
+| `mapView/CrowdPart.tsx` (new), `ThingCard.tsx`, `WhatGoesHere.tsx`, `MapCanvas.tsx`, `MapNodes.tsx`, `MapSidePanel.tsx`, `useMapView.ts` | The card, "What goes here?" › Crowd, the people on the map, the count at the area and in the list |
+| `mapThings.ts`, `mapProblems.ts`, `mapEdits.ts` | "As if" asks what a crowd depends on; problems; a copied area keeps its crowd |
+| `questUsage.ts`, `useProjectUsage.ts`, `UsedBy.tsx`, `Characters.page.tsx` | "Used by" knows crowds (`zone` of a use) |
+| `scenePlay.ts`, `stageStart.ts` | "Play this scene" and the stage with one of a crowd |
+| Tests | `render/crowds.tsx`, `map/crowds.mjs`, `world/world_crowds_test.rb`, `world/crowds_studio.rb`; `render/ways.tsx` writes `worlds.json` (it had overwritten `ways.json` of `scene_ways.tsx`) |
+
 ## Known limitations
+- H3.3 playtest passed 2026-12-31. H3.4 waits for its playtest.
 - H3.2b playtest passed 2026-12-31.
 - Studio does not know doors made in RPG Maker: its note "No door and no border leads here" can be wrong for them (the game finds them).
 - Nothing here has been run inside PSDK by Claude; the owner playtests and reports console output.
@@ -538,4 +553,4 @@ Why and how: `milestones/H5_CUTSCENES.md`, section 26.
 | Tests | `render/sound_lengths.mjs` (new), `render/together.tsx`, `scenes/together.mjs`, `world/world_together_test.rb`, `world/together_studio.rb` |
 
 ## Next
-H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; with fix 1 everything works (section 14 of `milestones/H3_SCHEDULES.md`). H3.2b (the day strip) was built the same day and playtested OK on 2026-12-31. H3.3 (through doors and over borders, "… is at …") was built on 2026-12-31 and waits for his playtest (section 16). Next after it: H3.4, crowds. Order after H5: HANDOFF.md, "Order agreed 2026-12-28".
+H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; with fix 1 everything works (section 14 of `milestones/H3_SCHEDULES.md`). H3.2b (the day strip) was built the same day and playtested OK on 2026-12-31. H3.3 (through doors and over borders, "… is at …") was built and playtested OK on 2026-12-31 (section 16). H3.4 (crowds) was built the same day and waits for his playtest (section 17); it is the last part of H3. Next after it: the small missing pieces. Order: HANDOFF.md, "Order agreed 2026-12-28".

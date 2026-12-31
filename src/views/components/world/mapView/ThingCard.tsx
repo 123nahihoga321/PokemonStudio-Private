@@ -20,6 +20,7 @@ import { waysHere, wayWords } from '@utils/map/ways';
 import { zoneUsage } from '@utils/map/mapProblems';
 import { isThing, isWall, KIND_LABELS, type AreaThing, type CharacterThing, type DoorThing, type EventThing, type ItemThing, type MapThing, type OldThing, type PersonThing, type RestThing, type SignThing, type SpotThing } from '@utils/map/mapThings';
 import { Facing, LinesOf, Part, Problems, TryTalk } from './cardParts';
+import { CrowdPart } from './CrowdPart';
 import { DoorPart, ItemPart, JobsPart, useOpenPage } from './JobCards';
 import type { AreaTool } from './MapCanvas';
 import { RestForm } from './RestForm';
@@ -524,6 +525,7 @@ const AreaCard = ({ view, thing, setTool }: Props<AreaThing>) => {
         </button>
         <div className="muted" style={{ marginTop: 4 }}>Drag it to move it, drag its corners to change its size.</div>
       </Part>
+      <CrowdPart view={view} area={area} onChange={(crowd) => set({ crowd })} />
       <StartsHere view={view} zone={area.key} name={area.name} />
       <Usage view={view} zone={area.key} />
     </>

@@ -1,5 +1,5 @@
 // Ways from map to map, and "… is at …" (Habitat H3.3), without a browser: what the card says, problems, questions. Then random worlds of six maps with doors,
-// borders and people whose places ask about each other go to <export>/ways.json: custom/tests/world/ways_studio.rb asks the game's own code the same.
+// borders and people whose places ask about each other go to <export>/worlds.json: custom/tests/world/ways_studio.rb asks the game's own code the same.
 import fs from 'fs';
 import './i18n_stub';
 import { JSDOM } from 'jsdom';
@@ -153,7 +153,7 @@ function reaches(character: any, other: string, all: any, seen = new Set<string>
 const found = worlds.flatMap(({ routes }) => routes);
 const answers = worlds.flatMap(({ asked }) => asked);
 expect(`${found.length} random ways over six maps, ${found.filter(({ legs }) => legs).length} of them possible, up to ${Math.max(...found.map(({ legs }) => legs?.length ?? 0))} maps long; ${answers.length} questions`, found.filter(({ legs }) => (legs?.length ?? 0) > 1).length > 200 && answers.length > 200 && answers.some(({ holds }) => holds) && answers.some(({ holds }) => !holds));
-if (process.env.VERDIA_EXPORT) fs.writeFileSync(`${process.env.VERDIA_EXPORT}/ways.json`, JSON.stringify(worlds));
+if (process.env.VERDIA_EXPORT) fs.writeFileSync(`${process.env.VERDIA_EXPORT}/worlds.json`, JSON.stringify(worlds));
 
 // ---- speed -----------------------------------------------------------------------------------------------------------------------------------------------------------------
 const many = project({ ...town, characters: Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`c_${i}`, person(i + 10, `c_${i}`, [{ map: 13, x: 1 + (i % 8), y: 1 + (i % 5), when: time('19:00-07:00') }, { map: 14, x: 2, y: 1 + (i % 4), when: time('12:00-14:00') }, { x: 1 + (i % 14), y: 2 + (i % 8) }])])) });

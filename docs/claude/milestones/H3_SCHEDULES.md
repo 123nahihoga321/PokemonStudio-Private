@@ -1,6 +1,6 @@
 # Habitat H3 — Schedules: people with a day of their own
 
-Status: **spec written and answered 2026-12-30 (section 12). H3.1 built and tested the same day, playtested OK by the owner the same day: section 13. H3.2a (the clock and resting) built, tested and playtested by the owner 2026-12-30: everything works, with fix 1: section 14. H3.2b (the day strip, the time above the map, everybody's day) built and tested the same day, playtested OK by the owner 2026-12-31: section 15. H3.3 (through doors and over borders, going after somebody, "… is at …") built and tested 2026-12-31, waits for his playtest: section 16. H3.4 is not built.**
+Status: **spec written and answered 2026-12-30 (section 12). H3.1 built and tested the same day, playtested OK by the owner the same day: section 13. H3.2a (the clock and resting) built, tested and playtested by the owner 2026-12-30: everything works, with fix 1: section 14. H3.2b (the day strip, the time above the map, everybody's day) built and tested the same day, playtested OK by the owner 2026-12-31: section 15. H3.3 (through doors and over borders, going after somebody, "… is at …") built and tested 2026-12-31, playtested OK by the owner the same day: section 16. H3.4 (crowds, and rounds in the F8 check) built and tested 2026-12-31, waits for his playtest: section 17. With it all of H3 is built.**
 Four parts, each with a playtest: H3.1 what people do where they are, and walking to the next place; H3.2 the clock and the day; H3.3 through doors and over borders; H3.4 crowds.
 Follows H2 (`H2_MAP_VIEW.md`: places, spots, areas, jobs) and H5 (`H5_CUTSCENES.md`: the search for ways, borrowed people, poses, coming along).
 
@@ -362,3 +362,33 @@ about where people are: Studio and the game answer the same. Looking at the grou
 8. Mira: a line "He's at the pier at this hour." with *Where somebody is · Tomas · is in the spot or area · pier*. Drag the time above the map and press "Talk to Mira". Then a line of Tomas for "this person · is on the way".
 9. Save while somebody is on the way, load. Start a scene with somebody who is on the way.
 10. "Remove this place" in the day strip.
+
+## 17. H3.4 as built (2026-12-31)
+Two patches (fork: new file 826, the F8 check, small changes in 805, 806, 809, 810, 816, 823, 825; no PSDK core file; Studio). Section 6 is in. What differs, or was decided while building:
+- **Two ways to make one:** "What goes here?" › Crowd (draw where, and the area with its crowd is there), or "＋ A crowd" on the card of any area. One area has one crowd.
+- **The mix is kept at every number.** Dots say how many of each kind; of 12 people with 3, 2 and 1 dots it is always 6, 4 and 2, and the 4 who are left in the evening are the same mix. Who stands where, and in which picture, is drawn anew at each visit.
+- **They stroll, stand about, or both** (added: "stand about" and "both"). Who stands about often stands beside another and looks at them.
+- **The numbers are a list** with "otherwise" at the end, and the hours are drawn below it. The map view shows an example of who is there, as many as at the hour above the map; in the game they are somewhere else.
+- **When the number changes in front of the player** they come and go one after the other, about a second apart, out of the picture and into it. Not through doors: one could go after them and find nobody (as in H3.3). Unseen, or behind a dark screen or a battle: at once.
+- **They leave free:** doors and the tiles around them, everybody who is placed and the tile in front of them, passages one tile wide, closed yards inside the area, and the tile the player comes in on.
+- **Loading** gives the same people on their tiles. For that the save keeps one number (the spec said "nothing new is saved"). Over a joined border they stay who they are.
+- **In scenes** "the nearest sailor" finds them, as the block already could. "Play this scene" offers "one of the crowd in …" for a kind that is only in crowds. On the stage they are shown as an example and are in nobody's way, since they are somewhere else each time.
+- **They have no words, jobs or names of their own:** they say what their kind says and count as the kind in Memory. For anyone who should be somebody, place a person.
+- At most 100 in one crowd. Studio warns above 100 people on a map and above 30 of crowds in one picture (worked out as if they were spread evenly), when there is no room, and when a number can never count.
+- **F8** has rows for people on rounds (25, 50, 100) and for a crowd (100 on the map, 25 and 50 on the screen); the two rows of PSDK's own pathfinding are gone, as nothing uses it. It takes about 2 minutes.
+- Found and repaired: the game stopped when somebody was pushed off the last tile of their way (rare, since H3.1; a dense crowd made it happen). Somebody on a round could begin at a stop in a closed room and never come out. The comparison of the two searches for ways had not run since H3.3, because two tests wrote the same file; it passes.
+- Not built: crowds in "Everybody's day", people who walk in pairs or groups, doors for crowds, words that only one crowd says.
+
+**Tested:** `world_crowds_test.rb` (35 checks with Ruby 3.0, PSDK's own characters and player on small maps): among them 40 visits, a number that changes in front of the player, saves, a joined border, and 12 times 60 people on 176 tiles with a player who gets everywhere. 40 random maps: Studio and the game know the same 2,022 tiles and give the same
+876 numbers. A crowd of 100: about 0.4 ms a frame on average, the map is made in about 8 ms (Claude's machine). `render/crowds.tsx`: 23 checks; `map/crowds.mjs`: 12 with mouse and keyboard, and the game plays what it saved.
+**Not tested:** inside PSDK's game window, on the owner's PC, real pictures, a real joined border with a crowd behind it, a packed Studio.
+
+## Playtest H3.4
+1. On a town map click a free tile › Crowd, and draw a rectangle over a square or street. Pick who, add a second kind, change the dots and the number. Did you need this text?
+2. "＋ Another number, when…": fewer in the evening, nobody at night. Drag the time above the map: does the picture follow?
+3. Play from here in the middle of the crowd. Leave the map and come back: are others there? Talk to some. Walk through them where it is tight.
+4. "They stand about", and "stroll or stand about".
+5. Play from here a few minutes before a number changes, and wait. Do they come and go in a way that looks right?
+6. Save in the crowd, load: the same people?
+7. A scene with "Walk · the nearest <kind> · to the player" while a crowd of that kind is there.
+8. F8 on a map with your biggest crowd: send `speed_check.txt`. If two maps lie side by side, look at the crowd from the other one, then walk over.

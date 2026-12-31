@@ -8,11 +8,12 @@ import { addHours, DAY, dayOf, hoursText, minutesOf, timeText } from '@utils/map
 import type { MapView } from './useMapView';
 import { Sprite } from './Sprite';
 
-type Group = 'Person' | 'Door' | 'Item' | 'Trainer' | 'Sign' | 'Place to rest' | 'Event' | 'Spot';
+type Group = 'Person' | 'Crowd' | 'Door' | 'Item' | 'Trainer' | 'Sign' | 'Place to rest' | 'Event' | 'Spot';
 type Choice = { id: string; group: Group; label: string; hint?: string; sprite?: string; run: () => void };
 
 const GROUPS: { group: Group; icon: string; hint: string }[] = [
   { group: 'Person', icon: '👤', hint: 'a character, or someone from the background' },
+  { group: 'Crowd', icon: '👥', hint: 'people who fill a place: draw where' },
   { group: 'Door', icon: '🚪', hint: 'a door or passage to another map, or to elsewhere on this one' },
   { group: 'Item', icon: '🎒', hint: 'on the ground, to see or hidden' },
   { group: 'Trainer', icon: '⚔', hint: 'someone from Database › Trainers who wants to fight' },
@@ -22,16 +23,16 @@ const GROUPS: { group: Group; icon: string; hint: string }[] = [
   { group: 'Spot', icon: '⚑', hint: 'a named tile, for places of characters and memory' },
 ];
 /** Things without a list of their own, and the words they are found by */
-const FOUND_BY: Partial<Record<Group, string[]>> = { Door: ['door'], Sign: ['sign'], Spot: ['spot'], 'Place to rest': ['place to rest', 'rest', 'bed', 'bench', 'campfire', 'sleep', 'wait'] };
+const FOUND_BY: Partial<Record<Group, string[]>> = { Crowd: ['crowd', 'people', 'market'], Door: ['door'], Sign: ['sign'], Spot: ['spot'], 'Place to rest': ['place to rest', 'rest', 'bed', 'bench', 'campfire', 'sleep', 'wait'] };
 const SYMBOL = /^[a-z_][a-z0-9_]+$/;
 const toSymbol = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^(\d)/, '_$1').replace(/_+$/, '');
 /** Rows shown at once; typing finds the rest */
 const SHOWN = 40;
 
-type Props = { view: MapView; tile: Tile; at: { left: number; top: number }; onClose: () => void; onDrawArea: () => void; /** asks where a new door leads */ onPickTarget: (id: string) => void };
+type Props = { view: MapView; tile: Tile; at: { left: number; top: number }; onClose: () => void; onDrawArea: () => void; /** the same, with a crowd in it (H3.4) */ onDrawCrowd: () => void; /** asks where a new door leads */ onPickTarget: (id: string) => void };
 
 /** "What goes here?": the menu of an empty tile. Two clicks for a person; typing searches everything */
-export const WhatGoesHere = ({ view, tile, at, onClose, onDrawArea, onPickTarget }: Props) => {
+export const WhatGoesHere = ({ view, tile, at, onClose, onDrawArea, onDrawCrowd, onPickTarget }: Props) => {
   const { map, change, data, projectData, holds } = view;
   const ref = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
@@ -97,7 +98,11 @@ export const WhatGoesHere = ({ view, tile, at, onClose, onDrawArea, onPickTarget
     done((draft) => (id = placeDoor(draft, map.dbSymbol, tile)));
     if (id) onPickTarget(id);
   };
-  const pickGroup = (next: Group) => (next === 'Door' ? door() : next === 'Sign' ? sign() : next === 'Place to rest' ? rest() : next === 'Spot' ? spot() : setGroup(next));
+  const crowd = () => {
+    onClose();
+    onDrawCrowd();
+  };
+  const pickGroup = (next: Group) => (next === 'Crowd' ? crowd() : next === 'Door' ? door() : next === 'Sign' ? sign() : next === 'Place to rest' ? rest() : next === 'Spot' ? spot() : setGroup(next));
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = choices.filter((choice) => (!group || choice.group === group) && words.every((word) => `${choice.label} ${choice.id} ${choice.hint}`.toLowerCase().includes(word)));
   const listing = !!group || !!words.length;

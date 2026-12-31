@@ -4,20 +4,23 @@ import type { StudioMap } from '@modelEntities/map';
 import type { StudioMapRect } from '@modelEntities/eventPlacements';
 import type { StudioPersonJobKind } from '@modelEntities/job';
 import { jobsOfThing, type Look, type MapThing } from '@utils/map/mapThings';
+import type { CrowdPerson } from '@utils/map/crowds';
 import { JOB_ICONS } from './JobCards';
 import { MapPicture } from './MapPicture';
 import { Sprite, TILE } from './Sprite';
 
 export type PictureNode = Node<{ map: StudioMap; version: number; ready: boolean; label?: string }, 'picture'>;
 export type ThingNode = Node<{ thing: MapThing; look: Look; here: boolean; warning?: string }, 'thing'>;
-export type AreaNode = Node<{ thing: MapThing; index: number; rect: StudioMapRect; onResize: (index: number, rect: StudioMapRect) => void }, 'area'>;
+export type AreaNode = Node<{ thing: MapThing; index: number; rect: StudioMapRect; onResize: (index: number, rect: StudioMapRect) => void; /** how many of its crowd are there now (H3.4) */ crowd?: number }, 'area'>;
+/** An example of the people in the crowd of an area; not to be picked: the area is */
+export type CrowdNode = Node<{ area: string; people: CrowdPerson[]; picked: boolean }, 'crowd'>;
 /** Tiles the picked trainer sees */
 export type SightNode = Node<{ tiles: number }, 'sight'>;
 /** A stop of the picked person's round (H3.1). Their own place is not dragged: it goes with them */
 export type StopNode = Node<{ owner: string; stop: string; number: number; home: boolean; closed: boolean; name: string }, 'stop'>;
 /** The ways between the stops, or how far a stroll goes */
 export type WaysNode = Node<{ legs: { points: string; closed: boolean }[]; square?: StudioMapRect }, 'ways'>;
-export type MapNode = PictureNode | ThingNode | AreaNode | SightNode | StopNode | WaysNode;
+export type MapNode = PictureNode | ThingNode | AreaNode | SightNode | StopNode | WaysNode | CrowdNode;
 
 const PictureNodeView = memo(({ data, width = 0, height = 0 }: NodeProps<PictureNode>) => (
   <div style={{ opacity: data.label ? 0.45 : 1, width, height, background: '#000' }} title={data.label}>
@@ -80,7 +83,7 @@ const ThingNodeView = memo(({ data, selected }: NodeProps<ThingNode>) => {
 ThingNodeView.displayName = 'ThingNodeView';
 
 const AreaNodeView = memo(({ data, selected }: NodeProps<AreaNode>) => {
-  const { thing, index, rect, onResize } = data;
+  const { thing, index, rect, onResize, crowd } = data;
   return (
     <div data-thing={thing.id} title={thing.name} style={{ width: '100%', height: '100%', boxSizing: 'border-box', border: `2px ${selected ? 'solid' : 'dashed'} rgba(255,196,84,.9)`, background: `rgba(255,196,84,${selected ? 0.28 : 0.14})`, borderRadius: 3 }}>
       <NodeResizer
@@ -95,11 +98,22 @@ const AreaNodeView = memo(({ data, selected }: NodeProps<AreaNode>) => {
           if (JSON.stringify(next) !== JSON.stringify(rect)) onResize(index, next);
         }}
       />
-      {index === 0 && <span style={{ position: 'absolute', top: 2, left: 5, fontSize: 12, color: '#fff', textShadow: '0 0 3px #000, 0 0 3px #000', whiteSpace: 'nowrap', pointerEvents: 'none' }}>{thing.name}</span>}
+      {index === 0 && <span style={{ position: 'absolute', top: 2, left: 5, fontSize: 12, color: '#fff', textShadow: '0 0 3px #000, 0 0 3px #000', whiteSpace: 'nowrap', pointerEvents: 'none' }}>{thing.name}{crowd !== undefined && ` · 👥 ${crowd}`}</span>}
     </div>
   );
 });
 AreaNodeView.displayName = 'AreaNodeView';
+
+const CrowdNodeView = memo(({ data }: NodeProps<CrowdNode>) => (
+  <div data-crowd={data.area} data-count={data.people.length} style={{ opacity: data.picked ? 0.95 : 0.6 }}>
+    {data.people.map(({ x, y, sprite, direction }, i) => (
+      <span key={i} style={{ position: 'absolute', left: (x + 0.5) * TILE, top: (y + 1) * TILE, transform: 'translate(-50%, -100%)' }}>
+        <Sprite name={sprite} direction={direction} />
+      </span>
+    ))}
+  </div>
+));
+CrowdNodeView.displayName = 'CrowdNodeView';
 
 const SightNodeView = memo(({ data }: NodeProps<SightNode>) => (
   <div data-sight={data.tiles} style={{ width: '100%', height: '100%', boxSizing: 'border-box', background: 'rgba(255,214,64,.28)', border: '1px dashed rgba(255,214,64,.9)', borderRadius: 3 }} />
@@ -130,4 +144,4 @@ const WaysNodeView = memo(({ data }: NodeProps<WaysNode>) => (
 ));
 WaysNodeView.displayName = 'WaysNodeView';
 
-export const NODE_TYPES = { picture: PictureNodeView, thing: ThingNodeView, area: AreaNodeView, sight: SightNodeView, stop: StopNodeView, ways: WaysNodeView };
+export const NODE_TYPES = { picture: PictureNodeView, thing: ThingNodeView, area: AreaNodeView, sight: SightNodeView, stop: StopNodeView, ways: WaysNodeView, crowd: CrowdNodeView };

@@ -74,6 +74,7 @@ const ThingList = ({ view, onPick }: { view: MapView; onPick: (id: string) => vo
                 <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{thing.name}</span>
                 <span className="muted" style={{ fontSize: 11 }}>
                   {look?.here === false ? 'not now · ' : ''}
+                  {thing.kind === 'area' && thing.area.crowd ? `👥 ${view.crowds.get(thing.area.key)?.number ?? 0} · ` : ''}
                   {thing.x},{thing.y}
                 </span>
               </div>

@@ -1,5 +1,6 @@
 import { withStop, type StudioActivity, type StudioRound, type StudioRoundStop } from '@modelEntities/activity';
 import type { StudioCharacterPlace } from '@modelEntities/characterPlace';
+import type { StudioCrowd } from '@modelEntities/crowd';
 import { newPlacement, peopleFile, type StudioDirection, type StudioEventPlacement, type StudioEventPlacements, type StudioMapArea, type StudioMapRect, type StudioMapSpot } from '@modelEntities/eventPlacements';
 import { lineWordings, type StudioLine } from '@modelEntities/line';
 import type { StudioCondition } from '@modelEntities/worldLogic';
@@ -89,9 +90,9 @@ export const addSpot = (draft: MapDraft, map: string, tile: Tile, name = 'spot',
   draft.setFile(map, { spots: [...file.spots, spot], nextZone: file.nextZone + 1 });
   return zoneId('s', map, spot.key);
 };
-export const addArea = (draft: MapDraft, map: string, rects: StudioMapRect[], name = 'area') => {
+export const addArea = (draft: MapDraft, map: string, rects: StudioMapRect[], name = 'area', crowd?: StudioCrowd) => {
   const file = draft.file(map);
-  const area: StudioMapArea = { key: `a${file.nextZone}`, name: freeName(name, [...file.spots, ...file.areas].map((zone) => zone.name)), rects };
+  const area: StudioMapArea = { key: `a${file.nextZone}`, name: freeName(name, [...file.spots, ...file.areas].map((zone) => zone.name)), rects, ...(crowd && { crowd }) };
   draft.setFile(map, { areas: [...file.areas, area], nextZone: file.nextZone + 1 });
   return zoneId('a', map, area.key);
 };
@@ -283,7 +284,7 @@ export const pasteThings = (draft: MapDraft, map: string, clipboard: MapClipboar
         const at = move(rect);
         return { ...at, w: Math.min(rect.w, size.width - at.x), h: Math.min(rect.h, size.height - at.y) };
       });
-      return addArea(draft, map, rects, item.area.name);
+      return addArea(draft, map, rects, item.area.name, cloneEntity(item.area.crowd));
     }
     const file = draft.file(map);
     const ids = new Map(Object.keys(item.texts).map((id, i) => [Number(id), file.nextTextId + i]));

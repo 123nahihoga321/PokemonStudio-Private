@@ -9,11 +9,12 @@
 # clock.mjs: the hours of the day, exported too, and the clock a project is given when it is opened (H3.2a).
 # day_strip.tsx: somebody's day hour by hour, exported too, edges, problems of a day (H3.2b).
 # ways.tsx: from map to map, and "… is at …", exported too (H3.3).
+# crowds.tsx: people who fill an area, exported too (H3.4).
 # Last: the files of the removed Story events leave a project that is opened (story_retire.mjs).
 # One-time: npm i --no-save esbuild jsdom        Run from the repo root: sh custom/tests/render/run.sh
 cd "$(dirname "$0")" && ../../../node_modules/.bin/esbuild world_entry.tsx --bundle --platform=node --format=cjs --jsx=automatic --outfile=/tmp/world-render.cjs --alias:@src/GlobalStateProvider=./world_stub.tsx --external:jsdom --external:react --external:react-dom --external:styled-components --log-level=error \
   && node build_event.mjs && node build_event.mjs dialogue_entry.tsx /tmp/dialogue-render.cjs && node build_event.mjs quest_entry.tsx /tmp/quest-render.cjs && node build_event.mjs lines_entry.tsx /tmp/lines-render.cjs \
-  && node build_event.mjs scene_rows.tsx /tmp/scene-rows.cjs && node build_event.mjs scene_play.tsx /tmp/scene-play.cjs && node build_event.mjs scene_stage.tsx /tmp/scene-stage.cjs && node build_event.mjs scene_along.tsx /tmp/scene-along.cjs && node build_event.mjs scene_starts.tsx /tmp/scene-starts.cjs && node build_event.mjs scene_moments.tsx /tmp/scene-moments.cjs && node build_event.mjs every_start.tsx /tmp/every-start.cjs && node build_event.mjs linked_maps.tsx /tmp/linked-maps.cjs && node build_event.mjs elsewhere.tsx /tmp/elsewhere.cjs && node build_event.mjs together.tsx /tmp/together.cjs && node build_event.mjs day_strip.tsx /tmp/day-strip.cjs && node build_event.mjs ways.tsx /tmp/ways.cjs \
+  && node build_event.mjs scene_rows.tsx /tmp/scene-rows.cjs && node build_event.mjs scene_play.tsx /tmp/scene-play.cjs && node build_event.mjs scene_stage.tsx /tmp/scene-stage.cjs && node build_event.mjs scene_along.tsx /tmp/scene-along.cjs && node build_event.mjs scene_starts.tsx /tmp/scene-starts.cjs && node build_event.mjs scene_moments.tsx /tmp/scene-moments.cjs && node build_event.mjs every_start.tsx /tmp/every-start.cjs && node build_event.mjs linked_maps.tsx /tmp/linked-maps.cjs && node build_event.mjs elsewhere.tsx /tmp/elsewhere.cjs && node build_event.mjs together.tsx /tmp/together.cjs && node build_event.mjs day_strip.tsx /tmp/day-strip.cjs && node build_event.mjs ways.tsx /tmp/ways.cjs && node build_event.mjs crowds.tsx /tmp/crowds.cjs \
   && cd ../../.. && NODE_PATH=$PWD/node_modules node /tmp/world-render.cjs | grep -v deprecated \
   && rm -rf /tmp/verdia-studio-export && VERDIA_EXPORT=/tmp/verdia-studio-export NODE_PATH=$PWD/node_modules node /tmp/event-render.cjs | grep -v deprecated \
   && VERDIA_EXPORT=/tmp/verdia-studio-export NODE_PATH=$PWD/node_modules node /tmp/dialogue-render.cjs | grep -v deprecated \
@@ -25,4 +26,5 @@ cd "$(dirname "$0")" && ../../../node_modules/.bin/esbuild world_entry.tsx --bun
   && VERDIA_EXPORT=/tmp/verdia-studio-export node custom/tests/render/clock.mjs \
   && VERDIA_EXPORT=/tmp/verdia-studio-export NODE_PATH=$PWD/node_modules node /tmp/day-strip.cjs \
   && VERDIA_EXPORT=/tmp/verdia-studio-export NODE_PATH=$PWD/node_modules node /tmp/ways.cjs \
+  && VERDIA_EXPORT=/tmp/verdia-studio-export NODE_PATH=$PWD/node_modules node /tmp/crowds.cjs \
   && node custom/tests/render/story_retire.mjs

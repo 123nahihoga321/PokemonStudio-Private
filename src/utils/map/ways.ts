@@ -30,7 +30,7 @@ const SIDES: Record<StudioMapLinkCardinal, Direction> = { north: 8, east: 6, sou
 /** The parts of a map one can walk to and fro in, by number; 0: nobody can stand there */
 type Parts = { ground: Ground; at: (x: number, y: number) => number; beside: (tile: Tile) => number };
 const partsOfGround = new WeakMap<Ground, Parts>();
-const partsOf = (ground: Ground): Parts => {
+export const partsOf = (ground: Ground): Parts => {
   const known = partsOfGround.get(ground);
   if (known) return known;
   const { width, height } = ground;

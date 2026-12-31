@@ -12,9 +12,10 @@ import { lineProblems, memoryReferenceProblems } from '@utils/lines/lineProblems
 import { walkJson } from '@utils/quests/questDesign';
 import { asksBack } from '@utils/memory/situations';
 import { questReferenceProblems } from '@utils/quests/questProblems';
-import type { MapSize } from './mapEdits';
+import { zoneId, type MapSize } from './mapEdits';
 import { doorProblems, itemProblems, jobProblems, restThingProblems } from './jobProblems';
 import { activityProblems, placeProblems } from './activities';
+import { crowdLoad, crowdProblems } from './crowds';
 import { placeDayProblems, sameTime } from './dayProblems';
 import { isDoer, isStanding, isThing, isWall, type MapThing } from './mapThings';
 
@@ -34,16 +35,20 @@ export const mapProblems = (things: MapThing[], { projectData, map, size, data, 
 
   things.forEach((thing) => {
     const add = (problem: string, level: MapProblem['level'] = 'warning') => problems.push({ id: thing.id, text: problem, level });
-    const question = (condition: StudioCondition | null, label: string) => {
+    const question = (condition: StudioCondition | null, label: string, never = 'so they are never here') => {
       if (!condition) return;
       conditionProblems(condition, label).forEach((problem) => add(problem));
       memoryReferenceProblems(condition, data).forEach((problem) => add(problem));
       questReferenceProblems(condition, quests ?? {}).forEach((problem) => add(problem));
-      if (isNever(condition)) add(`${label}: can never be true, so they are never here.`);
+      if (isNever(condition)) add(`${label}: can never be true, ${never}.`);
     };
     if (thing.x >= size.width || thing.y >= size.height) add('Outside the map: the map became smaller in Tiled.');
     if (thing.kind === 'spot' || thing.kind === 'area') {
       names.set(thing.name, [...(names.get(thing.name) ?? []), thing]);
+      if (thing.kind === 'area') {
+        crowdProblems(projectData, map, thing.area, data, add);
+        thing.area.crowd?.numbers.forEach(({ count, when }) => question(when, `How many, ${count}`, 'so it never counts'));
+      }
       return;
     }
     if (!isStanding(thing)) return;
@@ -113,6 +118,8 @@ export const mapProblems = (things: MapThing[], { projectData, map, size, data, 
       if (other) problems.push({ id: one.id, text: `On the same tile as ${other.name}${sameTime(other, one, { projectData, data })}.`, level: 'warning' });
     });
   });
+  const load = crowdLoad(projectData, map, things.filter((thing) => thing.kind === 'person' || thing.kind === 'character').length);
+  if (load) problems.push({ id: zoneId('a', map.dbSymbol, load.key), text: load.text, level: 'warning' });
   names.forEach((group, name) => {
     if (group.length > 1) group.slice(1).forEach((thing) => problems.push({ id: thing.id, text: `Another one here has the same name (${name}).`, level: 'info' }));
   });

@@ -20,7 +20,7 @@ export type QuestUsage = {
   target?: string | number;
 };
 /** Where in the character, quest or map: a line, a stage or ending (node of the graph), someone or something on the map, an entry of Memory, a step of a scene */
-export type UsagePart = { line?: number; node?: string; thing?: number; uid?: number; block?: string };
+export type UsagePart = { line?: number; node?: string; thing?: number; uid?: number; block?: string; /** key of an area whose crowd asks (H3.4) */ zone?: string };
 /** One question about, or change of, something in Memory */
 export type MemoryUse = UsagePart & {
   source: QuestUsage['source'];
@@ -156,9 +156,11 @@ export const buildQuestUsage = ({ events, conversations, characters, characterTy
   Object.values(characters ?? {}).forEach((character) => speaks('character', character));
   Object.values(characterTypes ?? {}).forEach((type) => speaks('type', type));
   // who and what stands on maps: own lines, here when, doors, jobs (H2)
-  Object.values(eventPlacements ?? {}).forEach((file) =>
-    file.placements.forEach((placement) => scan(placement, add('map', file.dbSymbol), index.signalsSent, memory('map', file.dbSymbol, { thing: placement.uid }))),
-  );
+  Object.values(eventPlacements ?? {}).forEach((file) => {
+    file.placements.forEach((placement) => scan(placement, add('map', file.dbSymbol), index.signalsSent, memory('map', file.dbSymbol, { thing: placement.uid })));
+    // how many people are in a crowd (H3.4)
+    file.areas?.forEach((area) => area.crowd && scan(area.crowd, add('map', file.dbSymbol), index.signalsSent, memory('map', file.dbSymbol, { zone: area.key })));
+  });
   Object.values(shops ?? {}).forEach((shop) => scan(shop, add('shop', shop.dbSymbol), index.signalsSent, memory('shop', shop.dbSymbol)));
   Object.values(worldStates ?? {}).forEach((group) =>
     group.entries.forEach((entry) => {

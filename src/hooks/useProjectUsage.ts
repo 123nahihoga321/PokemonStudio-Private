@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useGlobalState, type ProjectData } from '@src/GlobalStateProvider';
+import { zoneId } from '@utils/map/mapEdits';
 import { buildQuestUsage, type MemoryUse, type QuestUsage, type QuestUsageIndex, type UsagePart } from '@utils/quests/questUsage';
 
 const INPUTS = ['events', 'conversations', 'characters', 'characterTypes', 'quests', 'eventPlacements', 'shops', 'worldStates', 'groups'] as const;
@@ -33,10 +34,10 @@ export const USAGE_SOURCES: Record<QuestUsage['source'], { title: string; path: 
 export const useOpenUsage = () => {
   const [, setState] = useGlobalState();
   const navigate = useNavigate();
-  return ({ source, name, line, node, thing, uid, block }: Pick<MemoryUse, 'source' | 'name' | keyof UsagePart>) => {
+  return ({ source, name, line, node, thing, uid, block, zone }: Pick<MemoryUse, 'source' | 'name' | keyof UsagePart>) => {
     const { selected, path } = USAGE_SOURCES[source];
     if (selected) setState((current) => ({ ...current, selectedDataIdentifier: { ...current.selectedDataIdentifier, [selected]: source === 'type' ? `@${name}` : name } }));
-    navigate(path, { state: { open: { name, line, node, thing, uid, block } } });
+    navigate(path, { state: { open: { name, line, node, thing, uid, block, ...(zone && { id: zoneId('a', name, zone) }) } } });
   };
 };
 

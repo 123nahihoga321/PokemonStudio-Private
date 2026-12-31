@@ -1,6 +1,6 @@
 # Loaded near the end of world_ways_test.rb (Habitat H3.3): ways from map to map and answers to "… is at …" as Studio works them out, in random worlds of six maps
 # (custom/tests/render/ways.tsx), against the game's own World::Ways::Network and World::Ways.is_at?
-worlds = JSON.parse(File.read("#{ARGV[3]}/ways.json"))
+worlds = JSON.parse(File.read("#{ARGV[3]}/worlds.json"))
 wrong = []
 ways = questions = 0
 older = $older_events

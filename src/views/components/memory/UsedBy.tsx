@@ -16,7 +16,7 @@ const SHOWN = 60;
 /** Where it is used, in words: "Doran, “We'll manage”", "The Debt, stage collect" */
 export const usePlaceNames = (data: WorldLogicData) => {
   const [{ projectData }] = useGlobalState();
-  return ({ source, name, line, node, thing }: MemoryUse): string => {
+  return ({ source, name, line, node, thing, zone }: MemoryUse): string => {
     const quote = (speaker: string, key: number) => {
       const words = data.lines(speaker).find((l) => l.key === key)?.text.split('\n')[0] ?? '';
       return words ? `“${words.length > 34 ? `${words.slice(0, 32)}…` : words}”` : `line ${key}`;
@@ -31,6 +31,7 @@ export const usePlaceNames = (data: WorldLogicData) => {
         return `${data.questName(name)}${node ? `, ${node.replace(':', ' ')}` : ''}`;
       case 'map': {
         const file = projectData.eventPlacements?.[name];
+        if (zone) return `${file ? data.mapName(file.mapId) : name}, the crowd in “${file?.areas.find(({ key }) => key === zone)?.name || zone}”`;
         const who = file?.placements.find((p) => p.uid === thing);
         const label = who && (who.who ? data.speakerName(who.who) : who.lines.length ? data.speakerName(placedKey(name, who.uid)) : who.event || 'thing');
         return `${file ? data.mapName(file.mapId) : name}${label ? `, ${label}` : ''}`;
@@ -50,7 +51,7 @@ const List = ({ title, none, uses, data }: { title: string; none: string; uses: 
   const rows = useMemo(() => {
     const places = new Map<string, { use: MemoryUse; what: Set<string> }>();
     uses.slice(0, SHOWN * 3).forEach((use) => {
-      const id = [use.source, use.name, use.line, use.node, use.thing, use.uid].join('|');
+      const id = [use.source, use.name, use.line, use.node, use.thing, use.uid, use.zone].join('|');
       const place = places.get(id) ?? { use, what: new Set<string>() };
       place.what.add(!use.what ? 'needs it on' : isEffect(use.what) ? describeEffect(use.what, data) : describeCondition(use.what, data));
       places.set(id, place);

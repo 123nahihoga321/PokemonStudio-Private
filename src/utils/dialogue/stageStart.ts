@@ -1,10 +1,12 @@
 import type { StudioExtra, StudioPoseBlock } from '@modelEntities/conversation';
-import { isPlacedKey, placedKey, splitPlacedKey } from '@modelEntities/eventPlacements';
+import { crowdKey, isCrowdKey, splitCrowdKey } from '@modelEntities/crowd';
+import { isPlacedKey, placedKey, splitPlacedKey, zoneSubject } from '@modelEntities/eventPlacements';
 import type { StudioDirection } from '@modelEntities/eventPlacements';
 import type { StudioMap } from '@modelEntities/map';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { answerIn, collectFacts, type Answer, type Fact, type Situation } from '@utils/lines/situation';
+import { crowdNumber, crowdsOf } from '@utils/map/crowds';
 import { activePlace, appearanceOf, isStanding, isThing, mapThings, neighbours, presenceConditions, withPlayer, type Look, type MapThing } from '@utils/map/mapThings';
 import { mapById } from '@utils/map/mapJobs';
 import { withSpot, type Tile } from '@utils/map/mapEdits';
@@ -40,6 +42,21 @@ export const stagePeople = (projectData: ProjectData, map: StudioMap, things: Ma
   return [...all.values()];
 };
 
+/**
+ * Examples of the people in the crowds of a map (H3.4), as the map view draws them: in the game they are somewhere else at each visit, so nobody has to walk round them
+ * here. The first of a kind is the one "Play this scene" and "the nearest sailor" can mean.
+ */
+export const crowdPeople = (projectData: ProjectData, map: StudioMap, data: WorldLogicData, holds: Answer): StagePerson[] =>
+  crowdsOf(projectData, map).flatMap(({ area, crowd, people }) => {
+    const place = zoneSubject(map.dbSymbol, area.key);
+    const known = new Set<string>();
+    return people.slice(0, crowdNumber(crowd, holds)).map(({ type, sprite, x, y, direction }, i): StagePerson => {
+      const key = known.has(type) ? `${place}#${i}` : crowdKey(place, type);
+      known.add(type);
+      return { key, name: data.speakerName(type), sprite, type, x, y, direction, kind: 'person', here: true, solid: false };
+    });
+  });
+
 /** What a moment of the story says about the people of any map */
 export type StoryMoment = {
   projectData: ProjectData;
@@ -57,7 +74,7 @@ const answersFor = ({ projectData, data, situation }: StoryMoment, things: MapTh
 export const peopleOn = (moment: StoryMoment, map: StudioMap): StagePerson[] => {
   const things = mapThings(moment.projectData, map, moment.data, moment.eventName);
   const holds = answersFor(moment, things, map);
-  return stagePeople(moment.projectData, map, things, new Map(things.map((thing) => [thing.id, appearanceOf(moment.projectData, thing, holds)])));
+  return [...stagePeople(moment.projectData, map, things, new Map(things.map((thing) => [thing.id, appearanceOf(moment.projectData, thing, holds)]))), ...crowdPeople(moment.projectData, map, moment.data, holds)];
 };
 
 /** Is somebody of the map beside this one on it too? One place near the border is enough, wherever they are now (World::Places.install_character) */
@@ -92,6 +109,11 @@ export const comesAlong = (moment: StoryMoment, who: string) => {
 /** Where somebody is at this moment, else their first place (World::ScenePlay.home_of) */
 export const homeOf = (moment: StoryMoment, who: string): (Step & { map: StudioMap }) | undefined => {
   const { projectData } = moment;
+  if (isCrowdKey(who)) {
+    const map = projectData.maps?.[splitCrowdKey(who)[0]];
+    const one = map && peopleOn(moment, map).find(({ key }) => key === who);
+    return one && { map, x: one.x, y: one.y, direction: one.direction };
+  }
   if (isPlacedKey(who)) {
     const [symbol, uid] = splitPlacedKey(who);
     const placement = projectData.eventPlacements?.[symbol]?.placements.find((one) => one.uid === uid);

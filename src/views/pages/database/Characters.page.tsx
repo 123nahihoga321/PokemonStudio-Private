@@ -349,7 +349,7 @@ const UsedByTab = ({ speaker }: { speaker: StudioNamedSpeaker }) => {
         path: '/world/view',
         field: 'map',
         names: Object.values(maps ?? {})
-          .filter((map) => (speaker.klass === 'Character' ? speaker.places.some((place) => place.map === map.id) : eventPlacements?.[map.dbSymbol]?.placements.some((p) => p.who === key)))
+          .filter((map) => (speaker.klass === 'Character' ? speaker.places.some((place) => place.map === map.id) : eventPlacements?.[map.dbSymbol]?.placements.some((p) => p.who === key) || eventPlacements?.[map.dbSymbol]?.areas.some((area) => area.crowd?.people.some(({ type }) => type === key))))
           .map((map) => map.dbSymbol as string),
       },
       {

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ACTIVITY_VALIDATOR } from './activity';
 import { POSITIVE_OR_ZERO_INT } from './common';
+import { CROWD_VALIDATOR } from './crowd';
 import { DB_SYMBOL_VALIDATOR } from './dbSymbol';
 import { EVENT_APPEARANCE_VALIDATOR, EVENT_STATE_MOVEMENT_VALIDATOR } from './event/event';
 import { JOB_VALIDATOR, THING_KINDS, type StudioThingKind } from './job';
@@ -61,7 +62,13 @@ export type StudioMapSpot = z.infer<typeof MAP_SPOT_VALIDATOR>;
 export const MAP_RECT_VALIDATOR = z.object({ x: POSITIVE_OR_ZERO_INT, y: POSITIVE_OR_ZERO_INT, w: z.number().int().positive(), h: z.number().int().positive() });
 export type StudioMapRect = z.infer<typeof MAP_RECT_VALIDATOR>;
 /** A named zone made of one or more rectangles */
-export const MAP_AREA_VALIDATOR = z.object({ key: z.string().min(1), name: z.string(), rects: z.array(MAP_RECT_VALIDATOR).min(1) });
+export const MAP_AREA_VALIDATOR = z.object({
+  key: z.string().min(1),
+  name: z.string(),
+  rects: z.array(MAP_RECT_VALIDATOR).min(1),
+  /** background people who fill it (H3.4) */
+  crowd: CROWD_VALIDATOR.optional(),
+});
 export type StudioMapArea = z.infer<typeof MAP_AREA_VALIDATOR>;
 
 export const EVENT_PLACEMENTS_VALIDATOR = z.object({

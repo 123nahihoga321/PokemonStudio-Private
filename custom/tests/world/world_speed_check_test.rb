@@ -45,7 +45,11 @@ end
 class Scene_Map
   attr_reader :spriteset
   def initialize = (@spriteset = Spriteset.new)
-  def update = $game_map.update
+  def update
+    $game_map.update
+    World::Paths.new_frame if World::Paths.respond_to?(:new_frame)
+    World::Routines.frame
+  end
 end
 module Pathfinding
   def self.add_request(character, target, *) = (@requests ||= []) << [character, target]
@@ -97,7 +101,7 @@ check('F8 does nothing outside debug mode', !SpeedCheck.running?)
 $debug = true
 frame.call(f8: true)
 check('F8 starts it: menu off, trainers do not look, the step shows', SpeedCheck.running? && $game_system.menu_disabled && $game_switches[Yuki::Sw::Env_Detection] &&
-      SpeedCheck.instance_variable_get(:@text).text.start_with?('Speed check 1/9'))
+      SpeedCheck.instance_variable_get(:@text).text.start_with?('Speed check 1/11'))
 frame.call(f8: true)
 check('holding F8 does not stop it', SpeedCheck.running?)
 steps = []
@@ -109,27 +113,35 @@ until !SpeedCheck.running? || steps.size > 20
     steps << index
     count << SpeedCheck.walkers.size
   end
-  if index == 4 && !$checked_spread
+  if index == 3 && !$checked_spread
     $checked_spread = true
     walkers = SpeedCheck.walkers
     check('200 walkers on walkable tiles, never on walls or on each other, with sprites, walking at random', walkers.size == 200 &&
           walkers.none? { |e| e.y == 10 && e.x < 39 } && walkers.map { |e| [e.x, e.y] }.uniq.size == 200 &&
           scene.spriteset.sprites.size == 201 && walkers.all? { |e| e.instance_variable_get(:@move_type) == 1 })
   end
-  if index == 5 && !$checked_near
+  if index == 4 && !$checked_near
     $checked_near = true
     check('on screen: the others went first, the new ones are around the player', SpeedCheck.walkers.size == 25 && scene.spriteset.sprites.size == 26 &&
           SpeedCheck.walkers.all? { |e| (e.x - 20).abs <= 9 && (e.y - 20).abs <= 6 })
   end
+  # people as Studio places them (H3.1, H3.4)
+  if index == 7
+    $on_rounds ||= SpeedCheck.walkers.to_h { |e| [e, []] }
+    $on_rounds.each { |e, way| way << [e.x, e.y] }
+  elsif index == 9 then $strolls = ($strolls || []) | SpeedCheck.walkers.map { |e| [e.x, e.y] }
+  end
 end
-check('nine steps, then it ends by itself', steps == (0..8).to_a && count == [0, 25, 50, 100, 200, 25, 50, 25, 50])
-check('walkers finding paths get far targets again and again', Pathfinding.requests.size >= 25 * 3 && Pathfinding.requests.map(&:last).uniq.size > 25)
+check('eleven steps, then it ends by itself', steps == (0..10).to_a && count == [0, 50, 100, 200, 25, 25, 50, 100, 100, 25, 50])
+check('a hundred on rounds: their own people of World::Routines, who all go from stop to stop', $on_rounds.size == 100 && $on_rounds.count { |e, way| e.is_a?(World::PlacedEvent) && way.uniq.size > 5 } > 90 && $on_rounds.values.flatten(1).none? { |x, y| y == 10 && x < 39 })
+check('in a crowd on the screen: they stroll there', $strolls.size > 40)
+check('nobody of them is left in World::Routines', World::Routines.people.empty?)
 check('afterwards: walkers and their sprites gone, menu and trainers as before, text gone',
       $game_map.events.keys.none? { |id| id >= SpeedCheck::FIRST_ID } && scene.spriteset.sprites.size == 1 && !$game_system.menu_disabled &&
       !$game_switches[Yuki::Sw::Env_Detection] && SpeedCheck.instance_variable_get(:@text).nil?)
 report = File.read('speed_check.txt')
 check('the report: map, size, a line per step with fps, slowest frames and game work', report.include?('Map 20: 40 x 30 tiles') &&
-      report.lines.grep(/fps \| frame/).size == 9 && report.include?('200 walking, whole map') && report =~ /60\.0 fps \| frame  16\.7 ms/ && report =~ /game work +\d+\.\d\d ms/)
+      report.lines.grep(/fps \| frame/).size == 11 && report.include?('200 walking, whole map') && report =~ /60\.0 fps \| frame  16\.7 ms/ && report =~ /game work +\d+\.\d\d ms/)
 SpeedCheck.results.each { |r| puts "  #{SpeedCheck.send(:line, r)}" }
 
 # a slow frame is seen as stutter

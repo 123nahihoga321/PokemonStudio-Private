@@ -90,6 +90,7 @@ const left = (jobs: StudioJob[], holds: Answer, place = '') => {
 /** Everything that decides who is on the map: here-when, the places of its characters (on other maps too), states of events */
 export const presenceConditions = (projectData: ProjectData, things: MapThing[]): (StudioCondition | null)[] =>
   things.flatMap((thing) => {
+    if (thing.kind === 'area') return (thing.area.crowd?.numbers ?? []).map(({ when }) => when); // H3.4
     if (thing.kind === 'character') {
       const places = thing.character.places.flatMap((place) => [place.when, leavesWhen(thing.character.behaviours, place.key) ?? null]);
       return companionsOf(projectData).has(thing.character.dbSymbol) ? [...places, withPlayer(thing.character)] : places;

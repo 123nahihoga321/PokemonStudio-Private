@@ -517,7 +517,7 @@ if ARGV.include?('bench')
 end
 
 # ---- Studio's ways ----------------------------------------------------------------------------------------------------------------------------------------
-if ARGV[3] && File.exist?("#{ARGV[3]}/ways.json") then require_relative 'ways_studio'
+if ARGV[3] && File.exist?("#{ARGV[3]}/worlds.json") then require_relative 'ways_studio'
 else puts 'SKIP the ways Studio found (run custom/tests/render/run.sh first)'
 end
 # what was made on the map view (custom/tests/map/ways.mjs): Tomas goes to the inn at 18:00 through the door that was drawn, and a villager comes when he is there

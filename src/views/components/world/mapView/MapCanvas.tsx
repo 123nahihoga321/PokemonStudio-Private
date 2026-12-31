@@ -13,6 +13,8 @@ import { MapDraft } from '@utils/map/mapDraft';
 import { isThing, isWall, jobsOfThing, neighbours, type MapThing } from '@utils/map/mapThings';
 import { sightTiles } from '@utils/map/mapJobs';
 import { jobOf } from '@modelEntities/job';
+import { newCrowd } from '@modelEntities/crowd';
+import { firstType } from './CrowdPart';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { NODE_TYPES, type MapNode, type WaysNode } from './MapNodes';
 import { TILE } from './Sprite';
@@ -27,7 +29,7 @@ export type AreaTool =
       /** adds the next rectangle to this area; empty = a new one */
       area?: string;
       /** what becomes of the rectangle instead (a guard's area: H2.2) */
-      use?: (draft: MapDraft, rect: StudioMapRect) => void;
+      use?: (draft: MapDraft, rect: StudioMapRect) => string | void;
       /** no rectangle: every click is the next stop of this person's round, until Esc (H3.1) */
       stopsOf?: string;
       /** no rectangle: the next click is a tile for this, once (H3.2b); say: what is being picked */
@@ -57,7 +59,7 @@ const DIRECTIONS = [2, 4, 6, 8] as const;
 const STEPS: Record<number, Tile> = { 2: { x: 0, y: 1 }, 4: { x: -1, y: 0 }, 6: { x: 1, y: 0 }, 8: { x: 0, y: -1 } };
 
 export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours, focus, onOpenEditor, onPickTarget, children }: Props) => {
-  const { map, size, things, old, showOld, looks, problems, selected, select, change, projectData, history } = view;
+  const { map, size, things, old, showOld, looks, crowds, problems, selected, select, change, projectData, history } = view;
   const [state] = useGlobalState();
   const flow = useReactFlow();
   const box = useRef<HTMLDivElement>(null);
@@ -102,7 +104,7 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
       if (thing.kind === 'area')
         return thing.area.rects.map((rect, index) => ({
           id: `${thing.id}/${index}`, type: 'area', position: { x: rect.x * TILE, y: rect.y * TILE }, width: rect.w * TILE, height: rect.h * TILE, zIndex: -1,
-          data: { thing, index, rect, onResize: (at: number, next: StudioMapRect) => onResize(thing.id, at, next) },
+          data: { thing, index, rect, onResize: (at: number, next: StudioMapRect) => onResize(thing.id, at, next), crowd: crowds.get(thing.area.key)?.number },
         }));
       const look = looks.get(thing.id);
       return [{
@@ -111,7 +113,13 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
       }];
     });
     return [...around.map((other) => picture(`near:${other.map.dbSymbol}`, other.map, other.rect, view.data.mapName(other.map.id))), picture('ground', map, { x: 0, y: 0, w: size.width, h: size.height }), ...thingNodes];
-  }, [things, old, showOld, looks, warnings, around, map, size, ready, version, onResize, view.data]);
+  }, [things, old, showOld, looks, crowds, warnings, around, map, size, ready, version, onResize, view.data]);
+  /** examples of the people in crowds: under everybody who is placed, those further down in front (H3.4) */
+  const pickedArea = view.current?.kind === 'area' ? view.current.area.key : undefined;
+  const filled = useMemo((): MapNode[] => [...crowds.values()].filter(({ number }) => number).map(({ area, people, number }) => ({
+    id: `crowd:${area.key}`, type: 'crowd', position: { x: 0, y: 0 }, width: size.width * TILE, height: size.height * TILE, zIndex: 0, selectable: false, draggable: false, focusable: false, deletable: false, style: { pointerEvents: 'none' },
+    data: { area: area.key, picked: area.key === pickedArea, people: people.slice(0, number).sort((a, b) => a.y - b.y) },
+  })), [crowds, size, pickedArea]);
   /** what the picked trainer sees */
   const sight = useMemo((): MapNode[] => {
     const thing = view.current;
@@ -146,7 +154,7 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
       })),
     ];
   }, [view.current, projectData, map, size]);
-  const redraw = useCallback(() => setNodes([...sight, ...round, ...drawn.map((node) => (selected.includes(nodeThing(node.id)) ? { ...node, selected: true } : node))]), [drawn, sight, round, selected, setNodes]);
+  const redraw = useCallback(() => setNodes([...sight, ...round, ...filled, ...drawn.map((node) => (selected.includes(nodeThing(node.id)) ? { ...node, selected: true } : node))]), [drawn, sight, round, filled, selected, setNodes]);
   useEffect(redraw, [redraw]);
 
   // a new map: all of it in view
@@ -390,7 +398,7 @@ export const MapCanvas = ({ view, ready, version, tool, setTool, showNeighbours,
         const point = flow.flowToScreenPosition({ x: tile.x * TILE, y: tile.y * TILE });
         return { x: point.x - (frame?.left ?? 0), y: point.y - (frame?.top ?? 0) };
       }} />}
-      {adding && <WhatGoesHere key={`${adding.tile.x},${adding.tile.y}`} view={view} tile={adding.tile} at={adding.at} onClose={() => setAdding(undefined)} onDrawArea={() => setTool({})} onPickTarget={onPickTarget} />}
+      {adding && <WhatGoesHere key={`${adding.tile.x},${adding.tile.y}`} view={view} tile={adding.tile} at={adding.at} onClose={() => setAdding(undefined)} onDrawArea={() => setTool({})} onDrawCrowd={() => setTool({ use: (draft, rect) => addArea(draft, map.dbSymbol, [rect], 'crowd', newCrowd(firstType(view))) })} onPickTarget={onPickTarget} />}
       <div ref={readout} className="muted" style={{ display: 'none', position: 'absolute', right: 8, bottom: 6, padding: '2px 6px', borderRadius: 4, background: 'rgba(0,0,0,.55)', pointerEvents: 'none', fontSize: 12 }} />
       {children}
     </div>

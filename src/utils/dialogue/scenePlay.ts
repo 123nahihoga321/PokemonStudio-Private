@@ -1,11 +1,13 @@
 import type { SceneBefore, StudioCheckpoint } from '@modelEntities/checkpoint';
 import { peopleIn, walkConversationBlocks, type StudioConversation, type StudioConversationBlock } from '@modelEntities/conversation';
-import { isPlacedKey, placedKey, splitPlacedKey, thingKind, type StudioEventPlacement, type StudioEventPlacements } from '@modelEntities/eventPlacements';
+import { crowdKey, isCrowdKey, splitCrowdKey } from '@modelEntities/crowd';
+import { isPlacedKey, placedKey, splitPlacedKey, thingKind, zoneSubject, type StudioEventPlacement, type StudioEventPlacements } from '@modelEntities/eventPlacements';
 import type { StudioEffect } from '@modelEntities/worldLogic';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { situationFor, situationOf } from '@utils/checkpoints/checkpointFacts';
 import { answerIn, collectFacts, type Situation } from '@utils/lines/situation';
+import { crowdConditions, crowdNumber } from '@utils/map/crowds';
 import { activePlace, presenceConditions, type MapThing } from '@utils/map/mapThings';
 import type { MemoryUse } from '@utils/quests/questUsage';
 import { findBlock, listAt, locate } from './blockTree';
@@ -47,8 +49,15 @@ export const peopleOf = (data: Data, names: WorldLogicData, key: string): SceneP
     const stands = !!data.characters?.[key]?.places.length || everyPlacement(data).some(({ placement }) => roleOf(data, placement) === key);
     return stands ? [{ who: key, name: names.speakerName(key), label: names.speakerName(key) }] : [];
   }
+  // one of a crowd (H3.4): whoever of them is nearest to its middle
+  const crowds = Object.values(data.eventPlacements ?? {}).flatMap((file) =>
+    file.areas.flatMap((area): ScenePerson[] => {
+      if (!area.crowd?.people.some(({ type }) => type === key)) return [];
+      return [{ who: crowdKey(zoneSubject(file.dbSymbol, area.key), key), name: names.speakerName(key), label: `${names.speakerName(key)}, one of the crowd in “${area.name || area.key}”, ${names.mapName(file.mapId)}` }];
+    }),
+  );
   // made with an event: it has no name of its own, so it cannot be told from the others
-  return everyPlacement(data).flatMap(({ file, placement }) => (placement.who === key ? [placed(file, placement)] : []));
+  return [...everyPlacement(data).flatMap(({ file, placement }) => (placement.who === key ? [placed(file, placement)] : [])), ...crowds];
 };
 
 /** Who plays a scene of World › Scenes when the player talks to them, through other scenes too */
@@ -143,6 +152,7 @@ const leave = (left: SceneBefore, block: StudioConversationBlock, conversations:
 
 /** The map somebody is on, when there is only one it can be */
 export const onlyMapOf = (data: Pick<Data, 'characters' | 'eventPlacements'>, who: string): number | undefined => {
+  if (isCrowdKey(who)) return data.eventPlacements?.[splitCrowdKey(who)[0]]?.mapId;
   if (isPlacedKey(who)) return data.eventPlacements?.[splitPlacedKey(who)[0]]?.mapId;
   const maps = new Set(data.characters?.[who]?.places.map((place) => place.map));
   return maps.size === 1 ? [...maps][0] : undefined;
@@ -184,6 +194,14 @@ export const hasParty = (checkpoint: StudioCheckpoint | undefined, changes: Situ
 
 /** Is someone on a map at that moment? undefined: that is up to luck or a script */
 export const isAround = (data: ProjectData, names: WorldLogicData, who: string, checkpoint: StudioCheckpoint | undefined, changes: Situation = {}): boolean | undefined => {
+  if (isCrowdKey(who)) {
+    const [map, key] = splitCrowdKey(who);
+    const area = data.eventPlacements?.[map]?.areas.find((one) => one.key === key);
+    if (!area?.crowd) return undefined;
+    const asked = collectFacts(crowdConditions(area), names, data.quests ?? {});
+    if (asked.some(({ id }) => /^(chance|script|map|inside)(:|$)/.test(id))) return undefined;
+    return crowdNumber(area.crowd, answerIn({ ...situationFor(checkpoint, asked, () => [], names.hours), ...changes }, asked, names)) > 0;
+  }
   const character = isPlacedKey(who) ? undefined : data.characters?.[who];
   const [symbol, uid] = isPlacedKey(who) ? splitPlacedKey(who) : ['', 0];
   const placement = data.eventPlacements?.[symbol]?.placements.find((one) => one.uid === uid);

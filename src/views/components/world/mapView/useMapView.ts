@@ -17,6 +17,7 @@ import { MapDraft } from '@utils/map/mapDraft';
 import { mapProblems } from '@utils/map/mapProblems';
 import { appearanceOf, jobConditions, mapSize, mapThings, presenceConditions, type DoorThing, type MapThing } from '@utils/map/mapThings';
 import { arrivalOf } from '@utils/map/mapJobs';
+import { crowdNumber, crowdsOf, type CrowdHere } from '@utils/map/crowds';
 import { placeId, placementId } from '@utils/map/mapEdits';
 import type { DaySource, PlacesEdit } from '@utils/map/dayStrip';
 import type { StudioCharacter } from '@modelEntities/character';
@@ -136,6 +137,14 @@ export const useMapView = (map: StudioMap, moment: string = map.dbSymbol) => {
     if (seen.current?.text !== as) seen.current = { text: as, looks: new Map(now) };
     return seen.current.looks;
   }, [things, old, projectData, holds]);
+  // crowds (H3.4): an example of who is there, and how many of them now. Only the number changes with the hour
+  const crowdAreas = projectData.eventPlacements?.[map.dbSymbol]?.areas;
+  const filled = useMemo(() => (crowdAreas?.some(({ crowd }) => crowd) ? crowdsOf(projectData, map) : []), [crowdAreas && projectData.eventPlacements, projectData.characters, projectData.characterTypes, map]); // eslint-disable-line react-hooks/exhaustive-deps
+  const numbers = filled.map(({ crowd }) => crowdNumber(crowd, holds)).join();
+  const crowds = useMemo(() => {
+    const counts = numbers.split(',').map(Number);
+    return new Map(filled.map((one, i): [string, CrowdHere] => [one.area.key, { ...one, number: counts[i] }]));
+  }, [filled, numbers]);
   const problems = useMemo(() => mapProblems(things, { projectData, map, size, data, text }), [things, projectData, map, size, data, text]);
 
   // things that are gone (deleted, undone) leave the selection. One that was just made is selected before the project with it arrives here
@@ -170,7 +179,7 @@ export const useMapView = (map: StudioMap, moment: string = map.dbSymbol) => {
   );
 
   return {
-    map, size, data, text, eventName, trainerClass, things, old, byId, current, looks, problems, holds, facts, situation, history, change, checkpoints, base, playFrom,
+    map, size, data, text, eventName, trainerClass, things, old, byId, current, looks, crowds, problems, holds, facts, situation, history, change, checkpoints, base, playFrom,
     /** what was changed on top of the checkpoint, each value said for whoever it is kept for */
     changes: () => settledFacts(changes, owners),
     projectData,
