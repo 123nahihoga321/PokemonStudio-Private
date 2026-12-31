@@ -9,7 +9,7 @@ import { ALWAYS, CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR } from './worldLogic
 
 export const WORLD_STATE_TYPES = ['flag', 'number', 'choice', 'reference', 'text', 'situation', 'fact', 'moment'] as const;
 export type StudioWorldStateType = (typeof WORLD_STATE_TYPES)[number];
-export const WORLD_STATE_SCOPES = ['global', 'event', 'character', 'map', 'quest'] as const;
+export const WORLD_STATE_SCOPES = ['global', 'event', 'character', 'map', 'quest', 'pokemon'] as const;
 export type StudioWorldStateScope = (typeof WORLD_STATE_SCOPES)[number];
 export const WORLD_STATE_REF_KINDS = ['character', 'map', 'item', 'creature', 'quest', 'trainer'] as const;
 export type StudioWorldStateRefKind = (typeof WORLD_STATE_REF_KINDS)[number];

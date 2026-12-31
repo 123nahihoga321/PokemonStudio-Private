@@ -28,16 +28,16 @@ const FILTERS: [Filter, string, string][] = [
   ['recorded', 'Recorded', 'What the game remembers by itself'],
   ['problems', 'Problems', ''],
 ];
-const NEW_IN: Record<Filter, readonly MemoryKind[]> = { things: MEMORY_KINDS.filter((kind) => !['meter', 'situation', 'fact', 'moment'].includes(kind)), meters: ['meter'], facts: ['fact'], situations: ['situation'], pokemon: ['moment'], recorded: [], problems: [] };
+const NEW_IN: Record<Filter, readonly MemoryKind[]> = { things: MEMORY_KINDS.filter((kind) => !['meter', 'situation', 'fact', 'moment'].includes(kind)), meters: ['meter'], facts: ['fact'], situations: ['situation'], pokemon: ['moment', 'flag', 'number', 'meter', 'choice', 'text'], recorded: [], problems: [] };
 const HINTS: Partial<Record<Filter, string>> = {
   things: 'Something the story needs to remember that the game does not record by itself: “the collector was paid”.',
   meters: 'A number with names: a debt that is Clear, Owing or Pressed; a trust that is Cold or Close.',
   facts: 'Something the player can find out: “the rebels meet at the old mill”. It is written in the journal, lines can ask who knows it, and telling it to someone is a choice.',
   situations: 'A When you need in several places, under one name: “the harbour is under attack”. It can also do something when it becomes true.',
-  pokemon: 'A moment of your story that a Pokémon can have lived through: “was there the night the camp burned”.',
+  pokemon: 'A moment of your story that a Pokémon can have lived through: “was there the night the camp burned”. And values each Pokémon has for itself: “wary of people”.',
 };
 
-const filterOf = ({ entry }: WorldStateRow): Filter => (entry.type === 'situation' ? 'situations' : entry.type === 'fact' ? 'facts' : entry.type === 'moment' ? 'pokemon' : entry.meter ? 'meters' : 'things');
+const filterOf = ({ entry }: WorldStateRow): Filter => (entry.scope === 'pokemon' ? 'pokemon' : entry.type === 'situation' ? 'situations' : entry.type === 'fact' ? 'facts' : entry.type === 'moment' ? 'pokemon' : entry.meter ? 'meters' : 'things');
 type Item = { kind: 'folder'; folder: string; count: number } | { kind: 'row'; row: WorldStateRow } | { kind: 'memory'; key: string; label: string };
 
 /** What was open last, for coming back from a line or a quest */
@@ -54,7 +54,9 @@ const Memory = () => {
   const [opened, setOpened] = useState(lastOpened);
   const [query, setQuery] = useState('');
   const [closed, setClosed] = useState<Record<string, boolean>>({});
-  const { filter } = opened;
+  // what is kept for each Pokémon from now on, or was made a meter, is under another heading: that one is shown with it
+  const current = opened.uid === undefined ? undefined : data.row(opened.uid);
+  const filter = current && opened.filter !== 'recorded' && opened.filter !== 'problems' ? filterOf(current) : opened.filter;
   useEffect(() => void (lastOpened = opened), [opened]);
 
   const shownInTexts = useMemo(() => statesInTexts(projectText), [projectText]);
@@ -100,11 +102,11 @@ const Memory = () => {
       .flatMap(([folder, list]): Item[] => [{ kind: 'folder', folder, count: list.length }, ...(closed[folder] ? [] : list.map((row): Item => ({ kind: 'row', row })))]);
   }, [filter, query, all, closed, usage, data]);
 
-  const row = opened.uid === undefined ? undefined : data.row(opened.uid);
+  const row = current;
   const make = (kind: MemoryKind, name: string) => {
-    const { uid } = edits.create({ kind, name });
+    const { uid } = edits.create({ kind, name, ...(filter === 'pokemon' && { scope: 'pokemon' }) });
     setQuery('');
-    setOpened({ filter: kind === 'meter' ? 'meters' : kind === 'situation' ? 'situations' : kind === 'fact' ? 'facts' : kind === 'moment' ? 'pokemon' : 'things', uid });
+    setOpened({ filter: filter === 'pokemon' ? filter : kind === 'meter' ? 'meters' : kind === 'situation' ? 'situations' : kind === 'fact' ? 'facts' : kind === 'moment' ? 'pokemon' : 'things', uid });
   };
 
   return (
@@ -206,11 +208,11 @@ const NewEntry = ({ kinds, onMake }: { kinds: readonly MemoryKind[]; onMake: (ki
   };
   return (
     <div>
-      <input aria-label="New name" placeholder={`New ${kinds.length === 1 ? KIND_NAMES[kinds[0]] : 'thing'}: type its name`} value={name} style={{ width: '100%', boxSizing: 'border-box' }} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && make(kinds[0])} />
+      <input aria-label="New name" placeholder={`New ${kinds.length === 1 ? KIND_NAMES[kinds[0]] : kinds[0] === 'moment' ? 'moment or value' : 'thing'}: type its name`} value={name} style={{ width: '100%', boxSizing: 'border-box' }} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && make(kinds[0])} />
       {label && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
           {kinds.map((kind) => (
-            <button key={kind} type="button" className={kinds.length === 1 ? 'primary' : undefined} onClick={() => make(kind)}>
+            <button key={kind} type="button" title={kinds[0] === 'moment' && kind !== 'moment' ? 'Kept for each Pokémon' : undefined} className={kinds.length === 1 ? 'primary' : undefined} onClick={() => make(kind)}>
               ＋ {KIND_NAMES[kind]}
             </button>
           ))}

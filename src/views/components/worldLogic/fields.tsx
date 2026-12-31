@@ -2,6 +2,7 @@ import React, { useId } from 'react';
 import type { z } from 'zod';
 import type { StudioWorldStateEntry, StudioWorldStateScope } from '@modelEntities/worldState';
 import { PickSelect, type PickOption } from './PickSelect';
+import { WHO_LABELS } from '@utils/memory/pokemonQuestions';
 
 type StateValue = boolean | number | string | (boolean | number | string)[];
 
@@ -73,12 +74,14 @@ const OWNER_HINT: Record<StudioWorldStateScope, string> = {
   character: 'this character, or a character db_symbol',
   map: 'this map, or a map id',
   quest: 'this quest, or a quest db_symbol',
+  pokemon: 'the Pokémon a When found last, everybody in the party, or the first in it',
 };
 
 type OwnerNames = { speakers: { key: string; name: string }[]; maps: { id: number; label: string }[]; quests: string[]; questName: (symbol: string) => string };
 const ownerOptions = (scope: StudioWorldStateScope, data: OwnerNames): PickOption[] | undefined => {
   if (scope === 'character') return data.speakers.filter(({ key }) => !key.startsWith('@')).map(({ key, name }) => ({ id: key, label: name }));
   if (scope === 'map') return data.maps.map(({ id, label }) => ({ id: String(id), label }));
+  if (scope === 'pokemon') return [{ id: 'party', label: WHO_LABELS.all }, { id: 'first', label: WHO_LABELS.first }];
   if (scope === 'quest') return data.quests.map((id) => ({ id, label: data.questName(id) }));
   return undefined;
 };
@@ -100,7 +103,7 @@ export const OwnerInput = ({
     const picked = value === undefined || value === 'this' ? '' : String(value);
     return (
       <span className="muted" title={OWNER_HINT[scope]}>
-        of <PickSelect label="Owner" none={`this ${scope}`} options={known} value={picked} onChange={(id) => onChange(!id ? undefined : scope === 'map' ? Number(id) : id)} />
+        of <PickSelect label="Owner" none={scope === 'pokemon' ? WHO_LABELS.chosen : `this ${scope}`} options={known} value={picked} onChange={(id) => onChange(!id ? undefined : scope === 'map' ? Number(id) : id)} />
       </span>
     );
   }

@@ -6,6 +6,7 @@ import { FactControl } from '@components/lines/WhyPanel';
 import { PartyEditor } from '@components/checkpoints/PartyEditor';
 import { askConfirm } from '@components/worldLogic/askConfirm';
 import { ConditionEditor, conditionProblems } from '@components/worldLogic/ConditionEditor';
+import { NobodyChosen } from '@components/worldLogic/PokemonQuestion';
 import { NumberField } from '@components/worldLogic/fields';
 import { PickSelect } from '@components/worldLogic/PickSelect';
 import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
@@ -301,8 +302,10 @@ const AddFacts = ({ data, onAdd }: { data: WorldLogicData; onAdd: (ids: string[]
   return (
     <div style={{ background: 'var(--field)', borderRadius: 8, padding: 8 }} aria-label="Add facts">
       <div className="muted">Pick what to set, as in a When. Its value is chosen afterwards.</div>
-      <ConditionEditor value={draft} onChange={setDraft} data={data} unnamed />
-      {fits.length < ids.length && <div className="warn">Luck, scripts and the map can't be set.</div>}
+      <NobodyChosen.Provider value>
+        <ConditionEditor value={draft} onChange={setDraft} data={data} unnamed />
+      </NobodyChosen.Provider>
+      {fits.length < ids.length && <div className="warn">Luck, scripts, the map and “the chosen one” can't be set.</div>}
       {missing && <div className="warn">Say whose value, or who: there is no “this” in a checkpoint.</div>}
       <div style={{ ...row, justifyContent: 'flex-end' }}>
         <button type="button" onClick={() => setDraft(undefined)}>

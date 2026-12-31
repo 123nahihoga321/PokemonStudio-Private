@@ -7,7 +7,7 @@ import type { WorldLogicData } from './worldLogicData';
 
 // Pokémon in a Then (P1.1): "[everybody in the party] will remember [The night the camp burned]", and a Pokémon that is given with a past
 
-export const MOMENT_FOR_LABELS: Record<StudioMomentFor, string> = { party: 'everybody in the party', first: 'the first in the party' };
+export const MOMENT_FOR_LABELS: Record<StudioMomentFor, string> = { party: 'everybody in the party', first: 'the first in the party', chosen: 'the chosen one' };
 
 export const MomentChange = ({ value, onChange, data }: { value: Extract<StudioEffect, { kind: 'moment' }>; onChange: (value: StudioEffect) => void; data: WorldLogicData }) => (
   <>
@@ -20,7 +20,7 @@ export const MomentChange = ({ value, onChange, data }: { value: Extract<StudioE
     </select>
     will remember
     <StatePicker rows={data.moments} types={['moment']} value={value.uid} onChange={(uid) => onChange({ ...value, uid })} />
-    <span className="muted">once; eggs do not</span>
+    <span className="muted">{value.who === 'chosen' ? 'the Pokémon a When found last' : 'once; eggs do not'}</span>
   </>
 );
 

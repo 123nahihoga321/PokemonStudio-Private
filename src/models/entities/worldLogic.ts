@@ -1,22 +1,19 @@
 import { z } from 'zod';
+import { BAND_OPS, COMPARE_OPS, POKEMON_ASK_VALIDATOR, POKEMON_WHO, STATE_OPS, STATE_VALUE } from './pokemonAsk';
 
 // Shared condition and effect JSON (milestone 1). Every system uses these from milestone 2 on: event states, dialogue,
 // quests, schedules, shops, encounters. Runtime: World::Conditions / World::Effects in the PSDK fork.
 
-export const STATE_OPS = ['is', 'eq', 'ne', 'gt', 'ge', 'lt', 'le', 'in'] as const;
+export { BAND_OPS, COMPARE_OPS, STATE_OPS };
 export type StudioStateOp = (typeof STATE_OPS)[number];
-/** Questions about the band of a meter (H4.2); their value is the band's key, so its limits can move */
-export const BAND_OPS = ['band_is', 'band_ge', 'band_le'] as const;
 export type StudioBandOp = (typeof BAND_OPS)[number];
 export const isBandOp = (op: string): op is StudioBandOp => (BAND_OPS as readonly string[]).includes(op);
-export const COMPARE_OPS = ['eq', 'ne', 'gt', 'ge', 'lt', 'le'] as const;
 /** at_stage and ended_with (milestone 4) also name a stage or an ending */
 export const QUEST_CONDITION_STATES = [
   'not_started', 'available', 'active', 'at_stage', 'finished', 'ended_with', 'unrewarded', 'rewarded', 'failed',
 ] as const;
 export const QUEST_EFFECT_ACTIONS = ['start', 'stage', 'objective', 'count', 'reveal', 'finish', 'fail', 'reward', 'restart'] as const;
 
-const STATE_VALUE = z.union([z.boolean(), z.number(), z.string()]);
 const OWNER = z.union([z.literal('this'), z.string(), z.number(), z.array(z.number())]).optional();
 /** Times of day (PSDK's day/night switches), weather and memory words (Habitat H1); runtime: World::Memory */
 export const PERIODS = ['morning', 'day', 'evening', 'night'] as const;
@@ -54,7 +51,14 @@ export const CONDITION_LEAF_VALIDATOR = z.discriminatedUnion('kind', [
   // objectives have a key that never changes since milestone 4; the position is what older quests and files use
   z.object({ kind: z.literal('objective'), quest: z.string(), key: z.string().optional(), index: z.number().int().nonnegative().optional() }),
   z.object({ kind: z.literal('item'), item: z.string(), count: z.number().int().nonnegative(), op: z.enum(COMPARE_OPS).optional() }),
-  z.object({ kind: z.literal('pokemon'), pokemon: z.string(), form: z.number().int().nonnegative().optional() }),
+  // "A Pokémon…" (P1.2): every row is about the same one. pokemon and form instead of asks: how "in the party" was saved before. Read it with questionOf
+  z.object({
+    kind: z.literal('pokemon'),
+    pokemon: z.string().optional(),
+    form: z.number().int().nonnegative().optional(),
+    who: z.enum(POKEMON_WHO).optional(),
+    asks: z.array(POKEMON_ASK_VALIDATOR).optional(),
+  }),
   z.object({ kind: z.literal('badge'), badge: z.number().int().min(1).max(8), region: z.number().int().positive().optional() }),
   z.object({ kind: z.literal('money'), op: z.enum(COMPARE_OPS), value: z.number().int() }),
   z.object({ kind: z.literal('time'), range: TIME_RANGE }),
@@ -97,7 +101,8 @@ export const NO_ENTRY = 999_999_999;
 /** The condition that is always true */
 export const ALWAYS: StudioCondition = { all: [] };
 
-export const MOMENT_FOR = ['party', 'first'] as const;
+/** chosen (P1.2): the Pokémon a When found last */
+export const MOMENT_FOR = ['party', 'first', 'chosen'] as const;
 export type StudioMomentFor = (typeof MOMENT_FOR)[number];
 
 export const EFFECT_VALIDATOR = z.discriminatedUnion('kind', [
@@ -110,7 +115,7 @@ export const EFFECT_VALIDATOR = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('money'), amount: z.number().int() }),
   // nickname, past (P1.1): what it is called, and moments (uids) it lived through before the player knew it
   z.object({ kind: z.literal('give_pokemon'), pokemon: z.string(), level: z.number().int().min(1).max(1000), shiny: z.boolean().optional(), nickname: z.string().optional(), past: z.array(z.number().int().positive()).optional() }),
-  // "it will remember this" (P1.1): a moment of Memory; who: everybody in the party, or the first in it
+  // "it will remember this" (P1.1): a moment of Memory; who: everybody in the party, the first in it, or the chosen one
   z.object({ kind: z.literal('moment'), uid: z.number().int().positive(), who: z.enum(MOMENT_FOR).default('party') }),
   z.object({
     kind: z.literal('quest'),
@@ -167,7 +172,7 @@ export const newConditionLeaf = (kind: StudioConditionLeafKind, firstUid = 1): S
     case 'item':
       return { kind, item: '', count: 1 };
     case 'pokemon':
-      return { kind, pokemon: '' };
+      return { kind, who: 'one', asks: [{ ask: 'species', pokemon: '' }] };
     case 'badge':
       return { kind, badge: 1 };
     case 'money':

@@ -6,6 +6,7 @@ import { bandIndex, type StudioWorldStateEntry } from '@modelEntities/worldState
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { describeCondition } from '@components/world/event/commands/world/worldCommandSummary';
 import { describeMemoryKey, memoryKey, ON_ARRIVAL } from '@utils/memory/memoryThings';
+import { describePokemon, pokemonFactId, speciesAsked } from '@utils/memory/pokemonQuestions';
 import { expandCondition, isWhere } from '@utils/memory/situations';
 
 // A made-up moment of the game for the Why? panel: only the facts some line asks about, each starting as in a new game.
@@ -46,7 +47,7 @@ export const factId = (leaf: StudioConditionLeaf): string => {
     case 'item':
       return `item:${leaf.item}`;
     case 'pokemon':
-      return `pokemon:${leaf.pokemon}:${leaf.form ?? ''}`;
+      return pokemonFactId(leaf);
     case 'badge':
       return `badge:${leaf.region ?? 1}:${leaf.badge}`;
     case 'chance':
@@ -126,8 +127,10 @@ const describeFact = (leaf: StudioConditionLeaf, data: WorldLogicData, quests: R
       return { id, group: 'Quests', label: describeCondition(leaf, data), start: false, control: yesNo };
     case 'item':
       return { id, group: 'Player', label: `${leaf.item || '?'} in the bag`, start: 0, control: { type: 'number', min: 0 } };
-    case 'pokemon':
-      return { id, group: 'Player', label: `${leaf.pokemon || '?'} in the party`, start: false, control: yesNo };
+    case 'pokemon': {
+      const species = speciesAsked(leaf);
+      return { id, group: 'Player', label: species ? `${species.pokemon || '?'} in the party` : describePokemon(leaf, data), start: false, control: yesNo };
+    }
     case 'badge':
       return { id, group: 'Player', label: `badge ${leaf.badge}`, start: false, control: yesNo };
     case 'money':

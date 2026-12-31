@@ -3,6 +3,7 @@ import { canBePart, EVERYONE, innerLists, peopleIn, walkConversationBlocks, type
 import type { ProjectData } from '@src/GlobalStateProvider';
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
+import { asksForChosen, mayFind, saysChosen } from '@utils/memory/pokemonQuestions';
 import { looksUnread } from './conversationScript';
 import { sceneMoments } from './sceneMoments';
 import { headingWords } from './sceneRows';
@@ -23,6 +24,35 @@ const playsAgain = (scene: string, from: string, scenes: Record<string, StudioCo
   return found;
 };
 
+/** Text ids a scene says */
+const wordsOf = (blocks: StudioConversationBlock[]) => {
+  const ids: number[] = [];
+  walkConversationBlocks(blocks, (block) => {
+    if (block.kind === 'line') ids.push(block.text);
+    if (block.kind === 'choice') ids.push(...block.options.map((option) => option.text));
+  });
+  return ids;
+};
+/** Entries kept for each Pokémon (P1.2) */
+const keptIn = (worldStates: SceneSurroundings['worldStates']) => {
+  const kept = new Set(Object.values(worldStates ?? {}).flatMap(({ entries }) => entries.filter(({ scope }) => scope === 'pokemon').map(({ uid }) => uid)));
+  return (uid: number) => kept.has(uid);
+};
+/** A scene of World › Scenes is about "the chosen one": does anything that plays it, or a question in it, find a Pokémon? A scene of a line is checked with its line */
+const nobodyFindsOne = (scene: StudioConversation, text: (id: number) => string, characters: Record<string, StudioCharacter>, around: SceneSurroundings): boolean => {
+  if (!asksForChosen(scene.blocks, keptIn(around.worldStates)) && !wordsOf(scene.blocks).some((id) => saysChosen(text(id)))) return false;
+  if (mayFind(scene.blocks) || !around.conversations?.[scene.dbSymbol]) return false;
+  const playsIt = new RegExp(`"(conversation|scene)":"${scene.dbSymbol}"`);
+  const parts: unknown[] = [
+    ...[...Object.values(characters), ...Object.values(around.characterTypes ?? {})].flatMap(({ lines }) => lines),
+    ...Object.values(around.eventPlacements ?? {}).flatMap(({ placements }) => placements),
+    ...Object.values(around.conversations),
+    ...Object.values(around.events ?? {}),
+    ...Object.values(around.worldStates ?? {}).flatMap(({ entries }) => entries),
+  ];
+  return !parts.some((part) => part !== scene && playsIt.test(JSON.stringify(part)) && mayFind(part));
+};
+
 /** What would not work or show oddly in the game (shown in the scene's Problems section) */
 export const conversationProblems = (
   conversation: StudioConversation,
@@ -37,6 +67,7 @@ export const conversationProblems = (
   });
   labels.forEach((count, label) => count > 1 && problems.push({ text: `The heading “${headingWords(label)}” (#${label}) is used ${count} times: “back to” goes to the first one.` }));
   if (!conversation.blocks.length) problems.push({ text: EMPTY_CONVERSATION });
+  if (nobodyFindsOne(conversation, text, characters, around)) problems.push({ text: 'It is about the chosen Pokémon, but nothing that plays it asks for one: ask “A Pokémon… › one in the party” in the When of the line, or in an “if” of the scene.' });
   if (conversation.character && !characters[conversation.character]) problems.push({ text: `Main character ${conversation.character} does not exist.` });
 
   const unreachable = (list: StudioConversationBlock[]) => {

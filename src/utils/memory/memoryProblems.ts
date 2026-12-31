@@ -9,6 +9,7 @@ import { questReferenceProblems } from '@utils/quests/questProblems';
 import type { MemoryUse, QuestUsageIndex } from '@utils/quests/questUsage';
 import { worldStateProblems } from '@utils/worldState/worldStateUtils';
 import { asLines, MANY_TOLD, withExamples } from './pokemonMoments';
+import { findsOne, nobodyIsChosen } from './pokemonQuestions';
 import { canBe } from './reachable';
 import { readStart } from './sceneStarts';
 import { leadsTo, situationProblem } from './situations';
@@ -53,6 +54,8 @@ const meterProblems = (entry: StudioWorldStateEntry, uses: MemoryUse[], data: Wo
     if (i && entry.min !== undefined && band.from <= entry.min) add(`${bands[i - 1].name} is never reached: ${band.name} already begins at the lowest value.`);
   });
   if (entry.scope !== 'character' && meter.bands.some((band) => nobodyIsTold(band.then))) add('The Then of a band is about “this person”, but nobody is talking then: say who.');
+  if (entry.scope !== 'pokemon' && meter.bands.some((band) => nobodyIsChosen(band.then, data))) add('The Then of a band is about the chosen Pokémon, but none is chosen then: say “everybody” or “the first in the party”.');
+  if (entry.scope === 'pokemon' && meter.daily) add('It is kept for each Pokémon: a change per day does nothing there yet.');
   meter.bands.forEach((band) => effectProblems(band.then).forEach((problem) => add(`Then of a band: ${problem}`)));
   const { daily, show } = meter;
   if (daily?.when) conditionProblems(daily.when, 'each day, only while').forEach((problem) => add(problem));
@@ -72,8 +75,9 @@ const meterProblems = (entry: StudioWorldStateEntry, uses: MemoryUse[], data: Wo
 /** Nobody is talking when these run, so "this person" is nobody */
 const nobodyIsTold = (effects: StudioEffect[]) => effects.some((effect) => (effect.kind === 'companion' || (effect.kind === 'fact' && (effect.do === 'tell' || effect.do === 'learn'))) && (!effect.who || effect.who === 'this'));
 
-const factProblems = (entry: StudioWorldStateEntry, uses: MemoryUse[], outside: boolean, text: (id: number | null) => string, add: (text: string, level?: MemoryProblem['level']) => void) => {
+const factProblems = (entry: StudioWorldStateEntry, uses: MemoryUse[], outside: boolean, text: (id: number | null) => string, data: WorldLogicData, add: (text: string, level?: MemoryProblem['level']) => void) => {
   const { show, heard, knownBy } = entry.fact ?? NEW_FACT;
+  if (nobodyIsChosen(entry.then ?? [], data)) add('Its Then is about the chosen Pokémon, but none is chosen then: say “everybody” or “the first in the party”.');
   effectProblems(entry.then ?? []).forEach((problem) => add(problem));
   if (show.when && show.see === 'when') conditionProblems(show.when, 'the player sees it while').forEach((problem) => add(problem));
   const asked = new Set(uses.flatMap(({ what }) => (what?.kind === 'fact' && 'ask' in what ? [what.ask] : [])));
@@ -96,7 +100,10 @@ const momentProblems = (entry: StudioWorldStateEntry, uses: MemoryUse[], outside
   const { see, text: id } = entry.moment ?? NEW_MOMENT;
   const sentence = text(id).trim() || entry.label?.trim() || entry.key;
   if (see && asLines(withExamples(sentence)).length > 1) add('Its sentence is long: on the page it takes a second line.', 'info');
-  if (!uses.length && !outside) add('No Pokémon ever gets it: give a line or scene the Then “it will remember this”.', 'info');
+  const given = uses.some(({ kind }) => kind === 'changes');
+  const asked = uses.some(({ kind }) => kind === 'reads');
+  if (!given && !outside) add(`${asked ? 'Something asks for it, but no' : 'No'} Pokémon ever gets it: give a line or scene the Then “it will remember this”.`, asked ? 'warning' : 'info');
+  else if (given && !asked && !see && !outside) add('The player does not read it, and nothing asks about it yet.', 'info');
 };
 
 const situationProblems = (entry: StudioWorldStateEntry, { data, quests }: MemoryProblemContext, add: (text: string, level?: MemoryProblem['level']) => void) => {
@@ -106,6 +113,7 @@ const situationProblems = (entry: StudioWorldStateEntry, { data, quests }: Memor
   conditionProblems(when, 'when').forEach((text) => add(text));
   effectProblems(entry.then ?? []).forEach((text) => add(text));
   if (nobodyIsTold(entry.then ?? [])) add('Its Then is about “this person”, but nobody is talking then: say who.');
+  if (!findsOne(when, data) && nobodyIsChosen(entry.then ?? [], data)) add('Its Then is about the chosen Pokémon, but its When finds none: ask “A Pokémon… › one in the party”.');
   if (leadsTo(when, entry.uid, data)) return add('It leads back to itself: there it counts as false.');
   if ('all' in when && !when.all.length) return add('It has no When, so it is always true.');
   const answers = canBe(when, data, quests);
@@ -136,7 +144,7 @@ export const memoryProblems = (context: MemoryProblemContext): MemoryProblem[] =
       [...questReferenceProblems(inside, quests), ...memoryReferenceProblems(inside, data)].forEach((text) => add(text));
     }
     // RPG Maker events can teach a fact by its switch, but Studio does not see that
-    if (isFact(entry)) return void factProblems(entry, uses, entry.tags.includes('rmxp') || scripts.includes(fullName) || shownInTexts.has(fullName) || uses.some((use) => !use.what), context.text, add);
+    if (isFact(entry)) return void factProblems(entry, uses, entry.tags.includes('rmxp') || scripts.includes(fullName) || shownInTexts.has(fullName) || uses.some((use) => !use.what), context.text, data, add);
     if (isMoment(entry)) return void momentProblems(entry, uses, scripts.includes(fullName), context.text, add);
     // engine switches and what came from RPG Maker are used where Studio cannot see it
     if (entry.tags.includes('engine') || entry.tags.includes('rmxp') || scripts.includes(fullName)) return;

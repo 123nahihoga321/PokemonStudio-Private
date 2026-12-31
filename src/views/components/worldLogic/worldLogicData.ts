@@ -3,9 +3,13 @@ import { useGlobalState, type ProjectData, type ProjectText } from '@src/GlobalS
 import { walkConversationBlocks, type StudioConversationBlock } from '@modelEntities/conversation';
 import { speakerCollection, speakerKey, speakerSymbol, type StudioNamedSpeaker, type StudioSpeaker } from '@modelEntities/characterType';
 import { asPlacedPerson, isPlacedKey, splitPlacedKey, zoneSubject } from '@modelEntities/eventPlacements';
+import { CREATURE_NAME_TEXT_ID } from '@modelEntities/creature';
 import { ITEM_NAME_TEXT_ID } from '@modelEntities/item';
 import { MAP_NAME_TEXT_ID } from '@modelEntities/map';
+import { MOVE_NAME_TEXT_ID } from '@modelEntities/move';
 import { TRAINER_NAME_TEXT_ID } from '@modelEntities/trainer';
+import { TYPE_NAME_TEXT_ID } from '@modelEntities/type';
+import { ZONE_NAME_TEXT_ID } from '@modelEntities/zone';
 import { hoursOf, type DayHours } from '@modelEntities/clock';
 import type { StudioLineOwner } from '@modelEntities/line';
 import { QUEST_NAME_TEXT_ID } from '@modelEntities/quest';
@@ -18,6 +22,10 @@ import { buildWorldStateRows, type WorldStateRow } from '@utils/worldState/world
 
 /** What can be picked inside a quest: objectives in order (key: undefined for a quest older than milestone 4) */
 export type QuestPickInfo = { objectives: { key?: string; label: string; counter: boolean }[]; stages: string[]; endings: string[] };
+
+/** What questions about a Pokémon need to know of a species (P1.2) */
+export type CreatureInfo = { forms: { form: number; types: string[]; friendship: number; evolutions: string[]; moves: { move: string; level: number }[] }[] };
+export type NamedOption = { id: string; label: string };
 
 /** What memory questions can name (Habitat H1) */
 export type MemoryNames = {
@@ -48,6 +56,11 @@ export type MemoryNames = {
   lines: (speaker: string) => { key: number; text: string }[];
   /** bands of a meter by their beginning, with their names (H4.2) */
   bands: (entry: StudioWorldStateEntry) => { key: string; from: number; name: string }[];
+  /** by name, for questions about a Pokémon (P1.2) */
+  creatureOptions?: NamedOption[];
+  moveOptions?: NamedOption[];
+  typeOptions?: NamedOption[];
+  zoneOptions?: NamedOption[];
   /** where a character can be, for the question "… is at …" (H3.3) */
   placesOf?: EntryLookup['placesOf'];
   /** options of a conversation, or of the scene written in a line ("tomas.4") */
@@ -69,12 +82,15 @@ export type WorldLogicData = MemoryNames & {
   questInfo: Record<string, QuestPickInfo>;
   items: string[];
   creatures: string[];
+  creature?: (symbol: string) => CreatureInfo | undefined;
+  /** kinds of moments the game does not note in this project (World › Memory › Pokémon) */
+  notNoted?: string[];
   /** when morning, day, evening and night begin (the clock window) */
   hours?: DayHours;
 };
 
 type LogicSource = Pick<ProjectData, 'worldStates' | 'quests' | 'items' | 'pokemon'>;
-type NameSource = Partial<Pick<ProjectData, 'characters' | 'characterTypes' | 'conversations' | 'maps' | 'trainers' | 'quests' | 'eventPlacements' | 'items' | 'shops' | 'events' | 'worldStates'>>;
+type NameSource = Partial<Pick<ProjectData, 'characters' | 'characterTypes' | 'conversations' | 'maps' | 'trainers' | 'quests' | 'eventPlacements' | 'items' | 'shops' | 'events' | 'worldStates' | 'pokemon' | 'moves' | 'types' | 'zones'>>;
 
 const symbols = (entities: object | undefined) => Object.keys(entities ?? {}).filter((symbol) => symbol !== '__undef__').sort();
 
@@ -83,6 +99,25 @@ const buildMemoryLists = (worldStates: LogicSource['worldStates'] | undefined) =
   const byUid = new Map(all.map((row) => [row.entry.uid, row]));
   const of = (type: string) => all.filter((row) => row.entry.type === type);
   return { rows: all.filter((row) => !['situation', 'fact', 'moment'].includes(row.entry.type)), situations: of('situation'), facts: of('fact'), moments: of('moment'), row: (uid: number) => byUid.get(uid) };
+};
+
+const creatureInfo = (pokemon: LogicSource['pokemon'] | undefined) => {
+  const known = new Map<string, CreatureInfo>();
+  return (symbol: string) => {
+    const forms = pokemon?.[symbol]?.forms;
+    if (!forms) return undefined;
+    if (!known.has(symbol))
+      known.set(symbol, {
+        forms: forms.map((form) => ({
+          form: form.form,
+          types: [form.type1, form.type2].filter((type) => type && type !== '__undef__'),
+          friendship: form.baseLoyalty,
+          evolutions: (form.evolutions ?? []).flatMap(({ dbSymbol }) => (dbSymbol && dbSymbol !== '__undef__' ? [dbSymbol as string] : [])),
+          moves: (form.moveSet ?? []).flatMap((move) => (move.klass === 'LevelLearnableMove' ? [{ move: move.move as string, level: move.level }] : [])),
+        })),
+      });
+    return known.get(symbol);
+  };
 };
 
 export const buildLists = (projectData: LogicSource) => ({
@@ -104,6 +139,7 @@ export const buildLists = (projectData: LogicSource) => ({
   ),
   items: symbols(projectData.items),
   creatures: symbols(projectData.pokemon),
+  creature: creatureInfo(projectData.pokemon),
 });
 
 /** Default-language text of a dialog file ('' when it does not exist) */
@@ -113,6 +149,7 @@ export const readText = (projectText: ProjectText | undefined, language: string,
   return file[textId + 1]?.[Math.max(0, file[0].indexOf(language))] ?? '';
 };
 
+const namedOptions = new WeakMap<object, { words: unknown; language: string; options: NamedOption[] }>();
 export const buildMemoryNames = (source: NameSource, projectText: ProjectText | undefined, language: string): MemoryNames => {
   const text = (fileId: number, textId: number) => readText(projectText, language, fileId, textId);
   const mapName = (id: number) => text(MAP_NAME_TEXT_ID, id).trim() || Object.values(source.maps ?? {}).find((map) => map.id === id)?.dbSymbol || `map ${id}`;
@@ -152,6 +189,15 @@ export const buildMemoryNames = (source: NameSource, projectText: ProjectText | 
     // two trainers called Joey are told apart by their symbol
     const twice = new Set(options.filter(({ label }, i) => options[i - 1]?.label === label || options[i + 1]?.label === label).map(({ label }) => label));
     return { name, options: options.map(({ id, label }) => ({ id, label: twice.has(label) && label !== id ? `${label} (${id})` : label })) };
+  };
+  /** long lists that rarely change: sorted again only when their names did */
+  const optionsBy = (all: Record<string, { id: number }> | undefined, file: number): NamedOption[] => {
+    if (!all) return [];
+    const known = namedOptions.get(all);
+    if (known?.words === projectText?.[file] && known?.language === language) return known.options;
+    const { options } = databaseNames(all, file);
+    namedOptions.set(all, { words: projectText?.[file], language, options });
+    return options;
   };
   const items = databaseNames(source.items, ITEM_NAME_TEXT_ID);
   const trainers = databaseNames(source.trainers, TRAINER_NAME_TEXT_ID);
@@ -201,6 +247,10 @@ export const buildMemoryNames = (source: NameSource, projectText: ProjectText | 
     trainerName: trainers.name,
     itemOptions: items.options,
     trainerOptions: trainers.options,
+    creatureOptions: optionsBy(source.pokemon, CREATURE_NAME_TEXT_ID),
+    moveOptions: optionsBy(source.moves, MOVE_NAME_TEXT_ID),
+    typeOptions: optionsBy(source.types, TYPE_NAME_TEXT_ID),
+    zoneOptions: optionsBy(source.zones, ZONE_NAME_TEXT_ID),
     shops: Object.values(source.shops ?? {}).map((shop) => ({ id: shop.dbSymbol as string, label: shop.name || shop.dbSymbol })).sort((a, b) => a.label.localeCompare(b.label)),
     conversations: symbols(source.conversations),
     lines: (key) => {
@@ -221,13 +271,14 @@ export const buildMemoryNames = (source: NameSource, projectText: ProjectText | 
 /** Editor lists from the open project (rebuilt only when that data changes) */
 export const useWorldLogicData = (): WorldLogicData => {
   const [state] = useGlobalState();
-  const { worldStates, quests, items, pokemon, characters, characterTypes, conversations, maps, trainers, eventPlacements, shops, events } = state.projectData;
+  const { worldStates, quests, items, pokemon, moves, types, zones, characters, characterTypes, conversations, maps, trainers, eventPlacements, shops, events } = state.projectData;
   const language = state.projectConfig?.language_config?.defaultLanguage ?? 'en';
   const lists = useMemo(() => buildLists({ worldStates, quests, items, pokemon }), [worldStates, quests, items, pokemon]);
   const names = useMemo(
-    () => buildMemoryNames({ characters, characterTypes, conversations, maps, trainers, quests, eventPlacements, items, shops, events, worldStates }, state.projectText, language),
-    [characters, characterTypes, conversations, maps, trainers, quests, eventPlacements, items, shops, events, worldStates, state.projectText, language],
+    () => buildMemoryNames({ characters, characterTypes, conversations, maps, trainers, quests, eventPlacements, items, shops, events, worldStates, pokemon, moves, types, zones }, state.projectText, language),
+    [characters, characterTypes, conversations, maps, trainers, quests, eventPlacements, items, shops, events, worldStates, pokemon, moves, types, zones, state.projectText, language],
   );
   const clock = state.worldStateIds?.clock;
-  return useMemo(() => ({ ...lists, ...names, hours: hoursOf(clock) }), [lists, names, clock]);
+  const notNoted = state.worldStateIds?.moments?.off;
+  return useMemo(() => ({ ...lists, ...names, hours: hoursOf(clock), notNoted }), [lists, names, clock, notNoted]);
 };

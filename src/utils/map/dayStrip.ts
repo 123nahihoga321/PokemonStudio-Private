@@ -51,7 +51,7 @@ export type DaySource = { projectData: ProjectData; data: WorldLogicData; checkp
 export const dayOf = (character: StudioCharacter, { projectData, data, checkpoint, changes = {} }: DaySource): Day => {
   const conditions = conditionsOf(character);
   const facts = collectFacts(conditions, data, projectData.quests ?? {}, character.dbSymbol);
-  const situation = { ...situationFor(checkpoint, facts, () => [character.dbSymbol], data.hours), ...changes };
+  const situation = { ...situationFor(checkpoint, facts, () => [character.dbSymbol], data), ...changes };
   if (answerIn(situation, facts, data)(withPlayer(character))) return { blocks: [{ from: 0, to: DAY }], along: true };
   const turns = turnsOfDay(conditions, data);
   const blocks: DayBlock[] = [];

@@ -107,6 +107,11 @@ module PFM
     def from_player? = true
     def given_name = @extra[:given_name] || @db_symbol.to_s
     def id = 25
+    def hp = 9
+    def max_hp = 9
+    def loyalty = 70
+    def skills_set = []
+    def item_hold = 0
   end
   class GameState
     attr_accessor :actors, :trainer, :env, :quests, :game_system, :game_screen, :game_party, :game_map, :game_player, :game_temp, :game_actors,
@@ -379,7 +384,7 @@ $game_temp.message_window_showing = false
 check('then keeps the moment once, and says so', kept.call.size == 1 && $scene.said.size == 1 && $scene.said[0][1].include?('Moment kept'))
 json = JSON.parse(File.read(kept.call[0]))
 taken = json['taken']
-check('its JSON is in Studio\'s words', json['save'] == json['dbSymbol'] && taken['place'] == { 'map' => 12, 'x' => 15, 'y' => 9, 'direction' => 4 } && taken['party'] == [{ 'specie' => 'pikachu', 'form' => 0, 'level' => 12 }] && wanted.all? { |id, v| taken['facts'][id] == v } && taken['facts']['pokemon:pikachu:'] == true)
+check('its JSON is in Studio\'s words', json['save'] == json['dbSymbol'] && taken['place'] == { 'map' => 12, 'x' => 15, 'y' => 9, 'direction' => 4 } && taken['party'].map { |one| one.slice('specie', 'form', 'level') } == [{ 'specie' => 'pikachu', 'form' => 0, 'level' => 12 }] && taken['party'][0]['story'].include?({ 'ask' => 'health', 'is' => 'unhurt' }) && wanted.all? { |id, v| taken['facts'][id] == v } && taken['facts']['pokemon:pikachu:'] == true)
 check('questions about "since", "today" and "in the last days" are answered too', taken['facts']["memory:character.talked:lyra|since #{since}"] == 3 && taken['facts']['memory:character.talked:lyra|0 days'] == 1 && taken['ago']['character.talked:lyra'].zero?)
 check('keeping a moment is not one of the player\'s saves', $game_system.save_count == 3 && !File.exist?('Saves/playtest_Pokemon_Party-2'))
 $debug = false

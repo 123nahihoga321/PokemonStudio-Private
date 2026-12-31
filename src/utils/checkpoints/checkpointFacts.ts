@@ -3,7 +3,10 @@ import type { CheckpointStart, StudioCheckpoint, StudioCheckpointPlace } from '@
 import { WHEREABOUTS, type StudioMemoryKey, type StudioMemoryQuestion, type StudioConditionLeaf } from '@modelEntities/worldLogic';
 import type { StudioQuest } from '@modelEntities/quest';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
+import { questionOf, type PokemonLeaf } from '@utils/memory/pokemonQuestions';
+import { CONDITION_LEAF_VALIDATOR } from '@modelEntities/worldLogic';
 import { collectFacts, factId, withKnowledge, type Fact, type FactValue, type Situation } from '@utils/lines/situation';
+import { knownParty, partyAnswers } from './partyAnswers';
 
 // The facts of a checkpoint are those of "As if", by the same ids: what the map view shows is what the game is started with.
 
@@ -12,8 +15,19 @@ const memoryOf = (key: string): StudioMemoryKey => {
   return { signal, ...(subject && { subject }), ...(detail.length && { detail: detail.join(':') }) };
 };
 
+/** A question about a Pokémon is its own id (P1.2) */
+const askedOf = (id: string): PokemonLeaf | undefined => {
+  try {
+    const leaf = CONDITION_LEAF_VALIDATOR.safeParse(JSON.parse(id.slice('asked:'.length))).data;
+    return leaf?.kind === 'pokemon' ? leaf : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /** The question a fact id stands for (the way back from factId); undefined when it is none */
 export const leafOf = (id: string): StudioConditionLeaf | undefined => {
+  if (id.startsWith('asked:')) return askedOf(id);
   const at = id.indexOf(':');
   const kind = at < 0 ? id : id.slice(0, at);
   const rest = at < 0 ? '' : id.slice(at + 1);
@@ -72,8 +86,8 @@ const THIS = /^(state:\d+|fact:\d+:\w+|with):this$/;
 /** Facts by id, described for people, in a steady order. Ids nobody can read are left out */
 export const describeFacts = (ids: string[], data: WorldLogicData, quests: Record<string, StudioQuest>): Fact[] => collectFacts(ids.flatMap((id) => leafOf(id) ?? []), data, quests);
 
-/** Can the game be put in a state where this holds? (not for luck, scripts, and where the player stands) */
-export const canBeSet = (id: string) => !/^(chance|script|map|inside|way|at)(:|$)/.test(id);
+/** Can the game be put in a state where this holds? (not for luck, scripts, where the player stands, and whoever is chosen in a talk) */
+export const canBeSet = (id: string) => !/^(chance|script|map|inside|way|at)(:|$)/.test(id) && !(id.startsWith('asked:') && askedOf(id)?.who === 'chosen');
 
 // ---- hour and time of day are one ----------------------------------------------------------------------------------------------
 
@@ -97,14 +111,20 @@ export const situationOf = (checkpoint: StudioCheckpoint | undefined, hours?: Da
 };
 
 /**
- * The same for the facts a map asks about: "in the last 3 days" is worked out, and a value kept for each character is looked
- * up for whoever asks ("this")
+ * The same for the facts a map asks about: "in the last 3 days" is worked out, a value kept for each character is looked
+ * up for whoever asks ("this"), and what is asked about a Pokémon is answered with the party (P1.2)
  */
-export const situationFor = (checkpoint: StudioCheckpoint | undefined, facts: Fact[], owners: (id: string) => string[], hours?: DayHours): Situation => {
-  const situation = situationOf(checkpoint, hours);
+export const situationFor = (checkpoint: StudioCheckpoint | undefined, facts: Fact[], owners: (id: string) => string[], data: Pick<WorldLogicData, 'hours'> | WorldLogicData): Situation => {
+  const situation = situationOf(checkpoint, data.hours);
   if (!checkpoint) return situation;
+  const party = facts.some(({ id }) => id.startsWith('asked:')) && 'row' in data ? knownParty(checkpoint, data) : undefined;
   facts.forEach(({ id }) => {
     if (situation[id] !== undefined) return;
+    if (id.startsWith('asked:')) {
+      const leaf = party && askedOf(id);
+      if (leaf && 'row' in data) situation[id] = partyAnswers(questionOf(leaf), party, data);
+      return;
+    }
     const days = id.match(/^memory:(.+)\|(\d+) days$/);
     const ago = days && checkpoint.taken?.ago[days[1]];
     if (days && Number(days[2]) > 0 && ago !== undefined && ago !== null) situation[id] = ago < Number(days[2]) ? 1 : 0;

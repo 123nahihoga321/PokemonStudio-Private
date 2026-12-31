@@ -3,6 +3,8 @@ import type { ProjectData } from '@src/GlobalStateProvider';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { isPlacedKey } from '@modelEntities/eventPlacements';
 import { isWall, mapSize } from '@utils/map/mapGround';
+import { memoryReferenceProblems } from '@utils/lines/lineProblems';
+import { speciesAsked } from '@utils/memory/pokemonQuestions';
 import { describeFacts, leafOf } from './checkpointFacts';
 
 /** What of a checkpoint the game could not do, or not as meant */
@@ -22,6 +24,8 @@ export const checkpointProblems = (checkpoint: StudioCheckpoint, projectData: Pr
     const held = expandPokemonSetup.find((entry) => entry.type === 'itemHeld');
     if (held?.type === 'itemHeld' && held.value !== '__undef__' && !projectData.items?.[held.value]) problems.push(`The held item ${held.value} does not exist.`);
   });
+  // its story (P1.2): moments, places, people that are gone
+  memoryReferenceProblems((party ?? []).map(({ story }) => story), data).forEach((problem) => problems.push(`The story of a Pokémon: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}`));
   const quests = projectData.quests ?? {};
   Object.entries(facts).forEach(([id, value]) => {
     const leaf = leafOf(id);
@@ -43,7 +47,11 @@ export const checkpointProblems = (checkpoint: StudioCheckpoint, projectData: Pr
     }
     if (leaf.kind === 'objective' && value && !save && /^(locked|available)?$/.test(String(facts[`quest:${leaf.quest}`] ?? ''))) return problems.push(`${label()}: put the quest at a stage too, or the goal has no quest.`);
     if (leaf.kind === 'item' && !projectData.items?.[leaf.item]) return problems.push(`The item ${leaf.item} was deleted.`);
-    if (leaf.kind === 'pokemon' && !projectData.pokemon?.[leaf.pokemon]) return problems.push(`The Pokémon ${leaf.pokemon} does not exist.`);
+    if (leaf.kind === 'pokemon') {
+      const species = speciesAsked(leaf);
+      if (species && !projectData.pokemon?.[species.pokemon]) return problems.push(`The Pokémon ${species.pokemon} does not exist.`);
+      memoryReferenceProblems(leaf, data).forEach((problem) => problems.push(problem));
+    }
     if (leaf.kind === 'happened' && leaf.signal === 'character.talked' && leaf.subject && !isPlacedKey(leaf.subject) && !projectData.characters?.[leaf.subject]) return problems.push(`Talked to ${leaf.subject}: this character was deleted.`);
     return undefined;
   });

@@ -11,6 +11,8 @@ import { conversationProblems, EMPTY_CONVERSATION, type SceneSurroundings } from
 import { memoryThing, splitLineSubject } from '@utils/memory/memoryThings';
 import { walkJson } from '@utils/quests/questDesign';
 import { questReferenceProblems } from '@utils/quests/questProblems';
+import type { StudioPokemonAsk } from '@modelEntities/pokemonAsk';
+import { asksForChosen, findsOne, keptForEach, LIVED_LABELS, mayFind, NOTED_AS, saysChosen } from '@utils/memory/pokemonQuestions';
 import { missingOwner } from './lineUsage';
 import { isPlayable, lineFacts } from './chooseLine';
 import { expandWhen } from '@utils/memory/situations';
@@ -42,6 +44,39 @@ const speakerSet = ({ speakers }: WorldLogicData) => {
   return known;
 };
 
+/** A row of a question about a Pokémon that names something that is gone, or that the game does not note (P1.2) */
+const askReferenceProblem = (ask: StudioPokemonAsk, data: WorldLogicData): string | undefined => {
+  const gone = (list: { id: string }[] | undefined, id: string) => !!id && !!list?.length && !list.some((one) => one.id === id);
+  const nobody = (who: string | undefined) => !!who && (who.startsWith('trainer:') ? !data.trainers.includes(who.slice(8)) : !speakerSet(data).has(who));
+  switch (ask.ask) {
+    case 'species':
+      return ask.pokemon && data.creatures.length && !data.creatures.includes(ask.pokemon) ? `Asks about the Pokémon ${ask.pokemon}, which does not exist.` : undefined;
+    case 'type':
+      return gone(data.typeOptions, ask.type) ? `Asks about the type ${ask.type}, which does not exist.` : undefined;
+    case 'move':
+      return gone(data.moveOptions, ask.move) ? `Asks about the move ${ask.move}, which does not exist.` : undefined;
+    case 'item':
+      return ask.item && data.items.length && !data.items.includes(ask.item) ? `Asks about the item ${ask.item}, which does not exist.` : undefined;
+    case 'met_at':
+      return gone(data.zoneOptions, ask.place) ? `Asks about the place ${ask.place}, which does not exist.` : undefined;
+    case 'met_from':
+      return nobody(ask.who) ? `Asks about ${ask.who}, who does not exist.` : undefined;
+    case 'lived':
+      if (typeof ask.moment === 'number') return ask.moment !== NO_ENTRY && !data.row(ask.moment) ? 'Asks about a moment that does not exist: it is false.' : undefined;
+      if (data.notNoted?.includes(NOTED_AS[ask.moment])) return `Asks for “${LIVED_LABELS[ask.moment]}”, but this game does not note it (switched off in World › Memory › Pokémon).`;
+      return nobody(ask.who) ? `Asks about ${ask.who}, who does not exist.` : undefined;
+    case 'state': {
+      const row = ask.uid === NO_ENTRY ? undefined : data.row(ask.uid);
+      if (ask.uid === NO_ENTRY) return undefined;
+      if (!row) return 'Asks about something kept for each Pokémon that does not exist: it is false.';
+      if (row.entry.scope !== 'pokemon') return `“${row.name}” is not kept for each Pokémon any more: ask about it by itself.`;
+      return isBandOp(ask.op) && !data.bands(row.entry).some(({ key }) => key === ask.value) ? `Asks about a band of ${row.name} that does not exist: it is false.` : undefined;
+    }
+    default:
+      return undefined;
+  }
+};
+
 /** Memory questions about people, lines, maps… that do not exist. Works on anything with conditions in it */
 export const memoryReferenceProblems = (entity: unknown, data: WorldLogicData): string[] => {
   const problems = new Set<string>();
@@ -66,6 +101,11 @@ export const memoryReferenceProblems = (entity: unknown, data: WorldLogicData): 
     else if (lists[kind] && !lists[kind]?.includes(subject)) missing(`${kind === 'creature' ? 'Pokémon' : kind} ${subject}`);
   };
   walkJson(entity, (node) => {
+    if (typeof node.ask === 'string' && node.kind === undefined) {
+      const problem = askReferenceProblem(node as unknown as StudioPokemonAsk, data);
+      if (problem) problems.add(problem);
+    }
+    if (node.kind === 'state' && data.row(Number(node.uid))?.entry.scope === 'pokemon') problems.add(`“${data.row(Number(node.uid))?.name}” is kept for each Pokémon: ask “A Pokémon…” about it.`);
     if (node.kind === 'situation' && !data.row(Number(node.uid))) problems.add('Asks about a situation that does not exist: it is false.');
     if (node.kind === 'fact') {
       if (Number(node.uid) !== NO_ENTRY && !data.row(Number(node.uid))) problems.add(`${'do' in node ? 'Changes' : 'Asks about'} a fact that does not exist: ${'do' in node ? 'nothing happens' : 'it is false'}.`);
@@ -94,6 +134,18 @@ export const memoryReferenceProblems = (entity: unknown, data: WorldLogicData): 
 /** Questions that must all hold */
 const required = (condition: StudioCondition | null): StudioConditionLeaf[] =>
   !condition || 'any' in condition || 'not' in condition ? [] : 'all' in condition ? condition.all.flatMap(required) : [condition];
+
+/** Asks for, changes or names "the chosen one" (P1.2) where no Pokémon can have been chosen: the line's own When does it, or a question on the way */
+const chosenProblem = (line: StudioLine, words: string[], data: WorldLogicData): string | undefined => {
+  if (findsOne(line.when, data)) return undefined;
+  const how = 'ask “A Pokémon… › one in the party” in its When';
+  const isKept = keptForEach(data);
+  if (asksForChosen(line.when, isKept) && !mayFind(line.when)) return `Never said: it asks about the chosen Pokémon, but none was chosen before: ${how}.`;
+  if (words.some(saysChosen)) return `It says {chosen}, but its When finds no Pokémon: ${how}.`;
+  if (asksForChosen(line.then, isKept)) return `Its Then is about the chosen Pokémon, but its When finds none: ${how}.`;
+  if (line.scene && 'blocks' in line.scene && asksForChosen(line.scene.blocks, isKept) && !mayFind(line.scene.blocks)) return `Its scene is about the chosen Pokémon, but nothing finds one: ${how}.`;
+  return undefined;
+};
 
 /** A When that can never hold together with the stage or ending the line belongs to */
 const contradictsOwner = (line: StudioLine) => {
@@ -134,6 +186,8 @@ export const lineProblems = (speaker: StudioSpeaker, context: LineProblemContext
     if (first && first !== line) add(`Never said: ${quote(first)} is always first, always fits and can be said every time.`);
     else if (line.priority === 'last' && turnAlways.has(line.kind)) add(`Never said: ${quote(turnAlways.get(line.kind) as StudioLine)} always fits, so there is always something else.`);
     if (line.wasNews) add('It was “News” without a When. It still comes before what was heard already, but no longer before other new lines. Before everything else, once: “Always first” and “only once, ever”.', 'info');
+    const chosen = chosenProblem(line, [words, ...line.wordings.map((wording) => text(wording.text))], data);
+    if (chosen) add(chosen);
     line.wordings.forEach((wording, i) => !text(wording.text).trim() && add(`Wording ${i + 2} has no text: they would say nothing that time.`));
     if (line.when) conditionProblems(line.when, 'when').forEach((problem) => add(problem));
     effectProblems(line.then).forEach((problem) => add(problem));

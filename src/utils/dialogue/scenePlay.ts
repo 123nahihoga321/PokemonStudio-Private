@@ -190,7 +190,7 @@ export const hasBattle = (blocks: Blocks, conversations: Conversations, inside: 
 
 /** Has the player a Pokémon at that moment? */
 export const hasParty = (checkpoint: StudioCheckpoint | undefined, changes: Situation = {}) =>
-  !!(checkpoint?.party ?? checkpoint?.taken?.party)?.length || Object.entries({ ...situationOf(checkpoint), ...changes }).some(([id, value]) => id.startsWith('pokemon:') && !!value);
+  !!(checkpoint?.party ?? checkpoint?.taken?.party)?.length || Object.entries({ ...situationOf(checkpoint), ...changes }).some(([id, value]) => /^(pokemon|asked):/.test(id) && !!value);
 
 /** Is someone on a map at that moment? undefined: that is up to luck or a script */
 export const isAround = (data: ProjectData, names: WorldLogicData, who: string, checkpoint: StudioCheckpoint | undefined, changes: Situation = {}): boolean | undefined => {
@@ -200,7 +200,7 @@ export const isAround = (data: ProjectData, names: WorldLogicData, who: string, 
     if (!area?.crowd) return undefined;
     const asked = collectFacts(crowdConditions(area), names, data.quests ?? {});
     if (asked.some(({ id }) => /^(chance|script|map|inside)(:|$)/.test(id))) return undefined;
-    return crowdNumber(area.crowd, answerIn({ ...situationFor(checkpoint, asked, () => [], names.hours), ...changes }, asked, names)) > 0;
+    return crowdNumber(area.crowd, answerIn({ ...situationFor(checkpoint, asked, () => [], names), ...changes }, asked, names)) > 0;
   }
   const character = isPlacedKey(who) ? undefined : data.characters?.[who];
   const [symbol, uid] = isPlacedKey(who) ? splitPlacedKey(who) : ['', 0];
@@ -209,6 +209,6 @@ export const isAround = (data: ProjectData, names: WorldLogicData, who: string, 
   const thing = { id: '', name: '', x: 0, y: 0, direction: 2, ...(character ? { kind: 'character', character, place: character.places[0], order: 0 } : { kind: 'person', placement }) } as MapThing;
   const facts = collectFacts(presenceConditions(data, [thing]), names, data.quests ?? {}, who);
   if (facts.some(({ id }) => /^(chance|script|map|inside)(:|$)/.test(id))) return undefined;
-  const holds = answerIn({ ...situationFor(checkpoint, facts, () => [who], names.hours), ...changes }, facts, names);
+  const holds = answerIn({ ...situationFor(checkpoint, facts, () => [who], names), ...changes }, facts, names);
   return character ? holds(withPlayer(character)) || !!activePlace(character, holds) : holds(placement?.here ?? null);
 };

@@ -55,7 +55,7 @@ expect('said in words', [describeEffect(along('doran'), names.data), describeEff
   'Doran comes along | Doran stays behind | this person comes along | not Doran is with the player | this person is with the player', [describeCondition({ not: withPlayer('doran') }, names.data)]);
 expect('a fact of "As if" and of checkpoints, both ways', factId(withPlayer('doran')) === 'with:doran' && JSON.stringify(leafOf('with:doran')) === '{"kind":"with_player","who":"doran"}' && factId(leafOf('with:this')) === 'with:this');
 const own = collectFacts([withPlayer()], names.data, {}, 'doran');
-expect('"this person" is whoever asks', situationFor({ facts: { 'with:doran': true }, party: null }, own, () => ['doran'])['with:this'] === true && settledFacts({ 'with:this': true }, () => ['doran'])['with:doran'] === true);
+expect('"this person" is whoever asks', situationFor({ facts: { 'with:doran': true }, party: null }, own, () => ['doran'], {})['with:this'] === true && settledFacts({ 'with:this': true }, () => ['doran'])['with:doran'] === true);
 expect('a situation has to say who', /say who is with the player/.test(situationProblem(withPlayer(), names.data)) && !situationProblem(withPlayer('doran'), names.data));
 
 const travels: any = { ...project, quests: { q: { dbSymbol: 'q', then: [along('doran')] } } };

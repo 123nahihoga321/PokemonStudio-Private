@@ -2,6 +2,7 @@ import type { StudioEventCommand } from '@modelEntities/event/command';
 import { isBandOp, NO_ENTRY, type StudioCondition, type StudioEffect, type StudioFactAsk } from '@modelEntities/worldLogic';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { describeMemory, periodWords } from '@utils/memory/memoryThings';
+import { describePokemon, speciesAsked, WHO_LABELS } from '@utils/memory/pokemonQuestions';
 import { conversationOutputLabels } from '@utils/dialogue/conversationOutputs';
 
 const DIRECTION_NAMES: Record<number, string> = { 0: 'same direction', 2: 'down', 4: 'left', 6: 'right', 8: 'up' };
@@ -9,6 +10,7 @@ const DIRECTION_NAMES: Record<number, string> = { 0: 'same direction', 2: 'down'
 /** "not the player told him" is no sentence: facts have their own */
 const describeNot = (condition: StudioCondition, data: WorldLogicData): string => {
   const words = describeCondition(condition, data);
+  if ('kind' in condition && condition.kind === 'pokemon' && words.startsWith(WHO_LABELS.one)) return `nobody${words.slice('one'.length)}`; // "nobody in the party knows Strength"
   if (!('kind' in condition) || condition.kind !== 'fact') return `not ${words}`;
   const verb = ({ known: ['knows', 'does not know'], knows: ['knows', 'does not know'], told: ['told', 'has not told'], from: ['told', 'did not tell'] } as Partial<Record<StudioFactAsk, [string, string]>>)[condition.ask];
   return verb ? words.replace(` ${verb[0]} `, ` ${verb[1]} `) : `not ${words}`;
@@ -54,8 +56,10 @@ export const describeCondition = (condition: StudioCondition, data: WorldLogicDa
       return `objective ${condition.key || (condition.index ?? 0) + 1} of ${data.questName(condition.quest)} done`;
     case 'item':
       return `has ${condition.count} ${condition.item || '?'}`;
-    case 'pokemon':
-      return `has ${condition.pokemon || '?'}`;
+    case 'pokemon': {
+      const species = speciesAsked(condition);
+      return species ? `has ${species.pokemon || '?'}` : describePokemon(condition, data);
+    }
     case 'badge':
       return `has badge ${condition.badge}`;
     case 'money':
@@ -94,13 +98,15 @@ const personOr = (who: string | undefined, data: WorldLogicData) => (!who || who
 /** One readable line per effect */
 export const describeEffect = (effect: StudioEffect, data: WorldLogicData): string => {
   const name = (uid: number) => data.row(uid)?.name ?? `#${uid}`;
+  /** a value kept for each Pokémon: of whom (P1.2) */
+  const whose = (owner: unknown, uid: number) => (data.row(uid)?.entry.scope === 'pokemon' ? ` of ${owner === 'party' ? WHO_LABELS.all : owner === 'first' ? WHO_LABELS.first : WHO_LABELS.chosen}` : '');
   switch (effect.kind) {
     case 'set_state':
-      return `${name(effect.uid)} = ${effect.value === true ? 'on' : effect.value === false ? 'off' : String(effect.value)}`;
+      return `${name(effect.uid)}${whose(effect.owner, effect.uid)} = ${effect.value === true ? 'on' : effect.value === false ? 'off' : String(effect.value)}`;
     case 'add_state':
-      return `${name(effect.uid)} ${effect.amount >= 0 ? '+' : '-'} ${Math.abs(effect.amount)}`;
+      return `${name(effect.uid)}${whose(effect.owner, effect.uid)} ${effect.amount >= 0 ? '+' : '-'} ${Math.abs(effect.amount)}`;
     case 'toggle_state':
-      return `toggle ${name(effect.uid)}`;
+      return `toggle ${name(effect.uid)}${whose(effect.owner, effect.uid)}`;
     case 'fact': {
       const fact = `“${effect.uid === NO_ENTRY ? '?' : name(effect.uid)}”`;
       const who = !effect.who || effect.who === 'this' ? 'this person' : data.speakerName(effect.who);
@@ -121,7 +127,7 @@ export const describeEffect = (effect: StudioEffect, data: WorldLogicData): stri
     case 'give_pokemon':
       return `give ${effect.pokemon || '?'}${effect.nickname ? ` “${effect.nickname}”` : ''} lv ${effect.level}${effect.past?.length ? `, who lived through ${effect.past.map((uid) => `“${name(uid)}”`).join(', ')}` : ''}`;
     case 'moment':
-      return `${effect.who === 'first' ? 'the first in the party' : 'everybody in the party'} will remember “${effect.uid === NO_ENTRY ? '?' : name(effect.uid)}”`;
+      return `${WHO_LABELS[effect.who === 'party' ? 'all' : effect.who]} will remember “${effect.uid === NO_ENTRY ? '?' : name(effect.uid)}”`;
     case 'quest':
       return describeQuestEffect(effect, data);
     case 'badge':

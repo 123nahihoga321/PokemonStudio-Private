@@ -97,6 +97,8 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | `scripts/4_Systems_828_World_Life_Page.rb` (new, P1.1), `script_index.txt` (after 827) | The life story page of the summary. `GamePlay::Summary`: `LAST_STATE` is 5, seven more modes of buttons in `KEYS` / `ACTIONS`, aliases on `create_uis`, `load_texts`, `ctrl_id_state`, `ui_available?`, `update_pokemon`, `update_ui_visibility`, `update_inputs_view`, `update_mouse`, `mouse_a`, `mouse_left`, `mouse_right`, `mouse_cancel`; `UI::Summary_Memo#load_text_info`, `#load_egg_text_info` (day of the game instead of the computer's date); `GamePlay::PokemonStorage#main_end` |
 | `scripts/5_Battle_96_World_Lives.rb` (new, P1.1), `script_index.txt` (after 95) | `World::Fight`: a battle for the records. `PFM::PokemonBattler#life`; aliases on `Battle::Logic#update_battler_turn_count`, `Battle::Actions::Switch#execute`, `Battle::Scene#battle_end` (reads before PSDK ends the battle), `#give_pokemon_procedure` |
 | 805, 808, 811, 815, `tools/Studio2PSDK.rb` (P1.1) | Entry type `moment`, effects `moment`, `give_pokemon` with `nickname` and `past` (whoever is talking gave it); days; `remember` of a trainer job and of a scene's battle; `:pokemon_memory` in psdk.dat |
+| `scripts/4_Systems_829_World_Asking.rb` (new, P1.2), `script_index.txt` (after 828) | `World::Asking`: questions about a Pokémon, the other way round for checkpoints. Aliases on `PFM::GameState#heal_party` and `Scene_Map#call_scene` (a menu, box or battle is over: signal `pokemon.changed`) |
+| 805, 806, 807, 809, 812, 813, 815, 816, 822, 827, 96 (P1.2) | `Context#chosen`, `found`, `finds`; `Condition#call` hands over the Pokémon it found; scope `pokemon` (`State.write_on`); `Interpreter#world_asks?`, `#world_look`; {chosen}, {chosen:species}; `Lines.choose` keeps whom each line found; `Situations.chosen_for`; checkpoint facts `asked:…`, `story` of a party member and of a kept moment; `Life#values`; what the player sees of them on top of the page (`Moments.now`) |
 | `scripts/8_World_Picture.rb` (new, test of a larger picture 2026-12-31), `script_index.txt` (before `9_Loaded_Last.rb`); 818 (`Camera#edge`) | `World::Picture`: see `milestones/PICTURE_SIZE.md`. Replaces nothing at 320 × 240 |
 | `scripts/4_Systems_890_Speed_Check.rb` (new, speed check 2026-12-27), `script_index.txt` | `SpeedCheck` (F8 in debug mode: walkers in steps, timings, `speed_check.txt`); alias on `Scene_Map#update` (times the game's work) |
 
@@ -520,8 +522,22 @@ How it was built and what differs from the spec: `milestones/P1_POKEMON_MEMORY.m
 | `src/utils/map/crowds.ts` | Warning about crowds in one picture from 50 people on (was 30; owner's F8 results) |
 | Tests | `world/whole_game.rb`, `world/world_lives_test.rb`, `render/moments.tsx` (new) |
 
+### P1.2: asking about a Pokémon, Studio (2026-12-31)
+How it was built and what differs from the spec: `milestones/P1_POKEMON_MEMORY.md`, section 15.
+| File | Purpose |
+|---|---|
+| `src/models/entities/pokemonAsk.ts` (new), `worldLogic.ts`, `worldState.ts`, `checkpoint.ts` | The rows of a question; `who` and `asks` of the condition `pokemon` (older ones load unchanged); scope `pokemon`; `chosen` for "it will remember this"; `story` of a checkpoint's Pokémon |
+| `src/utils/memory/pokemonQuestions.ts` (new) | In words, as a fact of "As if" (`asked:…`), what is missing or excludes itself, who finds and who needs the chosen one |
+| `src/utils/checkpoints/partyAnswers.ts` (new), `checkpointFacts.ts`, `checkpointProblems.ts` | Answers for the party of a checkpoint (**exists twice**, fork 829); `situationFor` takes `data` now |
+| `components/worldLogic/PokemonQuestion.tsx`, `ValueQuestion.tsx` (new), `ConditionEditor.tsx`, `StatePicker.tsx`, `fields.tsx`, `MomentFields.tsx` | "A Pokémon…" in every When; comparison and band of a value taken out of the editor, used by both |
+| `MemoryDetail.tsx`, `MeterEditor.tsx`, `Memory.page.tsx` | "Kept for each Pokémon", under World › Memory › Pokémon; no change per day there |
+| `PartyEditor.tsx`, `Checkpoints.page.tsx`, `MarkerTextArea.tsx` | "Its story"; buttons for {chosen} |
+| `worldLogicData.ts`, `situation.ts`, `situations.ts`, `questUsage.ts`, `memoryProblems.ts`, `lineProblems.ts`, `conversationProblems.ts`, `questProblems.ts`, `worldCommandSummary.ts` | Names of Pokémon, moves, types and places; used by; problems |
+| Tests | `world/world_asking_test.rb`, `render/asking.tsx`, `map/asking.mjs` (new) |
+
 ## Known limitations
-- P1.1 waits for the owner's playtest. A save made with it cannot be loaded by a fork without file 827 (the records are objects of that file).
+- P1.2 waits for the owner's playtest. "Play this scene" from a step in the middle does not know whom an "if" before it had found.
+- P1.1 playtest passed 2026-12-31. A save made with it cannot be loaded by a fork without file 827 (the records are objects of that file).
 - Online trades (PSDK's GTS) take the record along with its days; they are the other game's days.
 - H3.3 and H3.4 playtests passed 2026-12-31.
 - H3.2b playtest passed 2026-12-31.
@@ -573,4 +589,4 @@ Why and how: `milestones/H5_CUTSCENES.md`, section 26.
 | Tests | `render/sound_lengths.mjs` (new), `render/together.tsx`, `scenes/together.mjs`, `world/world_together_test.rb`, `world/together_studio.rb` |
 
 ## Next
-H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; with fix 1 everything works (section 14 of `milestones/H3_SCHEDULES.md`). H3.2b (the day strip) was built the same day and playtested OK on 2026-12-31. H3.3 (through doors and over borders, "… is at …") was built and playtested OK on 2026-12-31 (section 16). H3.4 (crowds) was built and playtested OK the same day (section 17): H3 is done. P1.1 (Pokémon memory: the record and its page) was built the same day and waits for the owner's playtest (`milestones/P1_POKEMON_MEMORY.md`, section 14). Next: P1.2, in a new chat. Order: HANDOFF.md, "Order agreed 2026-12-31".
+H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; with fix 1 everything works (section 14 of `milestones/H3_SCHEDULES.md`). H3.2b (the day strip) was built the same day and playtested OK on 2026-12-31. H3.3 (through doors and over borders, "… is at …") was built and playtested OK on 2026-12-31 (section 16). H3.4 (crowds) was built and playtested OK the same day (section 17): H3 is done. P1.1 (Pokémon memory: the record and its page) was built and playtested OK the same day (`milestones/P1_POKEMON_MEMORY.md`, section 14). P1.2 (asking about a Pokémon) was built the same day and waits for the owner's playtest (section 15). Next: P1.3, in a new chat. Order: HANDOFF.md, "Order agreed 2026-12-31".

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { StudioConversationBlock } from './conversation';
 import { ENCOUNTER_VALIDATOR, type StudioGroupEncounter } from './groupEncounter';
 import type { StudioDoorTarget } from './job';
+import { POKEMON_ASK_VALIDATOR } from './pokemonAsk';
 
 // A saved start of the game (Habitat H4.1): Data/checkpoints/<dbSymbol>.json. Used for testing only: not part of the game's
 // data (not in Data/Studio, so the game does not compile it), written at once and not with "Save project".
@@ -18,13 +19,22 @@ export const CHECKPOINT_PLACE_VALIDATOR = z.object({
 });
 export type StudioCheckpointPlace = z.infer<typeof CHECKPOINT_PLACE_VALIDATOR>;
 
+/** A Pokémon of a checkpoint: as trainers have it, and what is true of it (P1.2) */
+export const CHECKPOINT_MEMBER_VALIDATOR = ENCOUNTER_VALIDATOR.extend({ story: z.array(POKEMON_ASK_VALIDATOR).optional() });
+export type StudioCheckpointMember = StudioGroupEncounter & Pick<z.infer<typeof CHECKPOINT_MEMBER_VALIDATOR>, 'story'>;
+const STORY_AS_KEPT = z
+  .array(z.unknown())
+  .optional()
+  .transform((rows) => rows?.flatMap((row) => POKEMON_ASK_VALIDATOR.safeParse(row).data ?? []));
+
 /** What the game wrote about a moment kept with F9, next to its complete save */
 const TAKEN_VALIDATOR = z.object({
   at: z.string().default(''),
   day: z.number().default(0),
   place: CHECKPOINT_PLACE_VALIDATOR.nullable().catch(null),
   player: z.string().default(''),
-  party: z.array(z.object({ specie: z.string(), form: z.number(), level: z.number() })).default([]),
+  /** story (P1.2): everything that can be asked about it, as rows that are true; one that cannot be read is left out */
+  party: z.array(z.object({ specie: z.string(), form: z.number(), level: z.number(), story: STORY_AS_KEPT })).default([]),
   facts: FACTS_VALIDATOR.default({}),
   /** memory key -> days since it last happened */
   ago: z.record(z.string(), z.number()).default({}),
@@ -44,7 +54,7 @@ export const CHECKPOINT_VALIDATOR = z.object({
     .object({ name: z.string().default(''), gender: z.enum(['', 'boy', 'girl']).default(''), look: z.string().default('') })
     .default({ name: '', gender: '', look: '' }),
   /** null: as in the kept moment, else nobody */
-  party: z.array(ENCOUNTER_VALIDATOR).nullable().default(null),
+  party: z.array(CHECKPOINT_MEMBER_VALIDATOR).nullable().default(null),
   facts: FACTS_VALIDATOR.default({}),
   /** the complete save this starts from: Data/checkpoints/<save>.save; several checkpoints can share one */
   save: z.string().default(''),

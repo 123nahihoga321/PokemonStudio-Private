@@ -2,6 +2,7 @@ import type { StudioQuest, StudioQuestReward } from '@modelEntities/quest';
 import type { StudioEffect } from '@modelEntities/worldLogic';
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
+import { asksForChosen } from '@utils/memory/pokemonQuestions';
 import { isOtherwise, questGraphEdges, stageObjectives, targetKey, walkJson } from './questDesign';
 import type { StudioSpeaker } from '@modelEntities/characterType';
 import { linesOfQuest, missingOwner } from '@utils/lines/lineUsage';
@@ -66,6 +67,7 @@ export const questProblems = (quest: StudioQuest, context: QuestProblemContext):
   (quest.requires ?? []).filter((symbol) => !context.quests[symbol]).forEach((symbol) => add(`It requires ${symbol}, which does not exist.`, 'start'));
   if (!design) return problems;
 
+  if (asksForChosen([design, quest.objectives], () => false)) add('It asks for, or changes, the chosen Pokémon, but in a quest none is ever chosen: say “one in the party”, or put the change into a line or scene.', 'start');
   if (design.giver && !context.characters[design.giver]) add(`Its giver ${design.giver} is not in the Characters database.`, 'start');
   if (design.turnIn && !context.characters[design.turnIn]) add(`Its turn-in character ${design.turnIn} is not in the Characters database.`, 'start');
   if (design.availableWhen) conditionProblems(design.availableWhen, 'availability').forEach((p) => add(p, 'start'));

@@ -124,7 +124,7 @@ export const crowdsOf = (projectData: ProjectData, map: StudioMap): Omit<CrowdHe
 export const crowdDay = (crowd: StudioCrowd, { projectData, data, checkpoint, changes = {} }: DaySource): { from: number; to: number; count: number }[] => {
   const conditions = crowd.numbers.map(({ when }) => when);
   const facts = collectFacts(conditions, data, projectData.quests ?? {});
-  const situation = { ...situationFor(checkpoint, facts, () => [], data.hours), ...changes };
+  const situation = { ...situationFor(checkpoint, facts, () => [], data), ...changes };
   const turns = turnsOfDay(conditions, data);
   const blocks: { from: number; to: number; count: number }[] = [];
   turns.forEach((from, i) => {

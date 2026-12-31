@@ -2,6 +2,7 @@ import type { ProjectData } from '@src/GlobalStateProvider';
 import type { StudioSpeaker } from '@modelEntities/characterType';
 import type { StudioConditionLeaf, StudioEffect, StudioMemoryKey, StudioMemoryQuestion } from '@modelEntities/worldLogic';
 import { walkConversationBlocks, withInnerLists } from '@modelEntities/conversation';
+import type { StudioPokemonAsk } from '@modelEntities/pokemonAsk';
 import { memoryKey, splitMeterSubject } from '@utils/memory/memoryThings';
 import { walkJson } from './questDesign';
 
@@ -54,7 +55,12 @@ const NODE_ACTIONS: Record<string, string> = { start_quest: 'start', complete_qu
 type AddMemory = (key: number | string, kind: MemoryUse['kind'], what: MemoryUse['what']) => void;
 const CHANGES = ['set_state', 'add_state', 'toggle_state'];
 const scanMemory = (node: Json, add: AddMemory, scripts: string[]) => {
-  if (node.kind === 'state' || node.kind === 'situation') add(Number(node.uid), 'reads', node as unknown as StudioConditionLeaf);
+  if (node.kind === 'pokemon' && Array.isArray(node.asks)) {
+    (node.asks as StudioPokemonAsk[]).forEach((ask) => {
+      if (ask.ask === 'lived' && typeof ask.moment === 'number') add(ask.moment, 'reads', node as unknown as StudioConditionLeaf);
+      if (ask.ask === 'state') add(ask.uid, 'reads', { kind: 'state', uid: ask.uid, op: ask.op, value: ask.value });
+    });
+  } else if (node.kind === 'state' || node.kind === 'situation') add(Number(node.uid), 'reads', node as unknown as StudioConditionLeaf);
   else if (node.kind === 'fact') add(Number(node.uid), 'do' in node ? 'changes' : 'reads', node as unknown as StudioConditionLeaf | StudioEffect);
   else if (node.kind === 'moment') add(Number(node.uid), 'changes', node as unknown as StudioEffect);
   else if (node.kind === 'give_pokemon' && Array.isArray(node.past)) node.past.forEach((uid) => add(Number(uid), 'changes', node as unknown as StudioEffect));

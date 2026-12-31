@@ -8,6 +8,7 @@ import { ScenePick } from '@components/dialogue/ScenePick';
 import { askConfirm } from '@components/worldLogic/askConfirm';
 import { ConditionEditor } from '@components/worldLogic/ConditionEditor';
 import { StateValueInput } from '@components/worldLogic/fields';
+import { NobodyChosen } from '@components/worldLogic/PokemonQuestion';
 import { KIND_NAMES, memoryMark } from '@components/worldLogic/StatePicker';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { CommitInput, WorldSection } from '@components/worldLogic/WorldShell';
@@ -15,13 +16,13 @@ import type { MemoryEdits } from '@hooks/useMemoryEdits';
 import type { MemoryProblem } from '@utils/memory/memoryProblems';
 import { leadsTo } from '@utils/memory/situations';
 import type { MemoryUse } from '@utils/quests/questUsage';
-import { assignStorage, changeEntryType, uniqueKey, type WorldStateRow } from '@utils/worldState/worldStateUtils';
+import { assignStorage, changeEntryType, uniqueKey, type WorldStateIdAllocator, type WorldStateRow } from '@utils/worldState/worldStateUtils';
 import { FactEditor } from './FactEditor';
 import { MeterEditor } from './MeterEditor';
 import { MomentEditor } from './MomentEditor';
 import { UsedBy } from './UsedBy';
 
-const KEPT: Record<StudioWorldStateScope, string> = { global: 'once for the game', character: 'for each character', map: 'for each map', quest: 'for each quest', event: 'for each event' };
+const KEPT: Record<StudioWorldStateScope, string> = { global: 'once for the game', character: 'for each character', map: 'for each map', quest: 'for each quest', event: 'for each event', pokemon: 'for each Pokémon of the player' };
 const TYPES: Exclude<StudioWorldStateType, 'situation' | 'fact' | 'moment'>[] = ['flag', 'number', 'choice', 'text', 'reference'];
 const TYPE_NAMES: Record<string, string> = { ...KIND_NAMES, reference: 'a reference (item, Pokémon…)' };
 
@@ -34,8 +35,11 @@ const withLimit = (entry: StudioWorldStateEntry, which: 'min' | 'max', value: nu
   next.default = Math.min(next.max ?? Infinity, Math.max(next.min ?? -Infinity, Number(next.default)));
   return next;
 };
+/** What is kept for each Pokémon does not change by itself each day (P1.2) */
+const withScope = (entry: StudioWorldStateEntry, scope: StudioWorldStateScope, allocator: WorldStateIdAllocator) =>
+  assignStorage({ ...entry, scope, ...(scope === 'pokemon' && entry.meter && { meter: { ...entry.meter, daily: null, show: { ...entry.meter.show, who: [] } } }) }, allocator);
 const storage = (entry: StudioWorldStateEntry) =>
-  entry.switchId !== undefined ? `switch ${entry.switchId}` : entry.variableId !== undefined ? `variable ${entry.variableId}` : entry.type === 'situation' ? 'nothing: it follows from its When' : entry.type === 'moment' ? 'each Pokémon that lived through it' : 'a value of its own in the save';
+  entry.switchId !== undefined ? `switch ${entry.switchId}` : entry.variableId !== undefined ? `variable ${entry.variableId}` : entry.type === 'situation' ? 'nothing: it follows from its When' : entry.type === 'moment' ? 'each Pokémon that lived through it' : entry.scope === 'pokemon' ? 'each Pokémon itself: it goes with it into a box and through evolution' : 'a value of its own in the save';
 
 type Props = {
   row: WorldStateRow;
@@ -161,14 +165,14 @@ const Value = ({ row: { entry }, edits, uses }: Props) => {
         </Row>
       )}
       <Row label="Kept">
-        <select aria-label="Kept" value={entry.scope} onChange={(e) => edits.change(entry.uid, (current, _, allocator) => assignStorage({ ...current, scope: e.target.value as StudioWorldStateScope }, allocator))}>
+        <select aria-label="Kept" value={entry.scope} onChange={(e) => edits.change(entry.uid, (current, _, allocator) => withScope(current, e.target.value as StudioWorldStateScope, allocator))}>
           {(Object.keys(KEPT) as StudioWorldStateScope[]).filter((scope) => scope !== 'event' || entry.scope === 'event').map((scope) => (
             <option key={scope} value={scope}>
               {KEPT[scope]}
             </option>
           ))}
         </select>
-        {entry.scope !== 'global' && <span className="muted">made once, every {entry.scope} has its own</span>}
+        {entry.scope !== 'global' && <span className="muted">{entry.scope === 'pokemon' ? 'made once, every Pokémon has its own; ask about it with “A Pokémon…”' : `made once, every ${entry.scope} has its own`}</span>}
       </Row>
       {entry.type === 'number' && (
         <Row label="From">
@@ -232,7 +236,9 @@ const Situation = ({ row: { entry }, edits, data }: Props) => {
   return (
     <>
       <WorldSection title="It is true when" hint="The same for everyone: no luck, and no “this character”.">
-        <ConditionEditor value={situationWhen(entry)} onChange={(when) => change((e) => ({ ...e, when }))} data={data} unnamed without={circle} />
+        <NobodyChosen.Provider value>
+          <ConditionEditor value={situationWhen(entry)} onChange={(when) => change((e) => ({ ...e, when }))} data={data} unnamed without={circle} />
+        </NobodyChosen.Provider>
       </WorldSection>
       <WorldSection title="When it becomes true, then" hint="Optional. No person, quest or place is needed: the game watches it by itself.">
         <EffectsFold silent title="Then" value={entry.then ?? []} data={data} onChange={(then) => change((e) => ({ ...e, then }))} />

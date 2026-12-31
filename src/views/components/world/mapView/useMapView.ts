@@ -120,7 +120,7 @@ export const useMapView = (map: StudioMap, moment: string = map.dbSymbol) => {
     },
     [data, map, projectData, things, current],
   );
-  const base = useMemo(() => situationFor(chosen, facts.all, owners, data.hours), [chosen, facts, owners, data.hours]);
+  const base = useMemo(() => situationFor(chosen, facts.all, owners, data), [chosen, facts, owners, data]);
   const changes = useMemo(() => ({ ...(onMap && clock), ...situations[moment] }), [situations, moment, onMap, clock]);
   const situation = useMemo<Situation>(() => ({ ...base, map: String(map.id), ...changes }), [base, changes, map]);
   /** What a day is worked out from: "As if", but for the hour. Dragging the time does not work it out again */

@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 
-const TEXT_VARIABLES = ['{player}', '{money}', '{state:…}', '{item:…}', '{pokemon:…}', '{character:…}'];
+const TEXT_VARIABLES = ['{player}', '{money}', '{state:…}', '{item:…}', '{pokemon:…}', '{character:…}', '{chosen}', '{chosen:species}'];
+const ABOUT: Record<string, string> = { '{chosen}': 'The name of the Pokémon the When found', '{chosen:species}': 'The species of the Pokémon the When found' };
 const keep = (e: React.MouseEvent) => e.preventDefault(); // the text keeps its focus and selection
 
 /** Buttons for PSDK's text markers and variables; they never take the focus from the text */
@@ -24,7 +25,7 @@ export const TextMarkers = ({ onInsert }: { onInsert: (before: string, after?: s
       slow
     </button>
     {TEXT_VARIABLES.map((variable) => (
-      <button type="button" key={variable} onMouseDown={keep} onClick={() => onInsert(variable)} title="Replaced in the game">
+      <button type="button" key={variable} onMouseDown={keep} onClick={() => onInsert(variable)} title={ABOUT[variable] ?? 'Replaced in the game'}>
         {variable}
       </button>
     ))}

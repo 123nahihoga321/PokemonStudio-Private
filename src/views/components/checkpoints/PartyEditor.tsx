@@ -1,11 +1,12 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { DbSymbol } from '@modelEntities/dbSymbol';
 import { CREATURE_NAME_TEXT_ID } from '@modelEntities/creature';
 import { MOVE_NAME_TEXT_ID } from '@modelEntities/move';
-import { newPartyMember } from '@modelEntities/checkpoint';
-import type { StudioExpandPokemonSetup, StudioGroupEncounter } from '@modelEntities/groupEncounter';
+import { newPartyMember, type StudioCheckpointMember } from '@modelEntities/checkpoint';
+import type { StudioExpandPokemonSetup } from '@modelEntities/groupEncounter';
 import { NumberField } from '@components/worldLogic/fields';
 import { PickSelect, type PickOption } from '@components/worldLogic/PickSelect';
+import { AskRows } from '@components/worldLogic/PokemonQuestion';
 import { CommitInput } from '@components/worldLogic/WorldShell';
 import { readText, type WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { useGlobalState } from '@src/GlobalStateProvider';
@@ -27,14 +28,14 @@ const useNames = (key: 'pokemon' | 'moves', file: number): PickOption[] => {
   );
 };
 
-type Props = { party: StudioGroupEncounter[]; onChange: (party: StudioGroupEncounter[]) => void; data: WorldLogicData };
+type Props = { party: StudioCheckpointMember[]; onChange: (party: StudioCheckpointMember[]) => void; data: WorldLogicData };
 
 /** The player's Pokémon, in the form trainers have: what a trainer's page can say (nature, IVs…) is kept when copied from there */
 export const PartyEditor = ({ party, onChange, data }: Props) => {
   const [{ projectData }] = useGlobalState();
   const creatures = useNames('pokemon', CREATURE_NAME_TEXT_ID);
   const moves = useNames('moves', MOVE_NAME_TEXT_ID);
-  const change = (index: number, member: StudioGroupEncounter) => onChange(party.map((entry, i) => (i === index ? member : entry)));
+  const change = (index: number, member: StudioCheckpointMember) => onChange(party.map((entry, i) => (i === index ? member : entry)));
   const trainers = data.trainerOptions.filter(({ id }) => projectData.trainers?.[id]?.party.length);
   return (
     <div aria-label="Party">
@@ -57,9 +58,9 @@ export const PartyEditor = ({ party, onChange, data }: Props) => {
   );
 };
 
-const levelOf = (member: StudioGroupEncounter | undefined) => (!member ? 0 : member.levelSetup.kind === 'fixed' ? member.levelSetup.level : member.levelSetup.level.minimumLevel);
+const levelOf = (member: StudioCheckpointMember | undefined) => (!member ? 0 : member.levelSetup.kind === 'fixed' ? member.levelSetup.level : member.levelSetup.level.minimumLevel);
 
-type MemberProps = { member: StudioGroupEncounter; creatures: PickOption[]; moves: PickOption[]; data: WorldLogicData; onChange: (member: StudioGroupEncounter) => void; onRemove: () => void };
+type MemberProps = { member: StudioCheckpointMember; creatures: PickOption[]; moves: PickOption[]; data: WorldLogicData; onChange: (member: StudioCheckpointMember) => void; onRemove: () => void };
 
 const Member = ({ member, creatures, moves, data, onChange, onRemove }: MemberProps) => {
   const setup = <T extends StudioExpandPokemonSetup['type']>(type: T) => member.expandPokemonSetup.find((entry): entry is Extract<StudioExpandPokemonSetup, { type: T }> => entry.type === type);
@@ -71,6 +72,7 @@ const Member = ({ member, creatures, moves, data, onChange, onRemove }: MemberPr
   const setMoves = (list: DbSymbol[]) => put('moves', list.length ? { type: 'moves', value: [...list, NONE, NONE, NONE, NONE].slice(0, 4) } : undefined);
   const shiny = member.shinySetup.kind === 'rate' && member.shinySetup.rate >= 1;
   const held = setup('itemHeld')?.value;
+  const [open, setOpen] = useState(!!member.story?.length);
   return (
     <div style={{ borderBottom: '1px solid var(--line)', padding: '6px 0', marginBottom: 6 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
@@ -96,7 +98,18 @@ const Member = ({ member, creatures, moves, data, onChange, onRemove }: MemberPr
           <PickSelect key={`${move}${i}`} label={`Move ${i + 1}`} none="(forget)" options={moves} value={move} onChange={(next) => setMoves(next ? known.map((entry, at) => (at === i ? (next as DbSymbol) : entry)) : known.filter((_, at) => at !== i))} />
         ))}
         {known.length < 4 && <PickSelect label="Add a move" none={known.length ? '＋ move…' : 'moves of its level, or pick…'} options={moves} value="" onChange={(move) => move && setMoves([...known, move as DbSymbol])} />}
+        {!open && (
+          <button type="button" title="How the player met it, what it lived through, how hurt it is: what a line or scene can ask about it" onClick={() => setOpen(true)}>
+            ＋ its story
+          </button>
+        )}
       </div>
+      {open && (
+        <div style={{ marginTop: 4 }} aria-label="Its story">
+          <div className="muted">Its story. What is not said: it joined just now, is not hurt and lived through nothing.</div>
+          <AskRows story value={member.story ?? []} data={data} onChange={(story) => onChange({ ...member, story: story.length ? story : undefined })} />
+        </div>
+      )}
     </div>
   );
 };

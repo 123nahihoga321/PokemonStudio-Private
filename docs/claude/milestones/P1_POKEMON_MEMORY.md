@@ -1,6 +1,6 @@
 # P1 — Pokémon memory: every Pokémon has a life of its own
 
-Status: **spec answered by the owner 2026-12-31 (section 13). P1.1 built and tested the same day, waiting for his playtest (section 14: how it was built, what differs, playtest steps). Next: P1.2.**
+Status: **spec answered by the owner 2026-12-31 (section 13). P1.1 built and playtested OK the same day (section 14). P1.2 built and tested the same day, waiting for his playtest (section 15: how it was built, what differs, playtest steps). Next: P1.3.**
 Three parts, each with a playtest: P1.1 the record and the life story page; P1.2 asking about a Pokémon; P1.3 choosing and changing a Pokémon in a scene.
 First step of "New order agreed 2026-12-31" (`claude/habitat-plan.md`). P2 camp, P3 temperaments and P4 trauma stand on it. Follows H4 (Memory, facts, scenes) and H3.2 (the clock).
 
@@ -290,3 +290,43 @@ Start the game in debug mode with the console open. Every new moment writes a li
 7. **More than fits.** In Memory › Pokémon nothing has to be set: with more than eleven lines the button says "Read": A enters, up and down scroll, B leaves.
 8. **Switch one off** and write a sentence of your own over another: both show in the next battle.
 9. **The rest of the summary** as before: stats, moves (swap two), up and down through the party, from the box, in a battle (there is no Life page there).
+
+## 15. P1.2 as built (2026-12-31)
+**Game (fork).** `4_Systems_829_World_Asking.rb` (`World::Asking`): the rows of a question, the other way round for checkpoints (`make`, `make_true`), what F9 writes (`describe`). 805: `Context#chosen`, scope `pokemon`, `Interpreter#world_asks?`. 827: `Life#values`, `Moments.now`. Smaller parts: CUSTOM_CHANGES.md. No core file changed; the save version stays 8 (a record of before simply has no values).
+
+**Studio.** `pokemonAsk.ts`, `pokemonQuestions.ts`, `partyAnswers.ts`, `PokemonQuestion.tsx`, `ValueQuestion.tsx`.
+
+**One vocabulary.** What a When asks, what is said of a Pokémon in a checkpoint ("Its story") and what F9 writes down are the same rows. So "As if" can answer for the party, and the game can be started with a question that is switched on.
+
+**The chosen one, exactly:**
+- "One in the party" and "the first in the party" choose; "everybody" and NOT choose nobody. With several that fit it is the first in the party.
+- Two questions in one When: the one of the first question. In "any of these" the one of the way that was true.
+- The last When that was true and found somebody counts, until the talk is over: line → its Then → its scene → an "if" in it. An "if" that is false changes nothing. An answer to a choice chooses only when it is picked.
+- A When saved as a situation still finds the same one. A situation's own Then and its scene are about the one its When finds; for the scene it is asked again when the scene begins.
+- `{chosen}` without anybody stays as it is written, and the console says so.
+
+**What differs from section 6:**
+- **Rows can be turned round** ("does not know Strength"). Not in the spec; without it "one that holds nothing" could not be asked.
+- **Changes of a value that is kept for each Pokémon came along** (set, add, switch: of the chosen one, everybody, the first). Otherwise such a value could be asked for but never changed before P1.3. The Then "Change a Pokémon" stays in P1.3.
+- **"Badly hurt" is also "hurt"**, and "wounded when caught" also means barely alive.
+- **Eggs are never meant.** Until now "has Magikarp in the party" was also true for its egg.
+- **When rules look again:** also when the party is healed, and still once every minute of the game, for what nobody announces (an item used on the way, walking).
+- **On the Life page** a value the player may see stands on top, beside "Now", once it was changed. A band says it with its name alone; with a title of the author's in front of it.
+- A question that is switched *off* in "As if" while the checkpoint's own party has such a Pokémon cannot be started with: the console says that the party has to be changed.
+- `{named:…}` and "a named one" come with P1.3.
+- Not checked: whether a species can learn a move that is asked for (the spec calls it only a note).
+
+**Tests.** `world_asking_test.rb` (real PSDK: every row, whom is chosen, talks, situations, values, checkpoints, F9, speed), `render/asking.tsx`, `map/asking.mjs`; 400 random questions about random parties are answered by Studio and by the game. They found one difference before the owner could: which moves are kept when two are learned at the same level.
+Claude's machine: a question with three rows about six Pokémon with full records takes under 0.01 ms (target 0.05).
+**Not tested, only the game can show it:** a real talk on the screen, how "Now …" looks on the page, PSDK's own menus closing.
+
+### Playtest steps
+Debug mode, console open. Any character on a map will do; "Hemlock" stands for them.
+1. **A line about one of yours.** Characters › Hemlock › Lines › ＋ Talk: *"That {chosen} of yours has seen a lot."* (the button {chosen} is below the text). ＋ Condition › "A Pokémon…" › one in the party › species › one you have. Put it on "Always first". Talk to him: he says its nickname.
+2. **Its past.** In the same question "＋ and it…" › how hurt when caught › barely alive. He only says it when that one was caught with very little health.
+3. **What it lived through.** "＋ and it…" › what it lived through › its first win. Before the first win he is silent, after it he says it.
+4. **A value of its own.** World › Memory › Pokémon: type "Wary" › ＋ meter, two bands from 0 "Trusts people" and from 50 "Wary of people", "The player sees it: always". On Hemlock's line, Then › Add to a number or meter › Wary, 60, of the chosen one. Talk, then open that Pokémon's Life page: "Now  Wary of people" on top; the others do not have it.
+5. **Two of them.** Two Pokémon of the same species: he talks about the first in the party. Swap them in the party and talk again.
+6. **In a scene.** Give the line a scene with a second line that says {chosen}, and "it will remember this" › the chosen one. Only that one has the moment on its page.
+7. **A checkpoint.** World › Checkpoints: a new one, a Pokémon, "＋ its story" › how hurt when caught, how it was used… Choose it in the map view: "As if" already knows the answer to Hemlock's question. ▶ Play: the game does too.
+8. **What was there before:** old lines that ask "has … in the party" work as before.

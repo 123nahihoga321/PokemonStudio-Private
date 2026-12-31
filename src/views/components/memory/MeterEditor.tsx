@@ -25,9 +25,12 @@ export const MeterEditor = (props: Props) => {
   return (
     <>
       <Bands {...props} />
-      <WorldSection title="Each day" hint={entry.scope === 'global' ? undefined : `Only for ${entry.scope}s whose value was changed at least once.`}>
-        <Daily daily={meter.daily} onChange={setDaily} data={data} />
-      </WorldSection>
+      {/* a number that moves in every boxed Pokémon each midnight needs a rule of its own, which comes with the camp (P2) */}
+      {(entry.scope !== 'pokemon' || meter.daily) && (
+        <WorldSection title="Each day" hint={entry.scope === 'global' ? undefined : `Only for ${entry.scope}s whose value was changed at least once.`}>
+          <Daily daily={meter.daily} onChange={setDaily} data={data} />
+        </WorldSection>
+      )}
       <Shown {...props} />
     </>
   );
@@ -199,7 +202,7 @@ const Shown = ({ entry, edits, data, text }: Props) => {
             </div>
           )}
           <div className="muted" style={{ marginTop: 6 }}>
-            It is also in the journal, on the page behind Y{entry.scope === 'global' || show.who.length ? '' : `, for every ${entry.scope} whose value was changed at least once`}.
+            {entry.scope === 'pokemon' ? 'It stands on top of the Life page of each Pokémon whose value was changed at least once' : 'It is also in the journal, on the page behind Y'}{entry.scope === 'pokemon' || entry.scope === 'global' || show.who.length ? '' : `, for every ${entry.scope} whose value was changed at least once`}.
           </div>
         </>
       )}

@@ -1,4 +1,5 @@
 import { asksWho, type StudioCondition, type StudioConditionLeaf } from '@modelEntities/worldLogic';
+import { pokemonFactId } from './pokemonQuestions';
 import { isSituation, situationWhen, type StudioWorldStateEntry } from '@modelEntities/worldState';
 
 // Situations (H4.2): a named When. It has no value of its own, so everything that answers conditions looks at what is in it.
@@ -83,6 +84,7 @@ export const situationProblem = (condition: StudioCondition, data: EntryLookup):
   }
   if ('not' in condition) return situationProblem(condition.not, data);
   if (condition.kind === 'chance') return 'Luck cannot be part of a situation: it would be true for one person and false for the next.';
+  if (condition.kind === 'pokemon' && condition.who === 'chosen') return 'A situation is the same for everyone: no Pokémon is chosen there. Ask for “one in the party”; the one it finds is the chosen one of its Then and its scene.';
   if (condition.kind === 'fact' && asksWho(condition.ask) && (!condition.who || condition.who === 'this')) return 'A situation is the same for everyone: say which person is meant, not “this person”.';
   if (condition.kind === 'with_player' && (!condition.who || condition.who === 'this')) return 'A situation is the same for everyone: say who is with the player, not “this person”.';
   if (condition.kind === 'whereabouts' && (!condition.who || condition.who === 'this')) return 'A situation is the same for everyone: say who is meant, not “this person”.';
@@ -99,6 +101,7 @@ const canonical = (condition: StudioCondition): string => {
     return parts.length === 1 ? parts[0] : `${mode}(${parts.join(',')})`;
   }
   if ('not' in condition) return `not(${canonical(condition.not)})`;
+  if (condition.kind === 'pokemon') return pokemonFactId(condition); // also as it was saved before P1.2
   const leaf = condition as unknown as Record<string, unknown>;
   return JSON.stringify(Object.fromEntries(Object.keys(leaf).filter((key) => leaf[key] !== undefined && !((key === 'owner' || key === 'who') && leaf[key] === 'this')).sort().map((key) => [key, leaf[key]])));
 };

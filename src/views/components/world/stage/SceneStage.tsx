@@ -103,7 +103,7 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
   // ---- the moment of the story, and where it starts ------------------------------------------------------------------------------------------
   const strip = projectConfig?.display_config?.tilemapSettings?.maplinkerOffset;
   const moment = useMemo(
-    (): StoryMoment => ({ projectData, data, eventName, situation: (facts) => ({ ...situationFor(checkpoints.chosen, facts, () => [], data.hours), ...asIf }), strip }),
+    (): StoryMoment => ({ projectData, data, eventName, situation: (facts) => ({ ...situationFor(checkpoints.chosen, facts, () => [], data), ...asIf }), strip }),
     [projectData, data, eventName, checkpoints.chosen, asIf, strip],
   );
   const { where, people } = play;

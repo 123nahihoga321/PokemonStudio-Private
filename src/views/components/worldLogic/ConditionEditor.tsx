@@ -19,9 +19,12 @@ import { firstTimeFits, memoryThing } from '@utils/memory/memoryThings';
 import { CharacterSelect, FactQuestion } from './FactFields';
 import { MemoryFields } from './MemoryFields';
 import { PickSelect } from './PickSelect';
+import { PokemonQuestion } from './PokemonQuestion';
 import { SaveAsSituation, SituationSelect } from './SituationFields';
 import type { WorldLogicData } from './worldLogicData';
 import { StatePicker } from './StatePicker';
+import { freshValueQuestion, OP_LABELS, OpSelect } from './ValueQuestion';
+import { askProblems, questionOf } from '@utils/memory/pokemonQuestions';
 import { StateValueInput, ObjectiveSelect, OwnerInput, QuestWordSelect, SymbolInput, NumberField, zodProblems } from './fields';
 
 export const CONDITION_KIND_LABELS: Record<StudioConditionLeafKind, string> = {
@@ -32,7 +35,7 @@ export const CONDITION_KIND_LABELS: Record<StudioConditionLeafKind, string> = {
   quest: 'Quest is…',
   objective: 'Quest objective done',
   item: 'Has item',
-  pokemon: 'Has Pokémon in party',
+  pokemon: 'A Pokémon…',
   badge: 'Has badge',
   money: 'Money',
   with_player: 'Somebody is with the player',
@@ -47,26 +50,11 @@ export const CONDITION_KIND_LABELS: Record<StudioConditionLeafKind, string> = {
   script: 'Ruby script',
 };
 const WHERE_LABELS: Record<StudioWhereabouts, string> = { place: 'is in the spot or area', map: 'is on the map', way: 'is on the way', nowhere: 'is nowhere' };
-const OP_LABELS: Record<string, string> = { is: 'is', eq: '=', ne: '≠', gt: '>', ge: '≥', lt: '<', le: '≤', in: 'is one of' };
-const BAND_LABELS: Record<string, string> = { band_is: 'is', band_ge: 'is at least', band_le: 'is at most' };
 
 /** A question about a value with an answer that fits its type */
-export const freshStateLeaf = (entry: StudioWorldStateEntry | undefined, uid = entry?.uid ?? 1): Extract<StudioConditionLeaf, { kind: 'state' }> => {
-  if (entry?.meter?.bands.length) return { kind: 'state', uid, op: 'band_is', value: entry.meter.bands[0].key };
-  switch (entry?.type) {
-    case 'text':
-      return { kind: 'state', uid, op: 'eq', value: '' };
-    case 'choice':
-      return { kind: 'state', uid, op: 'eq', value: entry.choices?.[0] ?? '' };
-    case 'number':
-    case 'reference':
-      return { kind: 'state', uid, op: 'ge', value: 0 };
-    default:
-      return { kind: 'state', uid, op: 'is', value: true };
-  }
-};
+export const freshStateLeaf = (entry: StudioWorldStateEntry | undefined, uid = entry?.uid ?? 1): Extract<StudioConditionLeaf, { kind: 'state' }> => ({ kind: 'state', uid, ...freshValueQuestion(entry) });
 const freshLeaf = (kind: StudioConditionLeafKind, data: WorldLogicData): StudioConditionLeaf => {
-  if (kind === 'state') return freshStateLeaf(data.rows[0]?.entry);
+  if (kind === 'state') return freshStateLeaf(data.rows.find(({ entry }) => entry.scope !== 'pokemon')?.entry);
   return newConditionLeaf(kind, NO_ENTRY);
 };
 
@@ -99,7 +87,7 @@ export const conditionProblems = (value: StudioCondition, where = 'condition'): 
   if (value.kind === 'fact' && value.uid === NO_ENTRY) problems.push(`${label}: pick a fact`);
   if (value.kind === 'situation' && value.uid === NO_ENTRY) problems.push(`${label}: pick a situation`);
   if (value.kind === 'item' && !value.item) problems.push(`${label}: pick an item`);
-  if (value.kind === 'pokemon' && !value.pokemon) problems.push(`${label}: pick a Pokémon`);
+  if (value.kind === 'pokemon') askProblems(questionOf(value).asks).forEach((problem) => problems.push(`${label}: ${problem}`));
   if (value.kind === 'happened' && value.op !== undefined && value.op !== 'never' && value.op !== 'ge' && value.window && 'days' in value.window && value.window.days > 0)
     problems.push(`${label}: over several days the game only knows "at least once" or "never"`);
   if (value.kind === 'happened' && value.op === 'first' && !firstTimeFits(value.signal))
@@ -232,43 +220,10 @@ const LeafFields = ({ value, onChange, data, without }: { value: StudioCondition
       return <FactQuestion value={value} onChange={onChange} data={data} />;
     case 'state': {
       const row = data.row(value.uid);
-      const bands = row ? data.bands(row.entry) : [];
-      const type = row?.entry.type;
-      const ops = type === 'flag' ? ['is'] : type === 'text' ? ['eq', 'ne'] : type === 'choice' ? ['eq', 'ne', 'in'] : ['eq', 'ne', 'gt', 'ge', 'lt', 'le'];
-      const freshValue = (op: string) => (type === 'flag' ? true : op === 'in' ? [] : type === 'choice' ? row?.entry.choices?.[0] ?? '' : type === 'text' ? '' : 0);
       return (
         <>
-          <StatePicker rows={data.rows} value={value.uid} onChange={(uid, entry) => onChange(freshStateLeaf(entry, uid))} />
-          <select
-            aria-label="Comparison"
-            value={value.op}
-            onChange={(e) => {
-              const op = e.target.value as typeof value.op;
-              const same = isBandOp(op) && isBandOp(value.op);
-              onChange({ ...value, op, value: same ? value.value : isBandOp(op) ? bands[0]?.key ?? '' : freshValue(op) });
-            }}
-          >
-            {(bands.length || isBandOp(value.op) ? Object.keys(BAND_LABELS) : []).map((op) => (
-              <option key={op} value={op}>
-                {BAND_LABELS[op]}
-              </option>
-            ))}
-            {ops.map((op) => (
-              <option key={op} value={op}>
-                {OP_LABELS[op]}
-              </option>
-            ))}
-          </select>
-          {isBandOp(value.op) && (
-            <select aria-label="Band" value={String(value.value)} style={{ borderColor: bands.some(({ key }) => key === value.value) ? undefined : 'var(--warning)' }} onChange={(e) => onChange({ ...value, value: e.target.value })}>
-              {!bands.some(({ key }) => key === value.value) && <option value={String(value.value)}>(gone)</option>}
-              {bands.map((band) => (
-                <option key={band.key} value={band.key}>
-                  {band.name}
-                </option>
-              ))}
-            </select>
-          )}
+          <StatePicker rows={data.rows} kept="not pokemon" value={value.uid} onChange={(uid, entry) => onChange(freshStateLeaf(entry, uid))} />
+          <OpSelect entry={row?.entry} bands={row ? data.bands(row.entry) : []} value={value.op} band={value.value} onChange={(op, first) => onChange({ ...value, op, value: first ?? value.value })} onBand={(band) => onChange({ ...value, value: band })} />
           {row && !isBandOp(value.op) && <StateValueInput entry={row.entry} value={value.value} multiple={value.op === 'in'} onChange={(v) => onChange({ ...value, value: v })} />}
           {row && row.entry.scope !== 'global' && <OwnerInput data={data} scope={row.entry.scope} value={value.owner} onChange={(owner) => onChange({ ...value, owner })} />}
         </>
@@ -315,14 +270,7 @@ const LeafFields = ({ value, onChange, data, without }: { value: StudioCondition
         </>
       );
     case 'pokemon':
-      return (
-        <>
-          <SymbolInput label="Pokémon" list={data.creatures} value={value.pokemon} onChange={(pokemon) => onChange({ ...value, pokemon })} />
-          <label className="muted">
-            form <NumberField label="Form (empty = any)" value={value.form} min={0} optional onChange={(form) => onChange({ ...value, form })} />
-          </label>
-        </>
-      );
+      return <PokemonQuestion value={value} onChange={onChange} data={data} />;
     case 'badge':
       return (
         <>
