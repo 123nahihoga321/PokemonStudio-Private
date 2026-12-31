@@ -119,7 +119,9 @@ export const describeEffect = (effect: StudioEffect, data: WorldLogicData): stri
     case 'money':
       return `${effect.amount >= 0 ? '+' : '-'}${Math.abs(effect.amount)} money`;
     case 'give_pokemon':
-      return `give ${effect.pokemon || '?'} lv ${effect.level}`;
+      return `give ${effect.pokemon || '?'}${effect.nickname ? ` “${effect.nickname}”` : ''} lv ${effect.level}${effect.past?.length ? `, who lived through ${effect.past.map((uid) => `“${name(uid)}”`).join(', ')}` : ''}`;
+    case 'moment':
+      return `${effect.who === 'first' ? 'the first in the party' : 'everybody in the party'} will remember “${effect.uid === NO_ENTRY ? '?' : name(effect.uid)}”`;
     case 'quest':
       return describeQuestEffect(effect, data);
     case 'badge':

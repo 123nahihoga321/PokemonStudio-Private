@@ -93,6 +93,10 @@ Authoritative project source for the Verdia Studio/PSDK work. Keep this file cur
 | 805, 810, 811, 812, 815, 818, 823 (H3.3) | Condition `whereabouts`; `CharacterPlace#by` (outside the Struct fields); `Places.settle` lets journeys go on, also through a warp on the same map; a save keeps no tile of somebody on the way; a scene that asks for somebody who is still coming has them at once; `Routines::Walk` to any goal, `Routine#task` |
 | `scripts/4_Systems_826_World_Crowds.rb` (new, H3.4), `script_index.txt` (after 825) | `World::Crowds`: people who fill an area, `CrowdsCompiler`; adds its part to `Elsewhere::PARTS`. No alias, no core file |
 | 805, 806, 809, 810, 816, 823, 825, 890 (H3.4) | `$world.crowd_visit` (saved); `PlaceZone#crowd`, `Placement#crowd` (outside the Struct fields); pictures of a kind in turn; `Places.install_people`, `settle_all`, `wanted_now` ask the crowd; "map012.a1#@sailor" in a test start; `Routines::Linger`, two repairs of walks and rounds; `Network.older_events`; rows for rounds and crowds in the F8 check |
+| `scripts/4_Systems_827_World_Pokemon.rb` (new, P1.1), `script_index.txt` (after 826) | `World::Life`, `Moment`, `Moments`, `Lives`: what each Pokémon of the player lived through. `PFM::Pokemon#life`; aliases on `PFM::Pokemon#handle_post_evolution_events`, `#egg_finish`, `PFM::GameState#add_pokemon`, `Interpreter#internal_add_pokemon_final`, `#internal_store_pokemon_final`, `#npc_trade_sequence` |
+| `scripts/4_Systems_828_World_Life_Page.rb` (new, P1.1), `script_index.txt` (after 827) | The life story page of the summary. `GamePlay::Summary`: `LAST_STATE` is 5, seven more modes of buttons in `KEYS` / `ACTIONS`, aliases on `create_uis`, `load_texts`, `ctrl_id_state`, `ui_available?`, `update_pokemon`, `update_ui_visibility`, `update_inputs_view`, `update_mouse`, `mouse_a`, `mouse_left`, `mouse_right`, `mouse_cancel`; `UI::Summary_Memo#load_text_info`, `#load_egg_text_info` (day of the game instead of the computer's date); `GamePlay::PokemonStorage#main_end` |
+| `scripts/5_Battle_96_World_Lives.rb` (new, P1.1), `script_index.txt` (after 95) | `World::Fight`: a battle for the records. `PFM::PokemonBattler#life`; aliases on `Battle::Logic#update_battler_turn_count`, `Battle::Actions::Switch#execute`, `Battle::Scene#battle_end` (reads before PSDK ends the battle), `#give_pokemon_procedure` |
+| 805, 808, 811, 815, `tools/Studio2PSDK.rb` (P1.1) | Entry type `moment`, effects `moment`, `give_pokemon` with `nickname` and `past` (whoever is talking gave it); days; `remember` of a trainer job and of a scene's battle; `:pokemon_memory` in psdk.dat |
 | `scripts/8_World_Picture.rb` (new, test of a larger picture 2026-12-31), `script_index.txt` (before `9_Loaded_Last.rb`); 818 (`Camera#edge`) | `World::Picture`: see `milestones/PICTURE_SIZE.md`. Replaces nothing at 320 × 240 |
 | `scripts/4_Systems_890_Speed_Check.rb` (new, speed check 2026-12-27), `script_index.txt` | `SpeedCheck` (F8 in debug mode: walkers in steps, timings, `speed_check.txt`); alias on `Scene_Map#update` (times the game's work) |
 
@@ -503,7 +507,22 @@ Spec and how it was built: `milestones/H3_SCHEDULES.md`, sections 6 and 17. Fork
 | `scenePlay.ts`, `stageStart.ts` | "Play this scene" and the stage with one of a crowd |
 | Tests | `render/crowds.tsx`, `map/crowds.mjs`, `world/world_crowds_test.rb`, `world/crowds_studio.rb`; `render/ways.tsx` writes `worlds.json` (it had overwritten `ways.json` of `scene_ways.tsx`) |
 
+### P1.1: Pokémon memory, Studio (2026-12-31)
+How it was built and what differs from the spec: `milestones/P1_POKEMON_MEMORY.md`, section 14.
+| File | Purpose |
+|---|---|
+| `src/utils/memory/pokemonMoments.ts` (new) | What the game notes, its sentences (**exist twice**, fork 827), length of a line |
+| `components/memory/MomentEditor.tsx` (new), `Memory.page.tsx`, `MemoryDetail.tsx`, `UsedBy.tsx` | World › Memory › Pokémon: moments of the author's, and "What the game notes by itself" |
+| `components/worldLogic/MomentFields.tsx` (new), `EffectEditor.tsx`, `StatePicker.tsx`, `worldLogicData.ts` | The Then "it will remember this"; nickname and past of a given Pokémon |
+| `worldState.ts`, `worldLogic.ts`, `worldStateUtils.ts`, `useMemoryEdits.ts` | Entry type `moment`, `moments` in `worldStateIds.json`, effects |
+| `job.ts`, `JobCards.tsx`, `conversation.ts`, `SceneBlocks.tsx`, `sceneScript.ts` | Whether, and with whom, a battle is remembered ("remembered as vex" in a scene as text) |
+| `questUsage.ts`, `memoryProblems.ts`, `worldCommandSummary.ts` | Used by, problems, in words |
+| `src/utils/map/crowds.ts` | Warning about crowds in one picture from 50 people on (was 30; owner's F8 results) |
+| Tests | `world/whole_game.rb`, `world/world_lives_test.rb`, `render/moments.tsx` (new) |
+
 ## Known limitations
+- P1.1 waits for the owner's playtest. A save made with it cannot be loaded by a fork without file 827 (the records are objects of that file).
+- Online trades (PSDK's GTS) take the record along with its days; they are the other game's days.
 - H3.3 and H3.4 playtests passed 2026-12-31.
 - H3.2b playtest passed 2026-12-31.
 - Studio does not know doors made in RPG Maker: its note "No door and no border leads here" can be wrong for them (the game finds them).
@@ -554,4 +573,4 @@ Why and how: `milestones/H5_CUTSCENES.md`, section 26.
 | Tests | `render/sound_lengths.mjs` (new), `render/together.tsx`, `scenes/together.mjs`, `world/world_together_test.rb`, `world/together_studio.rb` |
 
 ## Next
-H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; with fix 1 everything works (section 14 of `milestones/H3_SCHEDULES.md`). H3.2b (the day strip) was built the same day and playtested OK on 2026-12-31. H3.3 (through doors and over borders, "… is at …") was built and playtested OK on 2026-12-31 (section 16). H3.4 (crowds) was built and playtested OK the same day (section 17): H3 is done. Next: P1 Pokémon memory, spec in `milestones/P1_POKEMON_MEMORY.md` (answered by the owner; nothing is built). Order: HANDOFF.md, "Order agreed 2026-12-31".
+H5.4 was playtested OK on 2026-12-30: H5 is done. H5.4.1 was playtested OK the same day, and the owner's own test scenes work. H3.1 was playtested OK on 2026-12-30. H3.2a (the clock and resting) was built and playtested the same day; with fix 1 everything works (section 14 of `milestones/H3_SCHEDULES.md`). H3.2b (the day strip) was built the same day and playtested OK on 2026-12-31. H3.3 (through doors and over borders, "… is at …") was built and playtested OK on 2026-12-31 (section 16). H3.4 (crowds) was built and playtested OK the same day (section 17): H3 is done. P1.1 (Pokémon memory: the record and its page) was built the same day and waits for the owner's playtest (`milestones/P1_POKEMON_MEMORY.md`, section 14). Next: P1.2, in a new chat. Order: HANDOFF.md, "Order agreed 2026-12-31".

@@ -56,6 +56,8 @@ const CHANGES = ['set_state', 'add_state', 'toggle_state'];
 const scanMemory = (node: Json, add: AddMemory, scripts: string[]) => {
   if (node.kind === 'state' || node.kind === 'situation') add(Number(node.uid), 'reads', node as unknown as StudioConditionLeaf);
   else if (node.kind === 'fact') add(Number(node.uid), 'do' in node ? 'changes' : 'reads', node as unknown as StudioConditionLeaf | StudioEffect);
+  else if (node.kind === 'moment') add(Number(node.uid), 'changes', node as unknown as StudioEffect);
+  else if (node.kind === 'give_pokemon' && Array.isArray(node.past)) node.past.forEach((uid) => add(Number(uid), 'changes', node as unknown as StudioEffect));
   else if (CHANGES.includes(text(node.kind))) add(Number(node.uid), 'changes', node as unknown as StudioEffect);
   else if (node.kind === 'happened' && text(node.signal)) {
     const question = node as unknown as StudioMemoryQuestion;

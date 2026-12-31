@@ -97,6 +97,9 @@ export const NO_ENTRY = 999_999_999;
 /** The condition that is always true */
 export const ALWAYS: StudioCondition = { all: [] };
 
+export const MOMENT_FOR = ['party', 'first'] as const;
+export type StudioMomentFor = (typeof MOMENT_FOR)[number];
+
 export const EFFECT_VALIDATOR = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('set_state'), uid: z.number().int().positive(), value: STATE_VALUE, owner: OWNER }),
   z.object({ kind: z.literal('add_state'), uid: z.number().int().positive(), amount: z.number().int(), owner: OWNER }),
@@ -105,7 +108,10 @@ export const EFFECT_VALIDATOR = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('give_item'), item: z.string(), count: z.number().int().positive(), announce: z.boolean().optional() }),
   z.object({ kind: z.literal('take_item'), item: z.string(), count: z.number().int().positive() }),
   z.object({ kind: z.literal('money'), amount: z.number().int() }),
-  z.object({ kind: z.literal('give_pokemon'), pokemon: z.string(), level: z.number().int().min(1).max(1000), shiny: z.boolean().optional() }),
+  // nickname, past (P1.1): what it is called, and moments (uids) it lived through before the player knew it
+  z.object({ kind: z.literal('give_pokemon'), pokemon: z.string(), level: z.number().int().min(1).max(1000), shiny: z.boolean().optional(), nickname: z.string().optional(), past: z.array(z.number().int().positive()).optional() }),
+  // "it will remember this" (P1.1): a moment of Memory; who: everybody in the party, or the first in it
+  z.object({ kind: z.literal('moment'), uid: z.number().int().positive(), who: z.enum(MOMENT_FOR).default('party') }),
   z.object({
     kind: z.literal('quest'),
     quest: z.string(),
@@ -210,6 +216,8 @@ export const newEffect = (kind: StudioEffectKind, firstUid = 1): StudioEffect =>
       return { kind, amount: 100 };
     case 'give_pokemon':
       return { kind, pokemon: '', level: 5 };
+    case 'moment':
+      return { kind, uid: firstUid, who: 'party' };
     case 'quest':
       return { kind, quest: '', action: 'start' };
     case 'badge':

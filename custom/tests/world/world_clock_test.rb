@@ -39,7 +39,7 @@ class Object
 
   def data_item(id) = Thing.new(id, id.to_s.capitalize, "#{id.to_s.capitalize}s")
 end
-Creature = Struct.new(:hp, :max_hp)
+Creature = Struct.new(:hp, :max_hp) { def egg? = true; def life = nil } # an egg: it has no record (P1.1)
 $user_data = { tjn_events: {} }
 interpreter = PsdkLoader.read(HARNESS_DIR, '2_PSDK_Event_Interpreter.rb')
 from = interpreter.index("  def current_time\n")

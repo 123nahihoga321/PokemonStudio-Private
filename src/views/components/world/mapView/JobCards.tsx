@@ -148,6 +148,7 @@ export const JobsPart = ({ view, owner, jobs, place = '', lines, onGift, onOpenL
 const TrainerForm = ({ view, owner, index, job, set }: FormProps<JobOf<'trainer'>>) => {
   const open = useOpenPage();
   const again = !job.rematch ? 'never' : 'days' in job.rematch ? 'days' : 'when';
+  const named = 'character' in owner; // named characters matter by themselves, background trainers do not (P1.1)
   return (
     <>
       <Row label="Trainer">
@@ -188,6 +189,11 @@ const TrainerForm = ({ view, owner, index, job, set }: FormProps<JobOf<'trainer'
           <JobWords view={view} owner={owner} index={index} job={job} field="again" label="Words before a rematch" example="empty = the same words" />
         </>
       )}
+      <Row label="Remembered">
+        <label title="A battle in which a Pokémon beat one of theirs, or fell, is a line in its life story: “Beat Vex”">
+          <input type="checkbox" checked={job.remember ?? named} onChange={(e) => set({ remember: e.target.checked === named ? undefined : e.target.checked })} /> the player’s Pokémon will remember this battle
+        </label>
+      </Row>
       <div className="muted">Once beaten they say their lines. Give one a When › Memory › Won a battle against them for “You beat me fair and square”.</div>
     </>
   );

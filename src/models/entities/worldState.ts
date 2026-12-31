@@ -7,7 +7,7 @@ import { ALWAYS, CONDITION_VALIDATOR, EFFECT_LIST_VALIDATOR } from './worldLogic
 // Memory: what the author's game knows (milestone 1: world state; meters and situations since H4.2, facts since H4.3). One file per group in Data/Studio/worldStates/<dbSymbol>.json.
 // Runtime: PSDK fork, scripts/4_Systems_805_World.rb (Studio::StateGroup, World::State) 4_Systems_813_World_Meters.rb and 4_Systems_814_World_Facts.rb.
 
-export const WORLD_STATE_TYPES = ['flag', 'number', 'choice', 'reference', 'text', 'situation', 'fact'] as const;
+export const WORLD_STATE_TYPES = ['flag', 'number', 'choice', 'reference', 'text', 'situation', 'fact', 'moment'] as const;
 export type StudioWorldStateType = (typeof WORLD_STATE_TYPES)[number];
 export const WORLD_STATE_SCOPES = ['global', 'event', 'character', 'map', 'quest'] as const;
 export type StudioWorldStateScope = (typeof WORLD_STATE_SCOPES)[number];
@@ -82,6 +82,23 @@ export const NEW_FACT: StudioFact = FACT_VALIDATOR.parse({});
 export const FACT_TEXTS = ['title', 'heard', 'confirmed', 'refuted'] as const;
 export type StudioFactText = (typeof FACT_TEXTS)[number];
 
+/** Something a Pokémon can have lived through (P1.1); the name is the sentence when there is none */
+export const MOMENT_VALIDATOR = z.object({
+  /** the sentence on its page */
+  text: FACT_TEXT,
+  /** the player reads it there */
+  see: z.boolean().default(true),
+});
+export type StudioMoment = z.infer<typeof MOMENT_VALIDATOR>;
+export const NEW_MOMENT: StudioMoment = MOMENT_VALIDATOR.parse({});
+/** What the game notes on Pokémon by itself: kinds that are off, sentences of the project's own, days in a box that are "a long time" */
+export const MOMENT_SETTINGS_VALIDATOR = z.object({
+  off: z.array(z.string()).default([]),
+  texts: z.record(z.string(), z.number().int().nonnegative()).default({}),
+  long: z.number().int().positive().default(20),
+});
+export type StudioMomentSettings = z.infer<typeof MOMENT_SETTINGS_VALIDATOR>;
+
 export const WORLD_STATE_ENTRY_VALIDATOR = z
   .object({
     uid: z.number().int().positive(),
@@ -104,6 +121,8 @@ export const WORLD_STATE_ENTRY_VALIDATOR = z
     meter: METER_VALIDATOR.optional(),
     /** something the player can know; its switch is "the player knows it" */
     fact: FACT_VALIDATOR.optional(),
+    /** something a Pokémon can remember */
+    moment: MOMENT_VALIDATOR.optional(),
     /** a situation: its When, and what happens when it becomes true. A fact: what happens when the player learns it */
     when: CONDITION_VALIDATOR.optional(),
     then: EFFECT_LIST_VALIDATOR.optional(),
@@ -140,6 +159,8 @@ export const WORLD_STATE_IDS_VALIDATOR = z.object({
   journal: z.object({ facts: FACT_TEXT, standing: FACT_TEXT, menu: FACT_TEXT }).optional(),
   /** the game's clock (H3.2); one that cannot be read is replaced by the usual one */
   clock: CLOCK_VALIDATOR.optional().catch(NEW_CLOCK),
+  /** what the game notes on each Pokémon (P1.1); the usual when not said */
+  moments: MOMENT_SETTINGS_VALIDATOR.optional(),
 });
 export const DAYS_AWAY = 7;
 export type StudioWorldStateIds = z.infer<typeof WORLD_STATE_IDS_VALIDATOR>;
@@ -164,6 +185,9 @@ export const worldStateEntryProblem = (entry: StudioWorldStateEntry): string | u
       break;
     case 'fact':
       if (entry.scope !== 'global') return `${entry.key}: a fact is known or not: who else knows it is part of it`;
+      break;
+    case 'moment':
+      if (entry.scope !== 'global') return `${entry.key}: a moment is made once, every Pokémon can remember it`;
       break;
     case 'flag':
       if (typeof entry.default !== 'boolean') return `${entry.key}: a flag's default is on or off`;
@@ -209,8 +233,9 @@ export const toWorldStateKey = (text: string) => {
 };
 
 /** Default value for a type */
-export const defaultForType = (type: StudioWorldStateType): boolean | number | string => (type === 'flag' || type === 'situation' || type === 'fact' ? false : type === 'text' ? '' : 0);
+export const defaultForType = (type: StudioWorldStateType): boolean | number | string => (type === 'flag' || type === 'situation' || type === 'fact' || type === 'moment' ? false : type === 'text' ? '' : 0);
 
+export const isMoment = (entry: Pick<StudioWorldStateEntry, 'type'>) => entry.type === 'moment';
 export const isFact = (entry: Pick<StudioWorldStateEntry, 'type'>) => entry.type === 'fact';
 export type StudioSituationEntry = StudioWorldStateEntry & { type: 'situation' };
 export const isSituation = (entry: StudioWorldStateEntry): entry is StudioSituationEntry => entry.type === 'situation';
@@ -231,13 +256,13 @@ export const computeWorldStateIds = (groups: StudioStateGroup[], known?: StudioW
   const passText = (text: number | null | undefined) => {
     if (typeof text === 'number') ids.nextText = Math.max(ids.nextText ?? 0, text + 1);
   };
-  [known?.journal?.facts, known?.journal?.standing].forEach(passText);
+  [known?.journal?.facts, known?.journal?.standing, known?.journal?.menu, ...Object.values(known?.moments?.texts ?? {})].forEach(passText);
   groups.forEach((group) =>
     group.entries.forEach((entry) => {
       ids.nextUid = Math.max(ids.nextUid, entry.uid + 1);
       if (entry.switchId !== undefined) ids.nextSwitch = Math.max(ids.nextSwitch, entry.switchId + 1);
       if (entry.variableId !== undefined) ids.nextVariable = Math.max(ids.nextVariable, entry.variableId + 1);
-      [entry.meter?.show.title, ...(entry.meter?.bands ?? []).map((band) => band.name), ...FACT_TEXTS.map((word) => entry.fact?.[word])].forEach(passText);
+      [entry.meter?.show.title, ...(entry.meter?.bands ?? []).map((band) => band.name), ...FACT_TEXTS.map((word) => entry.fact?.[word]), entry.moment?.text].forEach(passText);
     }),
   );
   return ids;

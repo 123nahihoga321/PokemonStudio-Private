@@ -141,7 +141,7 @@ export const crowdDay = (crowd: StudioCrowd, { projectData, data, checkpoint, ch
 
 /** More than this on a map, or in one picture, is much for a small PC (SPEED_CHECK.md) */
 export const MANY_ON_MAP = 100;
-export const MANY_ON_SCREEN = 30;
+export const MANY_ON_SCREEN = 50;
 const SCREEN = { width: 20, height: 15 };
 
 /** Most people of all crowds in one picture, if they were spread evenly over their areas */

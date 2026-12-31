@@ -294,7 +294,22 @@ export const BattleForm = ({ block, set, data }: Form<StudioBattleBlock>) => (
       <option value="wild">with a wild Pokémon</option>
     </select>
     {block.with === 'trainer' ? (
-      <PickSelect label="Trainer" required options={data.trainerOptions} value={block.trainer} onChange={(trainer) => set({ trainer })} />
+      <>
+        <PickSelect label="Trainer" required options={data.trainerOptions} value={block.trainer} onChange={(trainer) => set({ trainer })} />
+        <label className="muted" title="A battle in which a Pokémon of the player beat one of theirs, or fell, is a line in its life story: “Beat Vex”">
+          remembered as a battle with{' '}
+          <select aria-label="Remembered as a battle with" value={block.remember ?? ''} onChange={(e) => set({ remember: e.target.value || undefined })}>
+            <option value="">whoever has this trainer as a job, or is talking</option>
+            <option value="trainer">{block.trainer ? data.trainerName(block.trainer) : 'the trainer'} (the trainer’s name)</option>
+            <option value="nobody">nobody: it is not told</option>
+            {data.speakers.filter(({ key }) => !key.startsWith('@')).map(({ key, name }) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </>
     ) : (
       <>
         <PickSelect label="Pokémon" required options={data.creatures.map((id) => ({ id, label: id }))} value={block.creature} onChange={(creature) => set({ creature })} />

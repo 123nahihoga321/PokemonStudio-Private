@@ -56,12 +56,14 @@ export type MemoryNames = {
 
 /** What the condition and effect editors offer in their lists */
 export type WorldLogicData = MemoryNames & {
-  /** what can be asked about and set, by name; without situations and facts */
+  /** what can be asked about and set, by name; without situations, facts and moments */
   rows: WorldStateRow[];
   /** situations by name */
   situations: WorldStateRow[];
   /** what the player can know, by name (H4.3) */
   facts: WorldStateRow[];
+  /** what Pokémon can remember, by name (P1.1) */
+  moments: WorldStateRow[];
   row: (uid: number) => WorldStateRow | undefined;
   quests: string[];
   questInfo: Record<string, QuestPickInfo>;
@@ -80,7 +82,7 @@ const buildMemoryLists = (worldStates: LogicSource['worldStates'] | undefined) =
   const all = buildWorldStateRows(worldStates ?? {});
   const byUid = new Map(all.map((row) => [row.entry.uid, row]));
   const of = (type: string) => all.filter((row) => row.entry.type === type);
-  return { rows: all.filter((row) => row.entry.type !== 'situation' && row.entry.type !== 'fact'), situations: of('situation'), facts: of('fact'), row: (uid: number) => byUid.get(uid) };
+  return { rows: all.filter((row) => !['situation', 'fact', 'moment'].includes(row.entry.type)), situations: of('situation'), facts: of('fact'), moments: of('moment'), row: (uid: number) => byUid.get(uid) };
 };
 
 export const buildLists = (projectData: LogicSource) => ({

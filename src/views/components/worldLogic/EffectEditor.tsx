@@ -3,6 +3,7 @@ import { EFFECT_VALIDATOR, newEffect, NO_ENTRY, QUEST_EFFECT_ACTIONS, type Studi
 import { bandIndex, type StudioWorldStateEntry } from '@modelEntities/worldState';
 import type { WorldLogicData } from './worldLogicData';
 import { CharacterSelect, FactChange } from './FactFields';
+import { GivePokemon, MomentChange } from './MomentFields';
 import { PickSelect } from './PickSelect';
 import { StatePicker } from './StatePicker';
 import { NumberField, ObjectiveSelect, OwnerInput, QuestWordSelect, StateValueInput, SymbolInput, zodProblems } from './fields';
@@ -17,6 +18,7 @@ export const EFFECT_KIND_LABELS: Record<StudioEffectKind, string> = {
   take_item: 'Take item',
   money: 'Give / take money',
   give_pokemon: 'Give Pokémon',
+  moment: 'Pokémon: it will remember this',
   quest: 'Quest',
   companion: 'Somebody comes along / stays behind',
   heal_party: 'Heal the party',
@@ -42,7 +44,7 @@ const QUEST_ACTION_LABELS: Record<string, string> = {
 const freshValue = (entry: StudioWorldStateEntry | undefined) => (entry?.type === 'text' ? '' : entry?.type === 'choice' ? entry.choices?.[0] ?? '' : entry?.type === 'number' || entry?.type === 'reference' ? 0 : true);
 /** A new effect on the first thing in Memory it fits */
 const freshEffect = (kind: StudioEffectKind, data: WorldLogicData): StudioEffect => {
-  if (kind === 'fact') return newEffect(kind, NO_ENTRY);
+  if (kind === 'fact' || kind === 'moment') return newEffect(kind, NO_ENTRY);
   const wanted = kind === 'add_state' ? 'number' : kind === 'toggle_state' ? 'flag' : undefined;
   const entry = data.rows.find((row) => !wanted || row.entry.type === wanted)?.entry;
   return kind === 'set_state' ? { kind, uid: entry?.uid ?? 1, value: freshValue(entry) } : newEffect(kind, entry?.uid ?? 1);
@@ -58,6 +60,7 @@ export const effectProblems = (effects: StudioEffect[]): string[] =>
     if ((effect.kind === 'give_item' || effect.kind === 'take_item') && !effect.item) problems.push(`${label}: pick an item`);
     if (effect.kind === 'give_pokemon' && !effect.pokemon) problems.push(`${label}: pick a Pokémon`);
     if (effect.kind === 'fact' && effect.uid === NO_ENTRY) problems.push(`${label}: pick a fact`);
+    if (effect.kind === 'moment' && effect.uid === NO_ENTRY) problems.push(`${label}: pick a moment`);
     if (effect.kind === 'quest' && !effect.quest) problems.push(`${label}: pick a quest`);
     if (effect.kind === 'quest' && effect.quest && effect.action === 'stage' && !effect.stage) problems.push(`${label}: pick a stage`);
     return problems;
@@ -231,15 +234,9 @@ const EffectFields = ({ value, onChange, data, silent }: { value: StudioEffect; 
     case 'money':
       return <NumberField label="Amount (negative takes)" value={value.amount} onChange={(amount) => onChange({ ...value, amount: amount ?? 0 })} />;
     case 'give_pokemon':
-      return (
-        <>
-          <SymbolInput label="Pokémon" list={data.creatures} value={value.pokemon} onChange={(pokemon) => onChange({ ...value, pokemon })} />
-          level <NumberField label="Level" value={value.level} min={1} max={1000} onChange={(level) => onChange({ ...value, level: level ?? 1 })} />
-          <label>
-            <input type="checkbox" checked={!!value.shiny} onChange={(e) => onChange({ ...value, shiny: e.target.checked || undefined })} /> shiny
-          </label>
-        </>
-      );
+      return <GivePokemon value={value} onChange={onChange} data={data} />;
+    case 'moment':
+      return <MomentChange value={value} onChange={onChange} data={data} />;
     case 'quest':
       return (
         <>

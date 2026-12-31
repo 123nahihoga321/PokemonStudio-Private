@@ -1,6 +1,6 @@
 import type { StudioQuest } from '@modelEntities/quest';
 import { isBandOp, type StudioEffect, type StudioFactChange } from '@modelEntities/worldLogic';
-import { isFact, isSituation, NEW_FACT, situationWhen, worldStateEntryProblem, type StudioStateGroup, type StudioWorldStateEntry } from '@modelEntities/worldState';
+import { isFact, isMoment, isSituation, NEW_FACT, NEW_MOMENT, situationWhen, worldStateEntryProblem, type StudioStateGroup, type StudioWorldStateEntry } from '@modelEntities/worldState';
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
@@ -8,6 +8,7 @@ import { memoryReferenceProblems } from '@utils/lines/lineProblems';
 import { questReferenceProblems } from '@utils/quests/questProblems';
 import type { MemoryUse, QuestUsageIndex } from '@utils/quests/questUsage';
 import { worldStateProblems } from '@utils/worldState/worldStateUtils';
+import { asLines, MANY_TOLD, withExamples } from './pokemonMoments';
 import { canBe } from './reachable';
 import { readStart } from './sceneStarts';
 import { leadsTo, situationProblem } from './situations';
@@ -90,6 +91,14 @@ const factProblems = (entry: StudioWorldStateEntry, uses: MemoryUse[], outside: 
   return undefined;
 };
 
+/** Something a Pokémon can remember (P1.1) */
+const momentProblems = (entry: StudioWorldStateEntry, uses: MemoryUse[], outside: boolean, text: (id: number | null) => string, add: (text: string, level?: MemoryProblem['level']) => void) => {
+  const { see, text: id } = entry.moment ?? NEW_MOMENT;
+  const sentence = text(id).trim() || entry.label?.trim() || entry.key;
+  if (see && asLines(withExamples(sentence)).length > 1) add('Its sentence is long: on the page it takes a second line.', 'info');
+  if (!uses.length && !outside) add('No Pokémon ever gets it: give a line or scene the Then “it will remember this”.', 'info');
+};
+
 const situationProblems = (entry: StudioWorldStateEntry, { data, quests }: MemoryProblemContext, add: (text: string, level?: MemoryProblem['level']) => void) => {
   const when = situationWhen(entry);
   const problem = situationProblem(when, data);
@@ -113,7 +122,9 @@ export const memoryProblems = (context: MemoryProblemContext): MemoryProblem[] =
   const { data, groups, quests, usage, shownInTexts } = context;
   const problems: MemoryProblem[] = worldStateProblems(groups).map((text) => ({ text, level: 'warning' }));
   const scripts = usage.scripts.join('\n');
-  [...data.rows, ...data.situations, ...data.facts].forEach(({ entry, fullName }) => {
+  const told = data.moments.filter(({ entry }) => (entry.moment ?? NEW_MOMENT).see && usage.byUid.get(entry.uid)?.length).length;
+  if (told > MANY_TOLD) problems.push({ text: `${told} moments that the player reads are given: a Pokémon that lives through more than ${MANY_TOLD} of them has less room for its own (24 lines are kept).`, level: 'info' });
+  [...data.rows, ...data.situations, ...data.facts, ...data.moments].forEach(({ entry, fullName }) => {
     const add = (text: string, level: MemoryProblem['level'] = 'warning') => problems.push({ uid: entry.uid, text, level });
     const broken = worldStateEntryProblem(entry);
     if (broken) add(broken);
@@ -126,6 +137,7 @@ export const memoryProblems = (context: MemoryProblemContext): MemoryProblem[] =
     }
     // RPG Maker events can teach a fact by its switch, but Studio does not see that
     if (isFact(entry)) return void factProblems(entry, uses, entry.tags.includes('rmxp') || scripts.includes(fullName) || shownInTexts.has(fullName) || uses.some((use) => !use.what), context.text, add);
+    if (isMoment(entry)) return void momentProblems(entry, uses, scripts.includes(fullName), context.text, add);
     // engine switches and what came from RPG Maker are used where Studio cannot see it
     if (entry.tags.includes('engine') || entry.tags.includes('rmxp') || scripts.includes(fullName)) return;
     const read = uses.some((use) => use.kind === 'reads') || shownInTexts.has(fullName) || (entry.meter && entry.meter.show.see !== 'never');

@@ -56,6 +56,8 @@ const TRAINER = z.object({
   again: TEXT,
   /** null = never again */
   rematch: z.union([z.object({ days: z.number().int().min(1) }).strict(), z.object({ when: CONDITION_VALIDATOR }).strict()]).nullable().default(null),
+  /** the player's Pokémon remember a battle against them (P1.1); not said: named characters yes, background people no */
+  remember: z.boolean().optional(),
   when: WHEN,
 });
 const SHOP = z.object({ kind: z.literal('shop'), shop: z.string().default(''), extras: z.array(WARE_VALIDATOR).default([]), when: WHEN });

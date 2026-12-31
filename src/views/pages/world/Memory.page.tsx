@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { DAYS_AWAY, MEMORY_CSV_FILE_ID, stateGroupNamespace } from '@modelEntities/worldState';
 import { MemoryDetail } from '@components/memory/MemoryDetail';
+import { GameMoments } from '@components/memory/MomentEditor';
 import { UsedBy } from '@components/memory/UsedBy';
 import { Fold } from '@components/database/quest/design/designFields';
 import { NumberField } from '@components/worldLogic/fields';
@@ -17,24 +18,26 @@ import type { MemoryUse } from '@utils/quests/questUsage';
 import { importWorldStates } from '@utils/worldState/importWorldStates';
 import { filterWorldStateRows, type WorldStateRow } from '@utils/worldState/worldStateUtils';
 
-type Filter = 'things' | 'meters' | 'facts' | 'situations' | 'recorded' | 'problems';
+type Filter = 'things' | 'meters' | 'facts' | 'situations' | 'pokemon' | 'recorded' | 'problems';
 const FILTERS: [Filter, string, string][] = [
   ['things', 'Things', 'Yes / no, choices, plain numbers and texts'],
   ['meters', 'Meters', 'Numbers that mean something: named ranges, a change per day'],
   ['facts', 'Facts', 'What the player can know, and who else knows it'],
   ['situations', 'Situations', 'A When with a name, usable everywhere'],
+  ['pokemon', 'Pokémon', 'What each Pokémon of the player lived through'],
   ['recorded', 'Recorded', 'What the game remembers by itself'],
   ['problems', 'Problems', ''],
 ];
-const NEW_IN: Record<Filter, readonly MemoryKind[]> = { things: MEMORY_KINDS.filter((kind) => !['meter', 'situation', 'fact'].includes(kind)), meters: ['meter'], facts: ['fact'], situations: ['situation'], recorded: [], problems: [] };
+const NEW_IN: Record<Filter, readonly MemoryKind[]> = { things: MEMORY_KINDS.filter((kind) => !['meter', 'situation', 'fact', 'moment'].includes(kind)), meters: ['meter'], facts: ['fact'], situations: ['situation'], pokemon: ['moment'], recorded: [], problems: [] };
 const HINTS: Partial<Record<Filter, string>> = {
   things: 'Something the story needs to remember that the game does not record by itself: “the collector was paid”.',
   meters: 'A number with names: a debt that is Clear, Owing or Pressed; a trust that is Cold or Close.',
   facts: 'Something the player can find out: “the rebels meet at the old mill”. It is written in the journal, lines can ask who knows it, and telling it to someone is a choice.',
   situations: 'A When you need in several places, under one name: “the harbour is under attack”. It can also do something when it becomes true.',
+  pokemon: 'A moment of your story that a Pokémon can have lived through: “was there the night the camp burned”.',
 };
 
-const filterOf = ({ entry }: WorldStateRow): Filter => (entry.type === 'situation' ? 'situations' : entry.type === 'fact' ? 'facts' : entry.meter ? 'meters' : 'things');
+const filterOf = ({ entry }: WorldStateRow): Filter => (entry.type === 'situation' ? 'situations' : entry.type === 'fact' ? 'facts' : entry.type === 'moment' ? 'pokemon' : entry.meter ? 'meters' : 'things');
 type Item = { kind: 'folder'; folder: string; count: number } | { kind: 'row'; row: WorldStateRow } | { kind: 'memory'; key: string; label: string };
 
 /** What was open last, for coming back from a line or a quest */
@@ -62,9 +65,9 @@ const Memory = () => {
     return map;
   }, [problems]);
   const warnings = problems.filter((problem) => problem.level === 'warning').length;
-  const all = useMemo(() => [...data.rows, ...data.situations, ...data.facts], [data.rows, data.situations, data.facts]);
+  const all = useMemo(() => [...data.rows, ...data.situations, ...data.facts, ...data.moments], [data.rows, data.situations, data.facts, data.moments]);
   const counts = useMemo(() => {
-    const count: Record<Filter, number> = { things: 0, meters: 0, facts: 0, situations: 0, recorded: usage.byMemory.size, problems: warnings };
+    const count: Record<Filter, number> = { things: 0, meters: 0, facts: 0, situations: 0, pokemon: 0, recorded: usage.byMemory.size, problems: warnings };
     all.forEach((row) => count[filterOf(row)]++);
     return count;
   }, [all, usage, warnings]);
@@ -101,7 +104,7 @@ const Memory = () => {
   const make = (kind: MemoryKind, name: string) => {
     const { uid } = edits.create({ kind, name });
     setQuery('');
-    setOpened({ filter: kind === 'meter' ? 'meters' : kind === 'situation' ? 'situations' : kind === 'fact' ? 'facts' : 'things', uid });
+    setOpened({ filter: kind === 'meter' ? 'meters' : kind === 'situation' ? 'situations' : kind === 'fact' ? 'facts' : kind === 'moment' ? 'pokemon' : 'things', uid });
   };
 
   return (
@@ -121,6 +124,11 @@ const Memory = () => {
         <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
           <div style={{ width: 300, flex: 'none', borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', padding: 8, gap: 6 }}>
             <input aria-label="Search Memory" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+            {filter === 'pokemon' && (
+              <button type="button" aria-pressed={!row} style={{ textAlign: 'left', color: 'inherit', background: row ? undefined : 'var(--primary-soft)' }} onClick={() => setOpened({ filter })}>
+                ❖ What the game notes by itself
+              </button>
+            )}
             <NewEntry kinds={NEW_IN[filter]} onMake={make} />
             {!items.length && <div className="muted">{query ? 'Nothing found.' : filter === 'recorded' ? 'No question asks about the past yet.' : `None yet. ${HINTS[filter] ?? ''}`}</div>}
             <div style={{ flex: 1, minHeight: 0 }}>
@@ -162,6 +170,10 @@ const Memory = () => {
           {row && filterOf(row) === filter ? (
             <WorldBoundary key={row.entry.uid} title={row.name}>
               <MemoryDetail row={row} groups={groups} data={data} edits={edits} uses={usage.byUid.get(row.entry.uid) ?? []} problems={byUid.get(row.entry.uid) ?? []} text={text} onDeleted={() => setOpened({ filter })} />
+            </WorldBoundary>
+          ) : filter === 'pokemon' ? (
+            <WorldBoundary key="noted" title="What the game notes by itself">
+              <GameMoments edits={edits} text={text} language={language} />
             </WorldBoundary>
           ) : filter === 'recorded' ? (
             <Recorded memoryKey={opened.memory} uses={opened.memory === undefined ? [] : usage.byMemory.get(opened.memory) ?? []} data={data} />

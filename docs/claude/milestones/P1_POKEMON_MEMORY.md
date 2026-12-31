@@ -1,6 +1,6 @@
 # P1 — Pokémon memory: every Pokémon has a life of its own
 
-Status: **spec written and answered by the owner 2026-12-31 (section 13). Nothing is built. Next: P1.1.**
+Status: **spec answered by the owner 2026-12-31 (section 13). P1.1 built and tested the same day, waiting for his playtest (section 14: how it was built, what differs, playtest steps). Next: P1.2.**
 Three parts, each with a playtest: P1.1 the record and the life story page; P1.2 asking about a Pokémon; P1.3 choosing and changing a Pokémon in a scene.
 First step of "New order agreed 2026-12-31" (`claude/habitat-plan.md`). P2 camp, P3 temperaments and P4 trauma stand on it. Follows H4 (Memory, facts, scenes) and H3.2 (the clock).
 
@@ -254,3 +254,39 @@ Not in P1: temperaments, trauma, the new trust, the confidence cue, looks and sc
 He asked whether many battles would fill the page. Ordinary battles are only counted and never shown. Battles against named characters could have crowded it, so section 2 is stricter since then: one line for each person, only for a Pokémon that beat one of theirs or fell to them, at most eight people.
 
 Decided by Claude, say so if it should be otherwise: the numbers are never shown; 24 moments, eight of them people; named characters matter and background trainers don't; the page is the last one, one press to the left of the first; friendship stays PSDK's until temperaments come; every percentage in section 2 is a first guess.
+
+## 14. P1.1 as built (2026-12-31)
+**Game (fork).** `4_Systems_827_World_Pokemon.rb`: `World::Life` (record), `World::Moment`, `World::Moments` (what is kept, sentences, lines of the page), `World::Lives` (joining, boxes, days, evolution, `ratio`, who is behind a trainer). `4_Systems_828_World_Life_Page.rb`: `UI::LifeRows` (rows, without a screen), `UI::LifePage`, the additions to `GamePlay::Summary`, the first page. `5_Battle_96_World_Lives.rb`: `World::Fight`.
+805: entry type `moment`, effects `moment` and `give_pokemon` with `nickname` / `past`. 808: `Lives.new_days`. 811, 815: `remember` of a trainer job and of a scene's battle. `Studio2PSDK.rb`: `:pokemon_memory`. No core file changed; the save version stays 8 (names, P1.3, raise it).
+
+**Studio.** `pokemonMoments.ts` (kinds, sentences), `MomentEditor.tsx` (`MomentEditor`, `GameMoments`), `MomentFields.tsx` (`MomentChange`, `GivePokemon`), entry type `moment` and `moments` of `worldStateIds.json` (`worldState.ts`), effect `moment` (`worldLogic.ts`), `data.moments`.
+
+**What differs from sections 2 to 5:**
+- **"Its past" is one field.** "First sentence of its story" and "hidden moments from before" were the same thing: moments of Memory it had before the player knew it. They stand on top of the page without a day; hidden ones are only for questions.
+- **"Its name in the story" is not in "Give Pokémon" yet:** nothing reads it before P1.3.
+- **"It will remember this" is for everybody in the party or the first in it.** "The chosen one" and "a named one" come with P1.2 and P1.3.
+- **Boxes for "they will remember this battle":** a tick box on a trainer job (named characters yes, background people no). A scene's battle asks *with whom* instead, because whoever talks need not be the opponent: whoever has that trainer as a job (else whoever talks), the trainer's own name, nobody, or a character.
+- **The first fall and the last one standing are not told twice.** While "Fell to Vex" is about the same battle they are left out (or added to it). When Vex's line moves on to "Beat Vex", "Fell for the first time, to Vex" gets a line of its own. For questions all of them are kept.
+- **A sentence that is too long goes on in a second row** instead of being cut. Studio says so from about 37 letters on (counted, not measured with the game's font).
+- **The page has the whole width:** the picture and name at the left of PSDK's pages go meanwhile; the name stands in the frame. A thin bar at the right shows that there is more, instead of arrows. The mouse wheel scrolls.
+- PSDK's mouse buttons "left" and "right" showed the contest and ribbon pages even when they are switched off; they are passed over now.
+- Hidden moments do not count among the 24. "Meeting, evolving, the author's" always stay, so only a Pokémon with very many of those can have more.
+- A text of its own of a special gift (`memo_text`) still stands on the first page as PSDK writes it.
+
+**Found with real battles, before the owner saw it:** PSDK's `trainer_id` is shortened for the screen, so comparing it called every gift "by trade"; `from_player?` is right. `reset_states` sets the number of turns to zero when one is switched, so turns are counted while the battle runs.
+
+**Tests.** `custom/tests/world/whole_game.rb` is new: **all of PSDK's scripts run without a window** (LiteRGSS.rb as a stand-in for the drawing library, a small world made with `creature`, `move`, `put`), so real battles, the AI's copies and real screens can be tested. `world_lives_test.rb` uses it: battles won, lost, fled, caught, two against two with a friend, evolution, eggs, gifts, trades, boxes, 10,000 battles, 600 older Pokémon, PSDK's own summary with keys and mouse, three sizes of the frame, and what Studio saved. `render/moments.tsx`: Studio's side.
+Measured on Claude's machine: a full record is under 2 KB (the text above guessed 1.5), reading a battle under 1 ms, 600 older ones when a save is loaded under 50 ms.
+**Not tested, only the game can show it:** how the page looks (colours, the game's font, the bar), PSDK's real evolution screen, a battle on the screen, the box.
+
+### Playtest steps
+Start the game in debug mode with the console open. Every new moment writes a line there: `[World] … will remember: …`.
+1. **A save from before.** Load one, open a Pokémon's summary, press left once: "Life". It says "Met at …", without a day. The first page no longer shows today's date.
+2. **A new one.** Catch one with little health left: the page says "Caught at …, barely alive" (under 15 %), "wounded" (under half) or nothing more.
+3. **Battles.** Win with it: "First win, against …". Win a few more: no new line. Let it fall: "Fell for the first time, to …".
+4. **Somebody with a name.** Beat a named character who has the job Trainer: "Beat …". Lose to them (a rematch): the same line says "Fell to …".
+5. **Studio, World › Memory › Pokémon.** New moment "The night the camp burned", with a sentence. On a line of somebody: Then › "Pokémon: it will remember this". Talk to them, look at the page of two of your Pokémon.
+6. **Give Pokémon** on a line, with ＋ nickname, past: its page begins with what you wrote, then "From …, at …".
+7. **More than fits.** In Memory › Pokémon nothing has to be set: with more than eleven lines the button says "Read": A enters, up and down scroll, B leaves.
+8. **Switch one off** and write a sentence of your own over another: both show in the next battle.
+9. **The rest of the summary** as before: stats, moves (swap two), up and down through the party, from the box, in a battle (there is no Life page there).

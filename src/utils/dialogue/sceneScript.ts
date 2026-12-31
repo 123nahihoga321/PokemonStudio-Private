@@ -80,6 +80,7 @@ export const readCommand = (line: string): { block: Omit<Short, 'id'> } | { prob
     else if (word === 'pose' && option in MOTION_WORDS) more.motion = MOTION_WORDS[option];
     else if (word === 'pose' && FACINGS[option.replace(/^row /, '')] && option.startsWith('row ')) more.direction = FACINGS[option.slice(4)];
     else if (word === 'meanwhile' && option === 'with name') more.name = true;
+    else if (word === 'battle' && option.startsWith('remembered as ')) more.remember = option.slice(14);
     else if (option === 'may lose') more.canLose = true;
     else if (option === 'no escape') more.canFlee = false;
     else if (option) bad = option;
@@ -254,7 +255,7 @@ const shortForm = (block: Short): string | undefined => {
       return what ? line(`camera ${what}`, block.seconds !== 1 && `${block.seconds} s`, !block.soft && 'evenly', !block.wait && 'go on') : undefined;
     }
     case 'battle':
-      return line(block.with === 'wild' ? `battle wild ${block.creature} ${block.level}` : `battle ${block.trainer}`, block.canLose && 'may lose', !block.canFlee && 'no escape');
+      return line(block.with === 'wild' ? `battle wild ${block.creature} ${block.level}` : `battle ${block.trainer}`, block.canLose && 'may lose', !block.canFlee && 'no escape', block.with === 'trainer' && !!block.remember && `remembered as ${block.remember}`);
   }
 };
 const sideWord = (direction: number) => Object.keys(FACINGS).find((word) => FACINGS[word] === direction);

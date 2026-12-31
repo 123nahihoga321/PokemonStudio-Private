@@ -102,6 +102,8 @@ export type StudioBattleBlock = BlockBase & {
   canLose: boolean;
   /** wild: running away is possible */
   canFlee: boolean;
+  /** trainer: who the player's Pokémon remember it as a battle with (P1.1): a character, "trainer" (the trainer's own name), "nobody"; not said: whoever has this trainer as their job */
+  remember?: string;
   /** won, or caught */
   win: StudioConversationBlock[];
   lose: StudioConversationBlock[];
@@ -306,6 +308,7 @@ export const CONVERSATION_BLOCK_VALIDATOR: z.ZodType<StudioConversationBlock, z.
       level: z.number().int().min(1).max(1000).default(5),
       canLose: z.boolean().default(false),
       canFlee: z.boolean().default(true),
+      remember: z.string().optional(),
       win: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]),
       lose: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]),
       flee: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]),

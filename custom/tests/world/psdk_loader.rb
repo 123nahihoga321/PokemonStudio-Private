@@ -47,5 +47,6 @@ module PsdkLoader
     Kernel.load(File.join(dir, 'tools', 'Studio2PSDK.rb'))
     Kernel.load(File.join(dir, '4_Systems_805_World.rb'))
     Kernel.load(File.join(dir, '4_Systems_808_World_Quests.rb')) # quest conditions and effects (its hooks do not need 806 or 807)
+    Kernel.load(File.join(dir, '4_Systems_827_World_Pokemon.rb')) # who gets a Pokémon by a Then (P1.1); all of it: world_lives_test.rb
   end
 end

@@ -102,6 +102,10 @@ module PFM
     def initialize(id, level, _shiny = false, _no_shiny = false, form = -1, extra = {}) = (@db_symbol = id; @level = level; @form = [form, 0].max; @extra = extra)
     def self.generate_from_hash(hash) = new(hash[:id], hash[:level], false, false, hash[:form] || -1, hash)
     def egg? = false
+    def zone_id = 0
+    def captured_level = @level
+    def from_player? = true
+    def given_name = @extra[:given_name] || @db_symbol.to_s
     def id = 25
   end
   class GameState

@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGlobalState, type State } from '@src/GlobalStateProvider';
 import type { StudioCondition } from '@modelEntities/worldLogic';
-import { MEMORY_CSV_FILE_ID, NEW_FACT, NEW_METER, toWorldStateKey, type StudioStateGroup, type StudioWorldStateEntry, type StudioWorldStateScope } from '@modelEntities/worldState';
+import { MEMORY_CSV_FILE_ID, NEW_FACT, NEW_METER, toWorldStateKey, type StudioMomentSettings, type StudioStateGroup, type StudioWorldStateEntry, type StudioWorldStateScope } from '@modelEntities/worldState';
 import { SavingMap } from '@utils/SavingUtils';
+import { NEW_MOMENT_SETTINGS, type StudioMomentSentence } from '@utils/memory/pokemonMoments';
 import { withSituationIn } from '@utils/memory/situations';
 import type { WorldStateImportSources } from '@utils/worldState/importWorldStates';
 import { createStateGroup, createWorldStateEntry, groupSymbolForPath, uniqueKey, WorldStateIdAllocator, type ReservedStorageIds } from '@utils/worldState/worldStateUtils';
 import { applyTexts } from './useDialogueData';
 
 /** What can be made on the Memory page and in every picker */
-export const MEMORY_KINDS = ['flag', 'number', 'meter', 'choice', 'text', 'situation', 'fact'] as const;
+export const MEMORY_KINDS = ['flag', 'number', 'meter', 'choice', 'text', 'situation', 'fact', 'moment'] as const;
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
 export type NewMemory = { kind: MemoryKind; /** "Paid the collector", or with its folder: "oars_rest/Paid the collector" */ name: string; scope?: StudioWorldStateScope; when?: StudioCondition; /** a situation: what it plays */ scene?: string; /** instead of the folder in the name or the one used last; it is not remembered */ folder?: string };
 /** Everything with a When or a Then in it */
@@ -118,7 +119,7 @@ export const useMemoryEdits = () => {
       const groups = current.projectData.worldStates ?? {};
       const group = groupFor(groups, folder);
       const allocator = new WorldStateIdAllocator(current.worldStateIds, reservedFrom(sources));
-      const entry = createWorldStateEntry(allocator, uniqueKey(group, label), kind === 'meter' ? 'number' : kind, kind === 'situation' || kind === 'fact' ? 'global' : scope);
+      const entry = createWorldStateEntry(allocator, uniqueKey(group, label), kind === 'meter' ? 'number' : kind, kind === 'situation' || kind === 'fact' || kind === 'moment' ? 'global' : scope);
       entry.label = label;
       if (kind === 'meter') Object.assign(entry, { min: 0, max: 100, meter: NEW_METER });
       if (kind === 'situation') Object.assign(entry, { when: when ?? { all: [] }, then: [], repeat: 'once', ...(scene && { scene }) });
@@ -191,6 +192,22 @@ export const useMemoryEdits = () => {
       };
     });
 
+  /** What the game notes on each Pokémon (P1.1) */
+  const setMoments = (patch: Partial<StudioMomentSettings>) =>
+    setState((current) => ({ ...current, worldStateIds: { ...current.worldStateIds, moments: { ...NEW_MOMENT_SETTINGS, ...current.worldStateIds.moments, ...patch } }, savingWorldStateIds: true }));
+  /** The project's own words for a sentence of the game; none: the game's */
+  const setMomentText = (sentence: StudioMomentSentence, text: string) =>
+    setState((current) => {
+      const { moments = NEW_MOMENT_SETTINGS, nextText = 0 } = current.worldStateIds;
+      const known = moments.texts[sentence];
+      const id = known ?? nextText;
+      return {
+        ...current,
+        ...applyTexts(current, [{ fileId: MEMORY_CSV_FILE_ID, texts: [[id, text]] }]),
+        ...(known === undefined && { worldStateIds: { ...current.worldStateIds, moments: { ...moments, texts: { ...moments.texts, [sentence]: id } }, nextText: nextText + 1 }, savingWorldStateIds: true }),
+      };
+    });
+
   const setDaysAway = (daysAway: number) => setState((current) => ({ ...current, worldStateIds: { ...current.worldStateIds, daysAway }, savingWorldStateIds: true }));
 
   return {
@@ -201,6 +218,9 @@ export const useMemoryEdits = () => {
     move,
     setDaysAway,
     setPageTitle,
+    setMoments,
+    setMomentText,
+    moments: state.worldStateIds?.moments ?? NEW_MOMENT_SETTINGS,
     journal: state.worldStateIds?.journal,
     sources,
     daysAway: state.worldStateIds?.daysAway,
