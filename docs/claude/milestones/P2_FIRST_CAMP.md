@@ -1,6 +1,6 @@
 # P2 — The first small camp: your own Pokémon in a scene
 
-Status: **spec written 2027-01-01, waiting for the owner's answers (section 11). Nothing is built.** One part, one playtest.
+Status: **spec written and answered by the owner 2027-01-01 (section 11). Nothing is built.** One part, one playtest.
 Second step of "New order agreed 2026-12-31" (`claude/habitat-plan.md`). Form agreed 2026-12-30: campfires at fixed places, one or two things a night, the party and whoever comes along round the fire. Scope as proposed in the plan, confirmed by the owner 2027-01-01.
 
 ## Goal
@@ -33,7 +33,7 @@ Read in the fork (`9a2be43`) and Studio (`42e1240`) on 2027-01-01.
 - The price of one item reads "(It costs Oran Berry.)", without a number.
 - PSDK knows the walking picture of each Pokémon (female, shiny, form), but it gives an egg the picture of its species.
 - If a Pokémon already follows the player (PSDK's own followers), it would be seen twice.
-- A place to rest can already have a picture and "animates standing" (More), so a fire can burn. **Whether the project has a picture of a fire is unknown to Claude** (question 3).
+- **A place to rest can have a picture, but it stands still:** its card has no "animates standing", and the game switches it off for every thing on purpose (`THING_MOVEMENT`, 810). A fire could not burn. (Corrected the same day; the first version of this spec said it could.)
 
 ## 1. The first question: what can't scenes and places to rest do yet?
 | Wish | Today | Missing |
@@ -42,6 +42,7 @@ Read in the fork (`9a2be43`) and Studio (`42e1240`) on 2027-01-01.
 | A scene before the time moves | works | — |
 | One or two things a night | works (tried, above) | — |
 | Choose a Pokémon; heal it, let it remember | works (P1.3) | — |
+| The fire burns | a still picture | **"moves on the spot" for a place to rest** |
 | Doran sits with them, and only if he is there | works (H5.2) | — |
 | **See one's own Pokémon** | a fixed species | **one's own as somebody in a scene** |
 | **See all of them round the fire** | — | **"the party gathers"** |
@@ -97,7 +98,9 @@ For exact places the author uses Appears for one at a time. There is no step for
 ```
  [ As a bed ]  [ As a place to wait ]  [ As a campfire ]
 ```
-Until morning, costs one of an item the author picks, heals half, nobody who has fallen. Everything can be changed afterwards.
+Until morning, costs one of an item the author picks, heals half, nobody who has fallen, and its picture moves. Everything can be changed afterwards.
+
+**"Moves on the spot"** is a new box below the picture of every place to rest; the campfire has it ticked. Beds and benches stay still, as today.
 
 **An evening to begin with.** While no scene is picked under "Before", a campfire shows `＋ An evening at the fire`. One click makes an ordinary scene and, if there is none yet, the number "Left to do tonight" in Memory. All of it is the author's from then on:
 ```
@@ -133,12 +136,12 @@ The chosen Pokémon is meant, but nothing chooses one (as for {chosen}) · one o
 **Game (fork), no PSDK core file changed.** One new file, `4_Systems_831_World_Own_Pokemon.rb`:
 - `who` is `pokemon:chosen`, `pokemon:first`, `pokemon:party`, `pokemon:named:12`. The colon keeps them apart from characters, which cannot have one.
 - `World::Own`: who is meant → the `PFM::Pokemon` → its event, kept **by the Pokémon object itself**, not by the word. Made the way `Stage.create_extra` makes extras (ids from `EXTRA_ID`, so saves already leave them out), with `pokemon.character_name`.
-- 818: `world_scene_person`, `world_stage_bring`, `people_of` ask it; leftovers of this kind fade when the talk's fiber ends. 815: step `gather`, cry with `who`, "everyone in the picture" includes them. 807: names are filled in. 821, 822: as a part of "at the same time"; skipped = there at once.
+- 818: `world_scene_person`, `world_stage_bring`, `people_of` ask it; leftovers of this kind fade when the talk's fiber ends. 810: `thing_movement` lets a place to rest keep `stepAnime`. 815: step `gather`, cry with `who`, "everyone in the picture" includes them. 807: names are filled in. 821, 822: as a part of "at the same time"; skipped = there at once.
 - PSDK's followers: alias on `Yuki::FollowMe.player_pokemon_entities` and `player_pokemon_lets_go_entity`.
 - `Named.where` needs nothing: at camp a Pokémon is still in the party.
 - The save version stays 9.
 
-**Studio:** `WhoField.tsx`, `SpeakerMenu.tsx`, the sound form; block `gather` with every place HANDOFF.md lists for a new block; `stageMoments.ts` (people by Pokémon), `stageStart.ts` (pictures); `REST_PRESETS`, `RestForm.tsx`; `Scenes.page.tsx` with one `removeScenes` for several; `nobodyFindsOne`.
+**Studio:** `WhoField.tsx`, `SpeakerMenu.tsx`, the sound form; block `gather` with every place HANDOFF.md lists for a new block; `stageMoments.ts` (people by Pokémon), `stageStart.ts` (pictures); `REST_PRESETS`, `RestForm.tsx`, the picture of a place to rest (`ThingCard.tsx`); `Scenes.page.tsx` with one `removeScenes` for several; `nobodyFindsOne`.
 **On the stage** the Pokémon are those of the chosen checkpoint. Without a party there, numbered discs 1 to 6 stand on the tiles.
 **As text:** `[gather around 12 7]`, `[appear pokemon:chosen next to player]`, `[cry pokemon:chosen]`.
 **Exists twice, so a test compares both sides:** which tiles the party takes.
@@ -168,10 +171,9 @@ The chosen Pokémon is meant, but nothing chooses one (as for {chosen}) · one o
 
 **Not in P2:** trust, care, trauma, a daily change for each Pokémon (P1 left that to camp; it goes to P4 with care, where it is first needed), cooking, putting up a tent anywhere, Pokémon that lie down or sleep (there are no such pictures), walking about the camp and talking to them.
 
-## 11. Questions for the owner
-Each has an answer that is used if he has no other wish.
-1. **Do fallen Pokémon come to the fire too?** *Proposed: yes, standing still.* They are the ones that need the evening most. The step has a box to leave them out.
-2. **Is it enough that the evening is a scene with answers to choose from?** *Proposed: yes, for now.* The other way is that the player walks about the camp and talks to each Pokémon. It feels freer, but it needs Pokémon one can talk to, with lines of their own. That is worth building only once temperaments give them something to show (P3, P4).
-3. **Is there a picture of a campfire in the project** (graphics/characters, four parts in a row, so that it burns)? If not, the fire is drawn on the map in Tiled for the playtest, or Claude draws a simple one. Claude cannot see the project's pictures.
+## 11. Answers of the owner (2027-01-01)
+1. **Fallen Pokémon come to the fire too,** standing still. The step keeps its box to leave them out.
+2. **The evening is a scene with answers to choose from,** for now. Walking about the camp and talking to each Pokémon is looked at again once temperaments give them something to show (P3, P4).
+3. **The picture of the fire is Claude's, for now:** `campfire.png`, drawn and sent to him the same day (128 x 128, 4 x 4 parts of 32 x 32, the four rows alike), for `graphics/characters` of his project.
 
 Decided by Claude, say so if it should be otherwise: two things a night in the example; the night heals half; they fade out when the talk is over; at most three steps from the fire; Pokémon move on the spot; eggs stay hidden.
