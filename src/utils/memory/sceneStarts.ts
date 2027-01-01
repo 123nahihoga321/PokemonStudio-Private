@@ -52,6 +52,16 @@ export const sceneStarts = (groups: Record<string, StudioStateGroup> | undefined
     }),
   );
 
+/** Folder of Memory for situations made on the card of an area and on the page of a scene */
+export const STARTS_FOLDER = 'scene_starts';
+/** Situations that are there for nothing but to start one of these scenes: they go along with it (P2). askedElsewhere: does anything else ask about it? */
+export const ownStarts = (groups: Record<string, StudioStateGroup> | undefined, scenes: string[], askedElsewhere: (uid: number) => boolean): number[] =>
+  Object.values(groups ?? {})
+    .filter(({ path, dbSymbol }) => (path || dbSymbol) === STARTS_FOLDER)
+    .flatMap(({ entries }) => entries)
+    .filter((entry) => isSituation(entry) && !!entry.scene && scenes.includes(entry.scene) && !entry.then?.length && !askedElsewhere(entry.uid))
+    .map(({ uid }) => uid);
+
 type Data = Partial<Pick<ProjectData, 'maps' | 'eventPlacements' | 'worldStates'>>;
 
 /** The tiles of a spot or area */

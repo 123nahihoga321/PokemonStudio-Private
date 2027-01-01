@@ -293,6 +293,8 @@ export const createBlock = (kind: StudioConversationBlockKind, ids: Conversation
       return { id, kind, do: 'go', to: null, seconds: 1, soft: true, wait: true };
     case 'elsewhere':
       return { id, kind, do: 'show', to: null, seconds: 0.5, name: false };
+    case 'gather':
+      return { id, kind, around: { kind: 'person', who: 'this', side: 'any' }, fallen: true };
     case 'together':
       return { id, kind, blocks: [] };
   }

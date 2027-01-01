@@ -182,10 +182,12 @@ const holds = (ask: StudioPokemonAsk, known: KnownPokemon, data: WorldLogicData)
   }
 };
 
+/** Is all of this true of a Pokémon? */
+export const fitsOf = (asks: StudioPokemonAsk[], one: KnownPokemon, data: WorldLogicData) => asks.every((ask) => holds(ask, one, data) !== ('no' in ask && !!ask.no));
 /** Does a question about a Pokémon hold for this party? Nobody is chosen before anything was asked */
 export const partyAnswers = ({ who, asks }: PokemonQuestion, known: KnownPokemon[], data: WorldLogicData): boolean => {
   const party = known.filter(({ where }) => where === 'party');
-  const fits = (one: KnownPokemon) => asks.every((ask) => holds(ask, one, data) !== ('no' in ask && !!ask.no));
+  const fits = (one: KnownPokemon) => fitsOf(asks, one, data);
   const name = namedUid(who);
   if (name !== undefined) {
     const one = known.find(({ names }) => names.includes(name));

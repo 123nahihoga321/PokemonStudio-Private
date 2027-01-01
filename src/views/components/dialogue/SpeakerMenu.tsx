@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { StudioConversationSpeaker } from '@modelEntities/conversation';
+import { ownSpeaker } from '@modelEntities/ownPokemon';
+import { ownPeople } from '@utils/dialogue/stepLabels';
 import { useScene } from './sceneContext';
 
 type Props = { onPick: (speaker: StudioConversationSpeaker) => void; onIntroduce: (name: string, asCharacter: boolean) => void; onClose: () => void };
@@ -22,11 +24,16 @@ export const SpeakerMenu = ({ onPick, onIntroduce, onClose }: Props) => {
     .filter(({ dbSymbol }) => !inScene.has(`c:${dbSymbol}`))
     .map((character) => ({ key: `c:${character.dbSymbol}`, name: source.displayName(character) || character.dbSymbol, speaker: { type: 'character', character: character.dbSymbol } as StudioConversationSpeaker }))
     .sort((a, b) => a.name.localeCompare(b.name));
+  /** the player's own (P2): what it is called stands above the box */
+  const own = ownPeople(source.data)
+    .map(({ key, name }) => ({ key: `p:${key.slice(8)}`, name, speaker: ownSpeaker(key) as StudioConversationSpeaker }))
+    .filter(({ key }) => !inScene.has(key));
   const fits = ({ key, name }: { key: string; name: string }) => `${name} ${key.slice(2)}`.toLowerCase().includes(wanted);
   const here = cast.filter(fits);
   const rest = others.filter(fits).slice(0, 40);
-  const first = here[0] ?? rest[0];
-  const known = [...cast, ...others].some(({ name }) => name.toLowerCase() === wanted);
+  const pokemon = own.filter(fits);
+  const first = here[0] ?? rest[0] ?? pokemon[0];
+  const known = [...cast, ...others, ...own].some(({ name }) => name.toLowerCase() === wanted);
   return (
     <div ref={box} className="step-menu" role="listbox" aria-label="Who says it" onMouseDown={(e) => !(e.target instanceof HTMLInputElement) && e.preventDefault()}>
       <input
@@ -45,9 +52,9 @@ export const SpeakerMenu = ({ onPick, onIntroduce, onClose }: Props) => {
         }}
       />
       <div className="found">
-        {[here, rest].map((people, i) => (
+        {[here, rest, pokemon].map((people, i) => (
           <React.Fragment key={i}>
-            {people.length > 0 && <div className="group">{i ? 'Characters' : 'In this scene'}</div>}
+            {people.length > 0 && <div className="group">{['In this scene', 'Characters', 'The player’s own Pokémon'][i]}</div>}
             {people.map(({ key, name, speaker }) => (
               <div key={key} role="option" aria-selected={speaker === first?.speaker} className={speaker === first?.speaker && wanted ? 'entry current' : 'entry'} onClick={() => onPick(speaker)}>
                 {name}

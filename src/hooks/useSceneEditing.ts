@@ -14,7 +14,8 @@ import type { ConversationProblem } from '@utils/dialogue/conversationProblems';
 import type { ScriptProblem } from '@utils/dialogue/conversationScript';
 import { headingLabel, moveSteps, stepsBetween, wholeSteps } from '@utils/dialogue/sceneRows';
 import { readSteps, writeSteps } from '@utils/dialogue/sceneText';
-import type { MenuEntry } from '@utils/dialogue/stepLabels';
+import { ownSpeaker } from '@modelEntities/ownPokemon';
+import { ownName, ownPeople, type MenuEntry } from '@utils/dialogue/stepLabels';
 import { looksLikeCommand } from '@utils/dialogue/sceneScript';
 import type { GraphHistory } from './useGraphHistory';
 
@@ -60,7 +61,7 @@ const boxesOf = (words: string) => {
   return boxes.length ? boxes : [''];
 };
 const SELF: StudioConversationSpeaker = { type: 'name', nameText: 0 };
-export const speakerKeyOf = (speaker: StudioConversationSpeaker) => (speaker.type === 'character' ? `c:${speaker.character ?? ''}` : speaker.type === 'name' ? `n:${speaker.nameText ?? 0}` : speaker.type);
+export const speakerKeyOf = (speaker: StudioConversationSpeaker) => (speaker.type === 'character' ? `c:${speaker.character ?? ''}` : speaker.type === 'name' ? `n:${speaker.nameText ?? 0}` : speaker.type === 'pokemon' ? `p:${speaker.pokemon ?? ''}` : speaker.type);
 
 export const useSceneEditing = (source: SceneSource) => {
   const { conversation, text } = source;
@@ -496,7 +497,10 @@ export const useSceneEditing = (source: SceneSource) => {
         const inScene = people.find((one) => one.name.toLowerCase() === wanted || one.key === wanted || one.key === `c:${wanted}`);
         if (inScene) return inScene.speaker;
         const character = Object.values(from.characters).find((one) => one.dbSymbol === wanted || from.displayName(one).toLowerCase() === wanted);
-        return character && { type: 'character', character: character.dbSymbol };
+        if (character) return { type: 'character', character: character.dbSymbol };
+        // one of the player's own with a name in the story (P2)
+        const own = ownPeople(from.data).find(({ key }) => ownName(key, from.data).toLowerCase() === wanted);
+        return own && ownSpeaker(own.key);
       },
       extend: (to: string) => {
         const { chosen: which, source: from } = now.current;
@@ -620,7 +624,7 @@ export const useSceneEditing = (source: SceneSource) => {
 export type SceneEditing = ReturnType<typeof useSceneEditing>;
 export type SceneActions = SceneEditing['act'];
 
-export const nameOf = (speaker: StudioConversationSpeaker, { characters, displayName, text, selfName }: Pick<SceneSource, 'characters' | 'displayName' | 'text' | 'selfName'>): string => {
+export const nameOf = (speaker: StudioConversationSpeaker, { characters, displayName, text, selfName, data }: Pick<SceneSource, 'characters' | 'displayName' | 'text' | 'selfName' | 'data'>): string => {
   switch (speaker.type) {
     case 'character': {
       const character = characters[speaker.character ?? ''];
@@ -630,6 +634,8 @@ export const nameOf = (speaker: StudioConversationSpeaker, { characters, display
       return 'Player';
     case 'narrator':
       return 'Narrator';
+    case 'pokemon':
+      return ownName(`pokemon:${speaker.pokemon ?? ''}`, data).replace(/^the/, 'The');
     case 'name':
       return speaker.nameText === 0 && selfName !== undefined ? selfName || 'This person' : text(speaker.nameText ?? 0) || '?';
   }

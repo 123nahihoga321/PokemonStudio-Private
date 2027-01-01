@@ -53,7 +53,7 @@ const List = ({ title, none, uses, data }: { title: string; none: string; uses: 
     uses.slice(0, SHOWN * 3).forEach((use) => {
       const id = [use.source, use.name, use.line, use.node, use.thing, use.uid, use.zone].join('|');
       const place = places.get(id) ?? { use, what: new Set<string>() };
-      place.what.add(!use.what ? 'needs it on' : isEffect(use.what) ? describeEffect(use.what, data) : describeCondition(use.what, data));
+      place.what.add(use.shown ? 'shows it, or lets it speak' : !use.what ? 'needs it on' : isEffect(use.what) ? describeEffect(use.what, data) : describeCondition(use.what, data));
       places.set(id, place);
     });
     return [...places.values()].sort((a, b) => a.use.source.localeCompare(b.use.source));

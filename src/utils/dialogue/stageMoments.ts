@@ -1,5 +1,6 @@
-import type { StudioConversation, StudioConversationBlock, StudioElsewhereBlock, StudioExtra, StudioLook, StudioPersonBlock, StudioPoseBlock, StudioScreenBlock, StudioTogetherBlock, StudioTurnBlock, StudioWalkBlock } from '@modelEntities/conversation';
+import type { StudioConversation, StudioConversationBlock, StudioChoosePokemonBlock, StudioElsewhereBlock, StudioExtra, StudioGatherBlock, StudioLook, StudioPersonBlock, StudioPoseBlock, StudioScreenBlock, StudioTogetherBlock, StudioTurnBlock, StudioWalkBlock } from '@modelEntities/conversation';
 import { canBePart, EVERYONE, innerLists } from '@modelEntities/conversation';
+import { isOwn, OWN_CHOSEN, OWN_FIRST, OWN_PARTY, ownNamed, ownUid } from '@modelEntities/ownPokemon';
 import type { StudioDirection } from '@modelEntities/eventPlacements';
 import type { StudioDoorTarget } from '@modelEntities/job';
 import type { StudioMap } from '@modelEntities/map';
@@ -10,8 +11,9 @@ import { mapSize } from '@utils/map/mapGround';
 import { arrivalOf } from '@utils/map/mapJobs';
 import { groundAround, isInside, tileOnMap } from '@utils/map/linkedMaps';
 import { neighbours } from '@utils/map/mapThings';
-import { BY, groundOf, straight, type Ground, type Step } from '@utils/map/paths';
+import { BY, Ground, groundOf, straight, type Step } from '@utils/map/paths';
 import { joining } from '@utils/memory/companions';
+import { gatherTiles } from './gather';
 import { inOrder } from './together';
 import { secondsOf, wayThrough } from './walks';
 
@@ -42,7 +44,11 @@ export type StagePerson = Step & {
   /** "keeps its direction": they do not turn to the player who talks to them */
   fixed?: boolean;
   pose?: StudioPoseBlock;
+  /** one of the player's own Pokémon (P2) */
+  own?: StageOwn;
 };
+/** A Pokémon of the player at this moment of the story (P2): a scene can show it. key: "own:1", the same one whatever a step calls it */
+export type StageOwn = { key: string; name: string; sprite: string; fallen: boolean; /** its names in the story, by uid */ names: number[]; party: boolean };
 export type StageCamera = Tile | { who: string };
 /** Everything there is to see between two steps */
 export type StageSnap = {
@@ -62,6 +68,8 @@ export type StageSnap = {
   named: ReadonlyMap<string, string>;
   /** another place is shown without the player: the map they are on (H5.3d) */
   elsewhere?: StudioMap;
+  /** the Pokémon the player has chosen, as in StageOwn.key (P2) */
+  chosen?: string;
 };
 export type StageWay = { who: string; from: Step; steps: Step[]; pace: StudioWalkBlock['pace']; /** they are gone at its end */ out: boolean; /** behind somebody who walks */ behind: boolean; /** there is no way: the game puts them there at once */ put?: boolean };
 export type StageMoment = {
@@ -94,6 +102,10 @@ export type StageStart = {
   lookOf: (who: string) => string | undefined;
   /** the picture of an extra */
   extraLook: (extra: StudioExtra) => string;
+  /** the player's Pokémon (P2), the party first and in its order, without eggs */
+  own?: StageOwn[];
+  /** who it is when the player chooses one in this step: the first that fits, as in “Play this scene” */
+  chooses?: (block: StudioChoosePokemonBlock) => string | undefined;
   /** tiles between the left and top edge of the screen and what the camera looks at (Game_Player::CENTER_X, CENTER_Y) */
   center?: Tile;
 };
@@ -112,6 +124,8 @@ export const CENTER: Tile = { x: (VIEW.width - 1) / 2, y: (VIEW.height - 1) / 2 
 /** Tiles around the screen where a picture still shows (World::Places::MARGIN) */
 const MARGIN = 1;
 export const PLAYER = 'player';
+/** The first in the party: they are numbered in its order */
+export const FIRST_OWN = 'own:1';
 
 export const personAt = (snap: StageSnap, key: string) => snap.people.get(key) ?? snap.before.get(key);
 /** Everyone who can be seen on the map, those who come along included */
@@ -128,6 +142,12 @@ const nearest = (snap: StageSnap, all: StagePerson[]) => {
 };
 /** What a new step calls somebody (the way back from StagePerson.key). undefined: a step cannot say whom of several it means */
 export const callOf = (snap: StageSnap, key: string, self: string): string | undefined => {
+  const own = personAt(snap, key)?.own;
+  if (own) {
+    if (snap.chosen === key) return OWN_CHOSEN;
+    if (own.names.length) return ownNamed(own.names[0]);
+    return own.key === FIRST_OWN ? OWN_FIRST : undefined;
+  }
   if (key === PLAYER || key.startsWith('+')) return key;
   if (!key.includes('#')) return key;
   if (key === self) return 'this';
@@ -142,6 +162,8 @@ export const lookedAt = (snap: StageSnap): Tile => {
   return 'who' in camera ? personAt(snap, camera.who) ?? personAt(snap, PLAYER) ?? { x: 0, y: 0 } : camera;
 };
 
+/** Why a step about the whole party is left out */
+const NOBODY = 'Nobody of the party is in the picture at this moment: the game leaves this step out. Put “The party gathers” before it.';
 const same = (a: Tile, b: Tile) => a.x === b.x && a.y === b.y;
 const tileText = ({ x, y }: Tile) => `(${x}, ${y})`;
 const back = (direction: number) => (10 - direction) as StudioDirection;
@@ -245,15 +267,25 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
 
   // ---- who ------------------------------------------------------------------------------------------------------------------------------------
 
-  const keyOf = (who: string, scope: string) => (who === 'this' || !who ? start.self : who.startsWith('+') ? `${scope}${who}` : who);
+  /** Which of the player's Pokémon a step means (World::Own.meant). One with a name nobody knows of is there by that name only */
+  const ownOf = (chosen: string | undefined, who: string): StageOwn | undefined => {
+    const all = start.own ?? [];
+    const uid = ownUid(who);
+    if (uid !== undefined) return all.find(({ names }) => names.includes(uid)) ?? { key: `own:name${uid}`, name: start.nameOf(who) || 'named', sprite: '', fallen: false, names: [uid], party: false };
+    const party = all.filter((one) => one.party);
+    // a When may have found one before: the first is the example for it
+    return (who === OWN_CHOSEN ? all.find(({ key }) => key === chosen) : undefined) ?? party[0];
+  };
+  const keyOf = (who: string, scope: string, chosen?: string) => (who === 'this' || !who ? start.self : who.startsWith('+') ? `${scope}${who}` : isOwn(who) ? ownOf(chosen, who)?.key ?? who : who);
   /** Who a step means, when they are there (Interpreter#world_scene_person) */
   const find = (state: State, who: string, scope: string): StagePerson | undefined => {
-    const key = keyOf(who, scope);
+    const key = keyOf(who, scope, state.chosen);
     const known = state.named.get(key);
     const one = known !== undefined ? personAt(state, known) : key.startsWith('@') ? nearest(state, everyoneAt(state).filter(({ type }) => type === key)) : personAt(state, key);
     return one?.here ? one : undefined;
   };
   const nameOf = (who: string, scope: string) => {
+    if (isOwn(who)) return start.nameOf(who).replace(/^the/, 'The') || 'This Pokémon';
     const key = keyOf(who, scope);
     if (key === PLAYER) return 'The player';
     if (key.includes('+')) return (scope ? data.conversations?.[scope] : conversation)?.cast?.find((extra) => key.endsWith(`+${extra.key}`))?.name ?? key;
@@ -262,6 +294,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
 
   /** Why a step cannot find somebody */
   const missing = (state: State, who: string, scope: string) => {
+    if (isOwn(who)) return `${nameOf(who, scope)} is not in the picture at this moment`;
     if (state.away && keyOf(who, scope) === PLAYER) return 'The player is not there: the place is only shown';
     const far = start.farFrom?.(state.map, keyOf(who, scope));
     return far ? `${nameOf(who, scope)} is on ${far}, too far from the border to be here as well` : `${nameOf(who, scope)} is not here at this moment`;
@@ -270,7 +303,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
   const put = (state: State, one: StagePerson): State => ({ ...state, people: new Map(state.people).set(one.key, one) });
   /** They are the scene's from here on (World::Stage.borrow): who came along stops where they are */
   const borrow = (state: State, one: StagePerson, who: string, scope: string): State => {
-    const key = keyOf(who, scope);
+    const key = keyOf(who, scope, state.chosen);
     const next = state.named.has(key) ? state : { ...state, named: new Map(state.named).set(key, one.key) };
     // somebody who is with the player appears in another part of their map
     if (state.away?.along.includes(one.key) && state.map === state.away.home) return { ...next, away: { ...state.away, along: state.away.along.filter((other) => other !== one.key) } };
@@ -495,7 +528,8 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
   const appear = (state: State, block: StudioPersonBlock, scope: string): Told => {
     const { to } = block;
     if (!to) return { state };
-    const key = keyOf(block.who, scope);
+    const key = keyOf(block.who, scope, state.chosen);
+    if (block.who === OWN_PARTY) return { state, problem: 'The whole party cannot appear on one tile: use “The party gathers”.' };
     if (state.away && key === PLAYER) return { state, problem: `${missing(state, PLAYER, scope)}. Put “back to the player” before it.` };
     let tile: Tile | undefined;
     let direction = 0;
@@ -517,6 +551,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
       const sprite = extra && start.extraLook(extra);
       one = extra && { key, name: extra.name, sprite: sprite ?? '', x: 0, y: 0, direction: 2, kind: 'picture' in extra.look ? 'thing' : 'person', here: false, solid: true };
     }
+    if (!one && isOwn(block.who)) one = bodyOf(ownOf(state.chosen, block.who));
     one ??= somebody(key);
     if (!one) return { state, problem: `${nameOf(block.who, scope)} does not exist here: the game leaves this step out.` };
     const problem = to.kind === 'place' && wall(state, tile) ? `The tile ${tileText(tile)} is a wall.` : standsOn(state, tile, one.key) ? `Somebody stands on the tile ${tileText(tile)} already.` : undefined;
@@ -527,6 +562,27 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     // who comes along does not walk back along the way to there
     const trails = key === PLAYER ? without(moved.trails, PLAYER) : moved.trails;
     return { ways, state: { ...put({ ...moved, trails }, { ...one, x: tile.x, y: tile.y, direction: block.direction || ((direction || 2) as StudioDirection), here: true, solid: true }), looking: without(moved.looking, one.key), followers: moved.followers.filter(({ who }) => who !== one?.key) }, problem };
+  };
+  /** Somebody in the picture for one of the player's Pokémon (World::Own.body) */
+  const bodyOf = (own: StageOwn | undefined): StagePerson | undefined => own && { key: own.key, name: own.name, sprite: own.sprite, x: 0, y: 0, direction: 2, kind: 'person', here: false, solid: true, own };
+  /** Those of the party that are in the picture */
+  const partyIn = (state: State) => (start.own ?? []).flatMap(({ key, party }) => { const one = party ? personAt(state, key) : undefined; return one?.here ? [one] : []; });
+  /** “The party gathers” (world_stage_gather) */
+  const gather = (state: State, { around, fallen }: StudioGatherBlock, scope: string): Told => {
+    if (!around) return { state };
+    const at = around.kind === 'place' ? tileOf(state, around.at) : find(state, around.who, scope);
+    if (!at) return { state, problem: around.kind === 'place' ? 'This place is not on the map the scene is on now: the game leaves this step out. Use “Go to” first.' : `${missing(state, around.kind === 'person' ? around.who : '', scope)}: nobody can gather around them.` };
+    const everyone = everyoneAt(state);
+    const out = (start.own ?? []).filter((own) => own.party && (fallen || !own.fallen) && !personAt(state, own.key)?.here);
+    const doors = everyone.filter(({ type }) => type === 'door').flatMap((door) => [door, beside(door, door.direction)]);
+    // a map that was never converted: nobody knows its walls
+    const ground = groundOf(state.map) ?? new Ground({ ...mapSize(state.map), tileByTileId: [], layerData: [] });
+    const tiles = gatherTiles(ground, at, { taken: everyone.filter(({ solid }) => solid), own: everyone.filter(({ own }) => own), doors });
+    const next = out.slice(0, tiles.length).reduce<State>((now, own, i) => {
+      const one = { ...(bodyOf(own) as StagePerson), ...tiles[i], direction: sideTo(tiles[i], at) ?? 2, here: true };
+      return { ...put(now, one), looking: without(now.looking, own.key), followers: now.followers.filter(({ who }) => who !== own.key) };
+    }, state);
+    return { state: next, ...(out.length > tiles.length && { problem: `There is room for ${tiles.length || 'nobody'}${tiles.length ? ` of ${out.length}` : ''} here: the others stay out.` }) };
   };
   const change = (state: State, effects: StudioEffect[]): State =>
     joining(effects, start.self).reduce((now, { who, joins }) => {
@@ -612,6 +668,10 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
         return walk(state, block, scope);
       case 'person': {
         if (block.do === 'appear') return appear(state, block, scope);
+        if (block.who === OWN_PARTY) {
+          const all = partyIn(state);
+          return all.length ? { state: all.reduce<State>((now, one) => ({ ...put(now, { ...one, here: false }), followers: now.followers.filter(({ who }) => who !== one.key) }), state) } : { state, problem: NOBODY };
+        }
         const one = find(state, block.who, scope);
         if (!one) return { state, problem: `${missing(state, block.who, scope)}: the game leaves this step out.` };
         return { state: { ...put(borrow(state, one, block.who, scope), { ...one, here: false }), followers: state.followers.filter(({ who }) => who !== one.key) } };
@@ -621,6 +681,11 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
           const all = everyoneAt(state).filter((one) => one.kind === 'person' && inPicture(state, one) && !state.busy.has(one.key));
           const looking = keeping(state, all, block, scope);
           return { state: all.reduce<State>((now, one) => put(now, lookTo(now, one, block.look, scope)), { ...state, along: [], looking }) };
+        }
+        if (block.who === OWN_PARTY) {
+          const all = partyIn(state);
+          const looking = keeping(state, all, block, scope);
+          return all.length ? { state: all.reduce<State>((now, one) => put(now, lookTo(now, one, block.look, scope)), { ...state, looking }) } : { state, problem: NOBODY };
         }
         const one = find(state, block.who, scope);
         if (!one) return { state, problem: `${missing(state, block.who, scope)}: the game leaves this step out.` };
@@ -634,6 +699,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
         return { state: put(borrow(state, one, block.who, scope), { ...one, pose: block.do === 'take' && block.picture ? block : undefined }) };
       }
       case 'hop': {
+        if (block.who === OWN_PARTY) return partyIn(state).length ? { state: { ...state, followers: state.followers.filter(({ who }) => !partyIn(state).some(({ key }) => key === who)) } } : { state, problem: NOBODY };
         const one = find(state, block.who, scope);
         return one ? { state: { ...borrow(state, one, block.who, scope), followers: state.followers.filter(({ who }) => who !== one.key) } } : { state, problem: `${missing(state, block.who, scope)}: the game leaves this step out.` };
       }
@@ -662,6 +728,8 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
         return { state: change(state, block.effects) };
       case 'go_to':
         return goTo(state, block.to);
+      case 'gather':
+        return gather(state, block, scope);
       case 'elsewhere':
         if (block.do === 'show') return show(state, block);
         return state.away ? { state: comeBack(state) } : { state, problem: 'The player is here already: the game leaves this step out.' };
@@ -676,7 +744,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
     }
   };
 
-  const snapOf = ({ map, before, people, along, camera, screen, picture, bars, music, named, away }: State): StageSnap => ({ map, before, people, along, camera, screen, picture, ...(bars && { bars }), music, named, ...(away && { elsewhere: away.home }) });
+  const snapOf = ({ map, before, people, along, camera, screen, picture, bars, music, named, away, chosen }: State): StageSnap => ({ chosen, map, before, people, along, camera, screen, picture, ...(bars && { bars }), music, named, ...(away && { elsewhere: away.home }) });
   /** Those who keep looking at somebody turn with them */
   const looks = (state: State): State => {
     let next = state;
@@ -693,7 +761,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
 
   /** Whom a step is about */
   const about = (block: StudioConversationBlock, told: Told, state: State, before: StageSnap, scope: string) =>
-    'who' in block && block.who !== EVERYONE ? ((block.kind === 'walk' ? told.ways?.[0]?.who : undefined) ?? find(state, block.who, scope)?.key ?? find({ ...state, ...before }, block.who, scope)?.key) : undefined;
+    'who' in block && block.who && block.who !== EVERYONE && block.who !== OWN_PARTY ? ((block.kind === 'walk' ? told.ways?.[0]?.who : undefined) ?? find(state, block.who, scope)?.key ?? find({ ...state, ...before }, block.who, scope)?.key) : undefined;
   const momentOf = (block: StudioConversationBlock, told: Told, before: StageSnap, state: State, scope: string): StageMoment => {
     const who = about(block, told, state, before, scope);
     return { block, before, after: snapOf(state), ...(who && { who }), ways: told.ways ?? [], ...(told.problem && { problem: told.problem }) };
@@ -744,6 +812,7 @@ export const stageMoments = (conversation: StudioConversation, project: Project,
         const path = pathOf(block);
         if (!inside.length) forks.push({ block, path });
         if (block.kind === 'choice') state = line(change(state, block.options[path]?.effects ?? []));
+        if (block.kind === 'choose_pokemon' && path === 0) state = { ...state, chosen: start.chooses?.(block) ?? (start.own ?? []).find((own) => own.party)?.key };
         state = play(lists[path] ?? [], state, inside);
       }
       if (block.kind === 'end' || block.kind === 'jump') return { ...state, over: true };

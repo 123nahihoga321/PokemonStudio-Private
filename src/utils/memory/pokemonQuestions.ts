@@ -1,5 +1,6 @@
 import type { StudioCondition, StudioConditionLeaf, StudioEffect, StudioMomentFor } from '@modelEntities/worldLogic';
 import { isBandOp, NO_ENTRY } from '@modelEntities/worldLogic';
+import { OWN_CHOSEN } from '@modelEntities/ownPokemon';
 import { canBeNot, namedUid, POKEMON_WHO, type StudioPokemonPlace, type StudioLivedKind, type StudioPokemonAsk, type StudioPokemonAskKind, type StudioPokemonCount, type StudioPokemonHealth, type StudioPokemonWho, type MET_STATES, type MET_WAYS } from '@modelEntities/pokemonAsk';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { expandCondition, type EntryLookup } from './situations';
@@ -215,10 +216,12 @@ export const mayFind = (part: unknown): boolean => {
 };
 /** Does a question or change ask for the chosen one? keptForEach: is this an entry kept for each Pokémon? */
 export const asksForChosen = (part: unknown, keptForEach: (uid: number) => boolean): boolean => {
+  if (part === OWN_CHOSEN) return true; // a step about it (P2)
   if (Array.isArray(part)) return part.some((one) => asksForChosen(one, keptForEach));
   if (!part || typeof part !== 'object') return false;
   const node = part as Record<string, unknown>;
   if ((node.kind === 'pokemon' || node.kind === 'moment' || node.kind === 'change_pokemon') && node.who === 'chosen') return true;
+  if (node.type === 'pokemon' && node.pokemon === 'chosen') return true; // it says something
   if (/^(set|add|toggle)_state$/.test(String(node.kind)) && (node.owner === undefined || node.owner === 'this') && keptForEach(Number(node.uid))) return true;
   return Object.values(node).some((one) => asksForChosen(one, keptForEach));
 };

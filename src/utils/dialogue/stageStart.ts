@@ -11,7 +11,10 @@ import { activePlace, appearanceOf, isStanding, isThing, mapThings, neighbours, 
 import { mapById } from '@utils/map/mapJobs';
 import { withSpot, type Tile } from '@utils/map/mapEdits';
 import { nearBorder } from '@utils/map/linkedMaps';
-import { sideTo, standBeside, standOnSide, type StagePerson, type StageStart } from './stageMoments';
+import { isOwn } from '@modelEntities/ownPokemon';
+import { fitsOf, type KnownPokemon } from '@utils/checkpoints/partyAnswers';
+import { sideTo, standBeside, standOnSide, type StageOwn, type StagePerson, type StageStart } from './stageMoments';
+import { ownName } from './stepLabels';
 import type { Step } from '@utils/map/paths';
 
 // The people a scene on the stage begins with (Habitat H5.3): everyone as the map view shows them at a moment of the story, and the player
@@ -66,6 +69,22 @@ export type StoryMoment = {
   situation: (facts: Fact[]) => Situation;
   /** tiles the game shows of a map beside this one (maplinkerOffset); else those of a new project */
   strip?: Tile;
+  /** the player's Pokémon then (`ownOnStage`, P2) */
+  own?: StagePokemon[];
+};
+/** One of the player's Pokémon and what is known of it; nothing: the moment says nothing of a party */
+export type StagePokemon = StageOwn & { known?: KnownPokemon };
+/** Six without a picture, for a moment of which nobody knows the party */
+const SIX = Array.from({ length: 6 }, (_, i): StagePokemon => ({ key: `own:${i + 1}`, name: `${i + 1}`, sprite: '', fallen: false, names: [], party: true }));
+/** The player's Pokémon at a moment: those of its checkpoint, else six numbers (P2) */
+export const ownOnStage = (projectData: ProjectData, known: KnownPokemon[] | undefined, nameOf: (specie: string) => string): StagePokemon[] => {
+  const party = (known ?? []).filter(({ where }) => where === 'party');
+  if (!party.length) return SIX;
+  return [...party, ...(known ?? []).filter(({ where }) => where !== 'party')].map((one, i): StagePokemon => {
+    const forms = projectData.pokemon?.[one.specie]?.forms ?? [];
+    const resources = (forms.find(({ form }) => form === one.form) ?? forms[0])?.resources as { character?: string } | undefined;
+    return { key: `own:${i + 1}`, name: nameOf(one.specie), sprite: resources?.character ?? '', fallen: one.health === 'fallen', names: one.names, party: one.where === 'party', known: one };
+  });
 };
 const answersFor = ({ projectData, data, situation }: StoryMoment, things: MapThing[], map?: StudioMap): Answer => {
   const facts = collectFacts(presenceConditions(projectData, things), data, projectData.quests ?? {});
@@ -174,7 +193,9 @@ export const stageStart = (moment: StoryMoment, where: StageWhere, self: string,
       const near = at && neighbours(projectData, on).find((other) => other.map === at.map);
       return near && everyone(near.map).some(({ key, here }) => here && key === who) && !nearBorder(near, at, moment.strip) ? data.mapName(near.map.id) : undefined;
     },
-    nameOf: data.speakerName,
+    nameOf: (who) => (isOwn(who) ? ownName(who, data) : data.speakerName(who)),
+    own: moment.own,
+    chooses: (block) => moment.own?.find((one) => one.party && (block.fallen || !one.fallen) && (!one.known || fitsOf(block.asks, one.known, data)))?.key,
     lookOf: (who) => projectData.characters?.[who]?.sprite,
     extraLook: (extra) => extraPicture(projectData, extra),
   };

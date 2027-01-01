@@ -126,6 +126,8 @@ export const JOB_TEXTS = { sign: [], door: ['locked'], item: [], trainer: ['befo
 export const REST_PRESETS = {
   bed: { until: ['morning'], sameDay: false, heals: 'full' },
   wait: { until: [...PERIODS], sameDay: true, heals: 'none' },
+  /** for one of an item, and its picture moves (P2) */
+  campfire: { until: ['morning'], sameDay: false, heals: 'half' },
 } satisfies Record<string, Pick<JobOf<'rest'>, 'until' | 'sameDay' | 'heals'>>;
 
 export const newJob = <K extends StudioJobKind>(kind: K, change: Partial<JobOf<K>> = {}): JobOf<K> => JOB_VALIDATOR.parse({ kind, ...change }) as JobOf<K>;

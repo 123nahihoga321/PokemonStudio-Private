@@ -2,6 +2,7 @@ import type {
   BUBBLES, StudioBubbleBlock, StudioCameraBlock, StudioConversationBlock, StudioConversationBlockKind, StudioExtra, StudioLook, StudioPersonBlock, StudioScreenBlock, StudioSoundChannel, StudioWalkBlock,
 } from '@modelEntities/conversation';
 import { EVERYONE } from '@modelEntities/conversation';
+import { isOwn, OWN_CHOSEN, OWN_FIRST, OWN_PARTY, ownNamed, ownUid } from '@modelEntities/ownPokemon';
 import type { StudioDoorTarget } from '@modelEntities/job';
 import { NO_ENTRY } from '@modelEntities/worldLogic';
 import { describeCondition, describeEffect } from '@components/world/event/commands/world/worldCommandSummary';
@@ -40,6 +41,7 @@ export const STEP_LABELS: Record<StudioConversationBlockKind, { icon: string; na
   pose: { icon: '🧎', name: 'Pose' },
   camera: { icon: '🎥', name: 'Camera' },
   elsewhere: { icon: '◫', name: 'Meanwhile' },
+  gather: { icon: '🐾', name: 'The party gathers' },
   together: { icon: '⧉', name: 'At the same time' },
 };
 /** Somebody comes along with the player, or stays behind: a change like others, but one about people */
@@ -81,13 +83,31 @@ export type StepNames = {
   extras?: StudioExtra[];
   /** named spots of the project's maps */
   spots?: { name: string; at: StudioDoorTarget }[];
+  /** what “this person” is, when it is no person: the place to rest that plays the scene (P2) */
+  self?: string;
+};
+
+/** The player's own Pokémon a step can be about (P2), by what it calls them; the party only where several can do it */
+export const ownPeople = (data: Pick<WorldLogicData, 'named'>, party = false): { key: string; name: string }[] => [
+  { key: OWN_CHOSEN, name: 'the chosen Pokémon' },
+  { key: OWN_FIRST, name: 'the first in the party' },
+  ...(data.named ?? []).map(({ entry, name }) => ({ key: ownNamed(entry.uid), name: `${shortName(name)} ☆` })),
+  ...(party ? [{ key: OWN_PARTY, name: 'everybody in the party' }] : []),
+];
+/** Without the folder */
+const shortName = (name: string) => name.split('/').pop() ?? name;
+export const ownName = (key: string, data: Pick<WorldLogicData, 'named' | 'row'>) => {
+  const uid = ownUid(key);
+  if (uid !== undefined) return shortName(data.row(uid)?.name ?? 'a name that does not exist');
+  return ownPeople({ named: [] }, true).find((one) => one.key === key)?.name ?? key;
 };
 
 /** What a chip calls somebody */
-export const personName = (key: string, { data, extras }: Pick<StepNames, 'data' | 'extras'>) => {
+export const personName = (key: string, { data, extras, self }: Pick<StepNames, 'data' | 'extras' | 'self'>) => {
   if (key === 'player') return 'player';
   if (key === EVERYONE) return 'everyone';
-  if (key === 'this' || !key) return 'this person';
+  if (key === 'this' || !key) return self ?? 'this person';
+  if (isOwn(key)) return ownName(key, data);
   if (key.startsWith('+')) return extras?.find((extra) => `+${extra.key}` === key)?.name ?? key.slice(1);
   return data.speakerName(key);
 };
@@ -112,6 +132,7 @@ export const chipOf = ({ block, through }: Step, names: StepNames): { icon: stri
     case 'wait':
       return say(`wait ${block.seconds} s`);
     case 'sound':
+      if (block.do === 'cry' && block.who) return say(`cry of ${ownName(block.who, data)}`);
       if (block.do === 'cry') return say(block.creature ? `cry of ${block.creature}` : 'a cry');
       if (block.do === 'map_music') return say('the map’s music');
       if (block.do === 'stop') return say(`${{ se: 'sounds', me: 'jingle', bgm: 'music', bgs: 'noise' }[block.channel]} off`);
@@ -159,6 +180,8 @@ export const chipOf = ({ block, through }: Step, names: StepNames): { icon: stri
     case 'camera':
       if (block.do === 'back') return say('back');
       return say(`${block.do === 'follow' ? 'follows ' : ''}${targetName(block.to, names)}${block.wait ? '' : ' …'}`);
+    case 'gather':
+      return say(`the party gathers ${!block.around ? '?' : block.around.kind === 'person' ? `around ${personName(block.around.who, names)}` : `at ${targetName(block.around, names)}`}${block.fallen ? '' : ', without the fallen'}`);
     case 'elsewhere':
       return say(block.do === 'back' ? 'back to the player' : `meanwhile: ${(block.to && names.place(block.to)) || '?'}`);
     case 'together': {
@@ -248,6 +271,9 @@ export const STEP_MENU: MenuEntry[] = [
   { id: 'go_to', group: 'Change the world', icon: '→', name: 'Go to a place', words: 'teleport map transfer warp', make: block('go_to') },
   { id: 'battle', group: 'Change the world', icon: '⚔', name: 'Battle with a trainer', words: 'fight', make: block('battle') },
   { id: 'wild', group: 'Change the world', icon: '⚔', name: 'Battle with a wild Pokémon', words: 'fight pokemon', make: block('battle', { with: 'wild' }) },
+  { id: 'gather', group: 'Pokémon', icon: '🐾', name: 'The party gathers', words: 'pokemon own all come out around fire camp everybody', make: block('gather') },
+  { id: 'gather_gone', group: 'Pokémon', icon: '👤', name: 'Everybody in the party is gone', words: 'pokemon own all disappear leave back camp', make: block('person', { do: 'disappear', who: OWN_PARTY, seconds: 0.3 }) },
+  { id: 'own_appears', group: 'Pokémon', icon: '👤', name: 'One of the player’s own Pokémon appears', words: 'pokemon party chosen first come out show', make: block('person', { who: OWN_CHOSEN, to: { kind: 'person', who: 'player', side: 'any' }, seconds: 0.3 }) },
   { id: 'choose_pokemon', group: 'Pokémon', icon: '☝', name: 'The player chooses a Pokémon', words: 'pick choose select party which pokemon', make: block('choose_pokemon') },
   { id: 'change_pokemon', group: 'Pokémon', icon: '✦', name: 'Something happens to a Pokémon', words: 'change pokemon heal hurt learn move nickname item friendship experience level', make: block('effects', { effects: [{ kind: 'change_pokemon', who: 'chosen', do: 'heal' }] }) },
   { id: 'pokemon_away', group: 'Pokémon', icon: '✦', name: 'A Pokémon goes away or comes back', words: 'pokemon leave away return back named', make: block('effects', { effects: [{ kind: 'change_pokemon', who: `named:${NO_ENTRY}`, do: 'away' }] }) },
@@ -275,7 +301,8 @@ export const namedEntries = ({ data, extras }: StepNames, sounds: SoundFiles, he
     (sounds[channel] ?? []).map((file): MenuEntry => ({ id: `${channel}:${file}`, group: 'Show', icon: '♪', name: `${{ se: 'Sound', me: 'Jingle', bgm: 'Music', bgs: 'Noise' }[channel]} ${file}`, words: channel, make: block('sound', { channel, file }) })),
   ),
   ...data.trainerOptions.map(({ id, label }): MenuEntry => ({ id: `trainer:${id}`, group: 'Change the world', icon: '⚔', name: `Battle with ${label}`, words: `fight trainer ${id}`, make: block('battle', { trainer: id }) })),
-  ...(['this', 'player', EVERYONE, ...(extras ?? []).map(({ key }) => `+${key}`), ...data.speakers.map(({ key }) => key)] as string[]).flatMap((key) =>
+  ...ownPeople(data).map(({ key, name }): MenuEntry => ({ id: `cry:${key}`, group: 'Show', icon: '♪', name: `Cry of ${name}`, words: 'sound pokemon', make: block('sound', { do: 'cry', who: key }) })),
+  ...(['this', 'player', EVERYONE, ...ownPeople(data, true).map(({ key }) => key), ...(extras ?? []).map(({ key }) => `+${key}`), ...data.speakers.map(({ key }) => key)] as string[]).flatMap((key) =>
     (Object.keys(BUBBLE_LABELS) as StudioBubbleBlock['emotion'][]).map((emotion): MenuEntry => {
       const [icon, ...words] = BUBBLE_LABELS[emotion].split(' ');
       return { id: `bubble:${key}:${emotion}`, group: 'Show', icon, name: `Bubble over ${key === 'this' ? 'this person' : key === 'player' ? 'the player' : personName(key, { data, extras })}: ${words.join(' ')}`, words: emotion, make: block('bubble', { who: key, emotion }) };
@@ -289,7 +316,7 @@ export const namedEntries = ({ data, extras }: StepNames, sounds: SoundFiles, he
 ];
 
 /** How the menu calls somebody at the start of an entry */
-const subject = (key: string, names: StepNames) => (key === 'this' ? 'This person' : key === 'player' ? 'The player' : personName(key, names));
+const subject = (key: string, names: StepNames) => (key === 'this' ? 'This person' : key === 'player' ? 'The player' : isOwn(key) ? personName(key, names).replace(/^the/, 'The') : personName(key, names));
 
 /**
  * Who does what, where: "vex gate", "vex runs doran", "camera gate". Everybody times every place would be too many to search, so only
@@ -302,7 +329,7 @@ export const directedEntries = (query: string, names: StepNames): MenuEntry[] =>
     const parts = plain(name).split(/[^\p{L}\p{N}]+/u);
     return typed.findIndex((word) => parts.some((part) => part.startsWith(word)));
   };
-  const everybody = ['this', 'player', ...(names.extras ?? []).map(({ key }) => `+${key}`), ...names.data.speakers.map(({ key }) => key)];
+  const everybody = ['this', 'player', ...ownPeople(names.data).map(({ key }) => key), ...(names.extras ?? []).map(({ key }) => `+${key}`), ...names.data.speakers.map(({ key }) => key)];
   // who was named first does it
   const people = everybody.map((key) => ({ key, at: heard(subject(key, names)) })).filter(({ at }) => at >= 0).sort((a, b) => a.at - b.at).slice(0, 12).map(({ key }) => key);
   const places = (names.spots ?? []).filter(({ name }) => heard(name) >= 0).slice(0, 12);
@@ -325,7 +352,7 @@ export const directedEntries = (query: string, names: StepNames): MenuEntry[] =>
       person(key, 'hop', '⤴', 'hops', 'jump', block('hop', { who: key })),
       person(key, 'pose', '🧎', 'takes a pose', 'kneels lies sits picture', block('pose', { who: key })),
       person(key, 'pose_end', '🧎', 'ends the pose', 'stands up', block('pose', { who: key, do: 'end' })),
-      ...(key === 'this' || /^[a-z]/.test(key) && key !== 'player'
+      ...(key === 'this' || /^[a-z]/.test(key) && key !== 'player' && !isOwn(key)
         ? (['join', 'leave'] as const).map((change) => person(key, change, ALONG, change === 'join' ? 'comes along' : 'stays behind', 'companion follows', block('effects', { effects: [{ kind: 'companion', do: change, ...(key !== 'this' && { who: key }) }] })))
         : []),
       camera(`follow:${key}`, `follows ${personName(key, names)}`, 'scroll', { do: 'follow', to: { kind: 'person', who: key, side: 'any' } }),

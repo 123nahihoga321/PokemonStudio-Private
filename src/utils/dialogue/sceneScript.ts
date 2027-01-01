@@ -1,5 +1,6 @@
 import { BUBBLES, CONVERSATION_BLOCK_VALIDATOR, SCREEN_ACTIONS, type StudioConversationBlock, type StudioLook, type StudioWalkTarget, type StudioScreenBlock, type StudioSoundBlock, type StudioSoundChannel } from '@modelEntities/conversation';
 import type { StudioDoorTarget } from '@modelEntities/job';
+import { isOwn } from '@modelEntities/ownPokemon';
 
 // What a scene does besides talking, as short commands in a scene's text (H4.4). In brackets, so no sentence is read as one:
 //
@@ -24,12 +25,14 @@ import type { StudioDoorTarget } from '@modelEntities/job';
 //   [hop lyra 2]
 //   [pose doran kneeling 2]  [pose doran kneeling 2, row left]  [pose vex laughing, loops, 0.5 s]  [pose doran fall, once, go on]  [pose doran over]
 //   [meanwhile 12 7 8]  [meanwhile 12 7 8, 0 s, with name]  [back]    another place without the player, and back
+//   [gather around this]  [gather around 12 7 8, not the fallen]    the player's party comes out round somebody or a place (P2)
+//   [appear pokemon:chosen next to player]  [cry pokemon:chosen]  [gone pokemon:party]    the player's own Pokémon; named:12: the name with that number
 //   [camera 12 7 8, 2 s, evenly]  [camera on vex]  [camera follows vex, go on]  [camera back, 0.5 s]
 //
 // "go on" = the scene does not wait for it. What the short form cannot say is written as [block {json}].
 
-type Short = Extract<StudioConversationBlock, { kind: 'wait' | 'sound' | 'screen' | 'bubble' | 'picture' | 'go_to' | 'battle' | 'scene' | 'walk' | 'turn' | 'person' | 'hop' | 'pose' | 'camera' | 'elsewhere' }>;
-const SHORT_KINDS = ['wait', 'sound', 'screen', 'bubble', 'picture', 'go_to', 'battle', 'scene', 'walk', 'turn', 'person', 'hop', 'pose', 'camera', 'elsewhere'];
+type Short = Extract<StudioConversationBlock, { kind: 'wait' | 'sound' | 'screen' | 'bubble' | 'picture' | 'go_to' | 'battle' | 'scene' | 'walk' | 'turn' | 'person' | 'hop' | 'pose' | 'camera' | 'elsewhere' | 'gather' }>;
+const SHORT_KINDS = ['wait', 'sound', 'screen', 'bubble', 'picture', 'go_to', 'battle', 'scene', 'walk', 'turn', 'person', 'hop', 'pose', 'camera', 'elsewhere', 'gather'];
 export const isSceneBlock = (block: StudioConversationBlock): block is Short => SHORT_KINDS.includes(block.kind);
 
 const CHANNEL_WORDS: Record<StudioSoundChannel, string> = { se: 'sound', me: 'jingle', bgm: 'music', bgs: 'noise' };
@@ -45,7 +48,7 @@ export const isChooseWord = (text: string): text is ChooseWord => text in CHOOSE
 export const CHOOSE = /^\[choose pokemon\b\s*([\s\S]*)\]$/;
 export const isBattleWord = (text: string): text is BattleWord => text in BATTLE_WORDS;
 
-const COMMAND = /^\[(wait|sound|jingle|music|noise|stop|map music|cry|screen|bubble|picture|go to|play|battle|choose pokemon|block|walk|turn|appear|gone|hop|pose|camera|meanwhile|back)\b\s*([\s\S]*)\]$/;
+const COMMAND = /^\[(wait|sound|jingle|music|noise|stop|map music|cry|screen|bubble|picture|go to|play|battle|choose pokemon|block|walk|turn|appear|gone|hop|pose|camera|meanwhile|back|gather)\b\s*([\s\S]*)\]$/;
 /** Is this whole line one of the commands above? */
 export const looksLikeCommand = (text: string) => COMMAND.test(text);
 
@@ -89,6 +92,7 @@ export const readCommand = (line: string): { block: Omit<Short, 'id'> } | { prob
     else if (word === 'battle' && option.startsWith('remembered as ')) more.remember = option.slice(14);
     else if (option === 'may lose') more.canLose = true;
     else if (option === 'no escape') more.canFlee = false;
+    else if (word === 'gather' && option === 'not the fallen') more.fallen = false;
     else if (option) bad = option;
   });
   if (bad) return { problem: `cannot read "${bad}"` };
@@ -134,7 +138,13 @@ const make = (word: string, main: string, words: string[]): Record<string, unkno
     case 'map music':
       return { kind: 'sound', do: 'map_music' };
     case 'cry':
-      return { kind: 'sound', do: 'cry', creature: main };
+      return { kind: 'sound', do: 'cry', ...(isOwn(main) ? { who: main } : { creature: main }) };
+    case 'gather': {
+      const [, around] = /^around (.+)$/.exec(main) ?? [];
+      const place = around && readTarget(around);
+      if (place && place.kind === 'place') return { kind: 'gather', around: place };
+      return around && !/\s/.test(around) ? { kind: 'gather', around: { kind: 'person', who: around } } : undefined;
+    }
     case 'screen': {
       const action = words[0] === 'colour' || words[0] === 'color' ? 'tone' : words[0];
       if (!SCREEN_ACTIONS.includes(action as StudioScreenBlock['do'])) return undefined;
@@ -245,6 +255,8 @@ const shortForm = (block: Short): string | undefined => {
       if (block.do === 'disappear') return line(`gone ${block.who}`, fade);
       return block.to ? line(`appear ${block.who} ${targetWords(block.to)}${block.direction ? ` ${sideWord(block.direction)}` : ''}`, fade) : undefined;
     }
+    case 'gather':
+      return block.around ? line(`gather around ${block.around.kind === 'place' ? targetWords(block.around) : block.around.who}`, !block.fallen && 'not the fallen') : undefined;
     case 'hop':
       return line(`hop ${block.who}${block.times > 1 ? ` ${block.times}` : ''}`, !block.wait && 'go on');
     case 'pose':
@@ -275,7 +287,7 @@ const walkWords = (to: StudioWalkTarget) => {
 };
 const soundForm = (block: StudioSoundBlock, line: (...parts: (string | false | undefined)[]) => string) => {
   if (block.do === 'map_music') return line('map music');
-  if (block.do === 'cry') return line(`cry ${block.creature}`);
+  if (block.do === 'cry') return line(`cry ${block.who ?? block.creature}`);
   if (block.do === 'stop') return line(`stop ${CHANNEL_WORDS[block.channel]}`, block.seconds !== 1 && `${block.seconds} s`);
   return line(`${CHANNEL_WORDS[block.channel]} ${block.file}`, block.volume !== 100 && `volume ${block.volume}`, block.pitch !== 100 && `pitch ${block.pitch}`);
 };

@@ -5,6 +5,8 @@ import type { ProjectData } from '@src/GlobalStateProvider';
 // “at the same time” asks here. No React here.
 
 type Block = StudioConversationBlock;
+/** Frames of the cry of one of the player's own Pokémon (P2): which one it is, is only known in the game (World::Own::CRY) */
+const OWN_CRY = 60;
 const FOLDERS = { se: 'audio/se', me: 'audio/me' } as const;
 /** by `soundKey` */
 let known: Record<string, number | undefined> = {};
@@ -15,7 +17,7 @@ const listeners = new Set<() => void>();
 export const isHeardOnce = (block: Block) => block.kind === 'sound' && (block.do === 'cry' || (block.do === 'play' && (block.channel === 'se' || block.channel === 'me')));
 const soundKey = (block: Block): string | undefined => {
   if (block.kind !== 'sound' || !isHeardOnce(block)) return undefined;
-  if (block.do === 'cry') return block.creature && `cry:${block.creature}`;
+  if (block.do === 'cry') return block.creature && !block.who ? `cry:${block.creature}` : undefined;
   return block.file && `${block.channel}:${block.file}`;
 };
 /** The files of these steps: by what they are called here, and in the project */
@@ -48,6 +50,7 @@ export const onSoundsChange = (listener: () => void) => {
 };
 /** Frames it is heard; undefined: its file is missing, or nobody can say (.mid). The game does not wait for it then */
 export const soundFrames = (block: Block): number | undefined => {
+  if (block.kind === 'sound' && block.do === 'cry' && block.who) return OWN_CRY;
   const seconds = known[soundKey(block) ?? ''];
   if (seconds === undefined || block.kind !== 'sound') return undefined;
   return Math.round(block.do === 'cry' ? seconds * 60 : (seconds * 6000) / Math.max(1, block.pitch));

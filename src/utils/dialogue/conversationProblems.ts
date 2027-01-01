@@ -1,5 +1,7 @@
 import { characterPortrait, type StudioCharacter } from '@modelEntities/character';
-import { canBePart, EVERYONE, innerLists, peopleIn, sendsChosenAway, walkConversationBlocks, type StudioConversation, type StudioConversationBlock, type StudioWalkTarget } from '@modelEntities/conversation';
+import { canBePart, EVERYONE, innerLists, partyCan, peopleIn, sendsChosenAway, walkConversationBlocks, type StudioConversation, type StudioConversationBlock, type StudioWalkTarget } from '@modelEntities/conversation';
+import { isKnownOwn, isOwn, ownUid, OWN_PARTY } from '@modelEntities/ownPokemon';
+import type { JobOf, StudioJob } from '@modelEntities/job';
 import type { ProjectData } from '@src/GlobalStateProvider';
 import { conditionProblems } from '@components/worldLogic/ConditionEditor';
 import { effectProblems } from '@components/worldLogic/EffectEditor';
@@ -50,7 +52,10 @@ const nobodyFindsOne = (scene: StudioConversation, text: (id: number) => string,
     ...Object.values(around.events ?? {}),
     ...Object.values(around.worldStates ?? {}).flatMap(({ entries }) => entries),
   ];
-  return !parts.some((part) => part !== scene && playsIt.test(JSON.stringify(part)) && mayFind(part));
+  if (parts.some((part) => part !== scene && playsIt.test(JSON.stringify(part)) && mayFind(part))) return false;
+  // a place to rest: whoever was chosen before the night is still the chosen one in the morning (P2)
+  const jobs: StudioJob[] = [...Object.values(characters), ...Object.values(around.eventPlacements ?? {}).flatMap(({ placements }) => placements)].flatMap(({ behaviours }) => behaviours ?? []);
+  return !jobs.some((job): job is JobOf<'rest'> => job.kind === 'rest' && job.after === scene.dbSymbol && mayFind(around.conversations?.[job.before]?.blocks));
 };
 
 /** What would not work or show oddly in the game (shown in the scene's Problems section) */
@@ -85,9 +90,15 @@ export const conversationProblems = (
     if (who.startsWith('+')) return extras.find(({ key }) => `+${key}` === who)?.name ?? who.slice(1);
     return around.nameOf?.(who) ?? who;
   };
+  /** A name in the story a step or a speaker is about (P2) */
+  const namesExist = (who: string) => {
+    const uid = ownUid(who);
+    return uid === undefined || !around.worldStates || Object.values(around.worldStates).some(({ entries }) => entries.some((entry) => entry.uid === uid && entry.type === 'named'));
+  };
   const exists = (who: string) => {
     if (who === 'this' || who === 'player' || who === EVERYONE || !who) return true;
     if (who.startsWith('+')) return extras.some(({ key }) => `+${key}` === who);
+    if (isOwn(who)) return isKnownOwn(who) && namesExist(who);
     return who.startsWith('@') ? !around.characterTypes || !!around.characterTypes[who.slice(1)] : !!characters[who];
   };
   const place = (to: StudioWalkTarget | null, add: (problem: string) => void) => {
@@ -98,10 +109,13 @@ export const conversationProblems = (
     const add = (problem: string) => problems.push({ blockId: block.id, text: problem });
     [...new Set(peopleIn(block))].forEach((who) => {
       used.add(who);
-      if (block.kind !== 'bubble' && !exists(who)) add(who.startsWith('+') ? `“${who.slice(1)}” is not in this scene: pick somebody, or make them again.` : `${who} does not exist.`);
+      if (isOwn(who) && !exists(who)) add('It is about a name in the story that does not exist: the game leaves the step out.');
+      else if (block.kind !== 'bubble' && !exists(who)) add(who.startsWith('+') ? `“${who.slice(1)}” is not in this scene: pick somebody, or make them again.` : `${who} does not exist.`);
     });
+    if (peopleIn(block).includes(OWN_PARTY) && !(partyCan(block) && 'who' in block && block.who === OWN_PARTY)) add('The whole party cannot do this at once: pick one of them, or use “The party gathers”.');
     switch (block.kind) {
       case 'line': {
+        if (block.speaker.type === 'pokemon' && !namesExist(`pokemon:${block.speaker.pokemon ?? ''}`)) add('It is said by a name in the story that does not exist.');
         if (!text(block.text).trim()) add('A line has no text.');
         else if (looksUnread(text(block.text))) add('This looks like a command that could not be read: the game would say it like this.');
         if (block.speaker.type === 'character') {
@@ -143,13 +157,14 @@ export const conversationProblems = (
         break;
       case 'sound':
         if (block.do === 'play' && !block.file) add('No file is chosen: nothing is heard.');
-        if (block.do === 'cry' && !block.creature) add('Pick whose cry it is.');
+        if (block.do === 'cry' && !block.creature && !block.who) add('Pick whose cry it is.');
+        if (block.do === 'cry' && block.who && !namesExist(block.who)) add('It is the cry of a name in the story that does not exist.');
         break;
       case 'picture':
         if (block.do === 'show' && !block.file) add('No picture is chosen: nothing is shown.');
         break;
       case 'bubble':
-        if (!exists(block.who))
+        if (!isOwn(block.who) && !exists(block.who))
           add(`The bubble is over ${block.who}, who does not exist.`);
         break;
       case 'go_to':
@@ -188,6 +203,10 @@ export const conversationProblems = (
       case 'camera':
         if (block.do !== 'back' && !block.to) add(block.do === 'follow' ? 'Choose whom the camera follows.' : 'Choose what the camera looks at.');
         if (block.do !== 'back') place(block.to, add);
+        break;
+      case 'gather':
+        if (!block.around) add('Choose where the party gathers.');
+        else place(block.around, add);
         break;
       case 'elsewhere':
         if (block.do === 'back') break;

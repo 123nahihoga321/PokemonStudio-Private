@@ -3,6 +3,7 @@ import { EVERYONE, type StudioExtra } from '@modelEntities/conversation';
 import { PickSelect } from '@components/worldLogic/PickSelect';
 import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
 import { peopleIn, walkConversationBlocks } from '@modelEntities/conversation';
+import { ownPeople } from '@utils/dialogue/stepLabels';
 import { useScene } from './sceneContext';
 
 // Who a step is about (H5.1): the same list everywhere. At its end: somebody only this scene has.
@@ -16,16 +17,19 @@ type WhoProps = {
   without?: string[];
   /** can it be all the people in the picture? */
   everyone?: boolean;
+  /** can it be all of the player's party (P2)? */
+  party?: boolean;
 };
 
-export const WhoField = ({ label, value, onChange, without = [], everyone }: WhoProps) => {
-  const { scene } = useScene();
+export const WhoField = ({ label, value, onChange, without = [], everyone, party }: WhoProps) => {
+  const { scene, names } = useScene();
   const { act, source } = scene;
   const [adding, setAdding] = useState(false);
   const { cast = [] } = source.conversation;
   const options = [
-    { id: 'this', label: 'this person' },
+    { id: 'this', label: names.self ?? 'this person' },
     { id: 'player', label: 'the player' },
+    ...ownPeople(source.data, party).map(({ key, name }) => ({ id: key, label: name })),
     ...(everyone ? [{ id: EVERYONE, label: 'everyone in the picture' }] : []),
     ...cast.map((extra) => ({ id: `+${extra.key}`, label: `${extra.name} (only here)` })),
     ...source.data.speakers.map(({ key, name }) => ({ id: key, label: key.startsWith('@') ? `${name} (background)` : name })),

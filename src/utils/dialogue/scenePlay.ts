@@ -1,5 +1,5 @@
 import type { SceneBefore, StudioCheckpoint } from '@modelEntities/checkpoint';
-import { peopleIn, walkConversationBlocks, type StudioConversation, type StudioConversationBlock } from '@modelEntities/conversation';
+import { needsOwn, peopleIn, walkConversationBlocks, type StudioConversation, type StudioConversationBlock } from '@modelEntities/conversation';
 import { crowdKey, isCrowdKey, splitCrowdKey } from '@modelEntities/crowd';
 import { isPlacedKey, placedKey, splitPlacedKey, thingKind, zoneSubject, type StudioEventPlacement, type StudioEventPlacements } from '@modelEntities/eventPlacements';
 import type { StudioEffect } from '@modelEntities/worldLogic';
@@ -17,6 +17,8 @@ import { withPlayer } from '@utils/map/mapThings';
 // "Play this scene" (H4.5b): who the scene is about, what steps before the first one left behind, and what the author should know
 // before the game starts. The game finds the tile itself (World::ScenePlay): only it knows for sure where someone stands.
 
+/** How a bed, a bench or a fire is called */
+export const REST_PLACE = 'the place to rest';
 type Data = Pick<ProjectData, 'characters' | 'conversations' | 'eventPlacements' | 'events' | 'maps'>;
 type Conversations = Record<string, StudioConversation>;
 type Blocks = StudioConversationBlock[];
@@ -36,7 +38,7 @@ const everyPlacement = (data: Data) => Object.values(data.eventPlacements ?? {})
 /** Everyone on a map who is this speaker: a character once, a background type once for each of them */
 export const peopleOf = (data: Data, names: WorldLogicData, key: string): ScenePerson[] => {
   const placed = (file: StudioEventPlacements, { uid, x, y, who, behaviours }: StudioEventPlacement): ScenePerson => {
-    const name = who ? names.speakerName(who) : thingKind({ who, behaviours }) === 'rest' ? 'the place to rest' : 'the sign';
+    const name = who ? names.speakerName(who) : thingKind({ who, behaviours }) === 'rest' ? REST_PLACE : 'the sign';
     return { who: placedKey(file.dbSymbol, uid), name, label: `${name}, ${names.mapName(file.mapId)} (${x}, ${y})` };
   };
   if (isPlacedKey(key)) {
@@ -121,6 +123,7 @@ const leave = (left: SceneBefore, block: StudioConversationBlock, conversations:
     case 'pose':
     case 'camera':
     case 'elsewhere':
+    case 'gather':
       // done at once when the game starts. Extras belong to the scene they are in: those of a scene inside this one are not known out here
       return inside.length && peopleIn(block).some((who) => who.startsWith('+')) ? left : { ...left, stage: [...(left.stage ?? []), block] };
     case 'battle':
@@ -187,17 +190,19 @@ export const firstOf = (blocks: Blocks, chosen: { ids: string[]; path?: number }
 
 // ---- what to know before it starts -----------------------------------------------------------------------------------------------
 
-/** Is there a step of this kind in it, or in a scene it plays? */
-const hasStep = (kind: StudioConversationBlock['kind'], blocks: Blocks, conversations: Conversations, inside: string[] = []): boolean => {
+/** Is there a step like this in it, or in a scene it plays? */
+const hasStep = (fits: (block: StudioConversationBlock) => boolean, blocks: Blocks, conversations: Conversations, inside: string[] = []): boolean => {
   let found = false;
   walkConversationBlocks(blocks, (block) => {
-    found ||= block.kind === kind || (block.kind === 'scene' && !inside.includes(block.scene) && hasStep(kind, conversations[block.scene]?.blocks ?? [], conversations, [...inside, block.scene]));
+    found ||= fits(block) || (block.kind === 'scene' && !inside.includes(block.scene) && hasStep(fits, conversations[block.scene]?.blocks ?? [], conversations, [...inside, block.scene]));
   });
   return found;
 };
-export const hasBattle = (blocks: Blocks, conversations: Conversations) => hasStep('battle', blocks, conversations);
+export const hasBattle = (blocks: Blocks, conversations: Conversations) => hasStep(({ kind }) => kind === 'battle', blocks, conversations);
 /** The player chooses a Pokémon in it (P1.3) */
-export const hasChoosing = (blocks: Blocks, conversations: Conversations) => hasStep('choose_pokemon', blocks, conversations);
+export const hasChoosing = (blocks: Blocks, conversations: Conversations) => hasStep(({ kind }) => kind === 'choose_pokemon', blocks, conversations);
+/** The player's own Pokémon are in it (P2) */
+export const hasOwn = (blocks: Blocks, conversations: Conversations) => hasStep(needsOwn, blocks, conversations);
 
 /** Has the player a Pokémon at that moment? */
 export const hasParty = (checkpoint: StudioCheckpoint | undefined, changes: Situation = {}) =>

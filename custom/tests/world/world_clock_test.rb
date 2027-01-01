@@ -437,5 +437,6 @@ if ARGV[2] == 'bench'
 end
 require_relative 'clock_studio' if ARGV[3] && File.exist?(File.join(__dir__, 'clock_studio.rb'))
 require_relative 'day_studio' if ARGV[3] && File.exist?(File.join(__dir__, 'day_studio.rb'))
+load File.join(__dir__, 'camp_checks.rb')
 puts $fails.zero? ? 'ALL PASS' : "#{$fails} FAILED"
 exit($fails.zero? ? 0 : 1)

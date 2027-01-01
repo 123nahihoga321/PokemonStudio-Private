@@ -12,6 +12,7 @@ import { memoryThing, splitLineSubject } from '@utils/memory/memoryThings';
 import { walkJson } from '@utils/quests/questDesign';
 import { questReferenceProblems } from '@utils/quests/questProblems';
 import { namedUid, type StudioPokemonAsk } from '@modelEntities/pokemonAsk';
+import { ownUid } from '@modelEntities/ownPokemon';
 import { asksForChosen, findsOne, keptForEach, LIVED_LABELS, mayFind, NOTED_AS, saysChosen } from '@utils/memory/pokemonQuestions';
 import { missingOwner } from './lineUsage';
 import { isPlayable, lineFacts } from './chooseLine';
@@ -105,7 +106,7 @@ export const memoryReferenceProblems = (entity: unknown, data: WorldLogicData): 
       const problem = askReferenceProblem(node as unknown as StudioPokemonAsk, data);
       if (problem) problems.add(problem);
     }
-    [node.who, node.owner, typeof node.name === 'number' && (node.kind === 'give_pokemon' || node.kind === 'change_pokemon') ? `named:${node.name}` : undefined].forEach((who) => {
+    [node.who, node.owner, ownUid(node.who) !== undefined ? `named:${ownUid(node.who)}` : node.type === 'pokemon' ? node.pokemon : undefined, typeof node.name === 'number' && (node.kind === 'give_pokemon' || node.kind === 'change_pokemon') ? `named:${node.name}` : undefined].forEach((who) => {
       const name = namedUid(who);
       if (name !== undefined && name !== NO_ENTRY && data.row(name)?.entry.type !== 'named') problems.add('It is about a name in the story that does not exist: nothing is true of it, and nothing happens to it.');
     });

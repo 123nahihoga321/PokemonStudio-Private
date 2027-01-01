@@ -23,7 +23,8 @@ import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { PlaceDialog } from '@components/world/mapView/PlaceDialog';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { arrivalOf, mapById } from '@utils/map/mapJobs';
-import { BUBBLE_LABELS, CHANNELS, FLASHES, TONES } from '@utils/dialogue/stepLabels';
+import { isOwn } from '@modelEntities/ownPokemon';
+import { BUBBLE_LABELS, CHANNELS, FLASHES, ownPeople, TONES } from '@utils/dialogue/stepLabels';
 import { ScenePick } from './ScenePick';
 import { findBlock, locate } from '@utils/dialogue/blockTree';
 import { useScene } from './sceneContext';
@@ -104,7 +105,15 @@ export const SoundForm = ({ block, set, data }: Form<StudioSoundBlock>) => {
           <span className="muted">fading for</span> <Seconds label="Fade out" value={block.seconds} onChange={(seconds) => set({ seconds })} />
         </>
       )}
-      {block.do === 'cry' && <PickSelect label="Pokémon" required options={data.creatures.map((id) => ({ id, label: id }))} value={block.creature} onChange={(creature) => set({ creature })} />}
+      {block.do === 'cry' && (
+        <PickSelect
+          label="Pokémon"
+          required
+          options={[...ownPeople(data).map(({ key, name }) => ({ id: key, label: name })), ...data.creatures.map((id) => ({ id, label: id }))]}
+          value={block.who ?? block.creature}
+          onChange={(id) => set(isOwn(id) ? { who: id, creature: '' } : { who: undefined, creature: id })}
+        />
+      )}
     </>
   );
 };
@@ -172,7 +181,7 @@ export const ScreenForm = ({ block, set }: Form<StudioScreenBlock>) => (
 export const BubbleForm = ({ block, set }: Form<StudioBubbleBlock>) => (
   <>
     <strong>Bubble over</strong>
-    <WhoField label="Over whom" everyone value={block.who} onChange={(who) => set({ who })} />
+    <WhoField label="Over whom" everyone party value={block.who} onChange={(who) => set({ who })} />
     <select aria-label="Bubble" value={block.emotion} onChange={(e) => set({ emotion: e.target.value as StudioBubbleBlock['emotion'] })}>
       {BUBBLES.map((emotion) => (
         <option key={emotion} value={emotion}>

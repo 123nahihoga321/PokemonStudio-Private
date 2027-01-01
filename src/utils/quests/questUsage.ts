@@ -3,6 +3,7 @@ import type { StudioSpeaker } from '@modelEntities/characterType';
 import type { StudioConditionLeaf, StudioEffect, StudioMemoryKey, StudioMemoryQuestion } from '@modelEntities/worldLogic';
 import { walkConversationBlocks, withInnerLists } from '@modelEntities/conversation';
 import { namedUid, type StudioPokemonAsk } from '@modelEntities/pokemonAsk';
+import { ownUid } from '@modelEntities/ownPokemon';
 import { memoryKey, splitMeterSubject } from '@utils/memory/memoryThings';
 import { walkJson } from './questDesign';
 
@@ -27,8 +28,10 @@ export type MemoryUse = UsagePart & {
   source: QuestUsage['source'];
   name: string;
   kind: 'changes' | 'reads';
-  /** the question or change itself; absent for an encounter group's switch, and for who plays a scene */
+  /** the question or change itself; absent for an encounter group's switch, for who plays a scene, and for a step that shows a Pokémon (P2: `shown`) */
   what?: StudioConditionLeaf | StudioEffect;
+  /** a step of a scene shows the Pokémon with this name, or lets it speak */
+  shown?: boolean;
 };
 export type QuestUsageIndex = {
   byQuest: Map<string, QuestUsage[]>;
@@ -52,7 +55,7 @@ type Add = (quest: string, usage: Omit<QuestUsage, 'source' | 'name'>) => void;
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const NODE_ACTIONS: Record<string, string> = { start_quest: 'start', complete_quest: 'finish', fail_quest: 'fail' };
 
-type AddMemory = (key: number | string, kind: MemoryUse['kind'], what: MemoryUse['what']) => void;
+type AddMemory = (key: number | string, kind: MemoryUse['kind'] | 'shown', what: MemoryUse['what']) => void;
 const CHANGES = ['set_state', 'add_state', 'toggle_state'];
 const scanMemory = (node: Json, add: AddMemory, scripts: string[]) => {
   // who a question or change is about: a Pokémon with a name in the story (P1.3)
@@ -60,6 +63,9 @@ const scanMemory = (node: Json, add: AddMemory, scripts: string[]) => {
     const name = namedUid(who);
     if (name !== undefined) add(name, node.kind === 'pokemon' ? 'reads' : 'changes', node as unknown as StudioConditionLeaf | StudioEffect);
   });
+  // ... or shown in a scene, or saying something (P2)
+  const shown = ownUid(node.who) ?? (node.type === 'pokemon' ? namedUid(node.pokemon) : undefined);
+  if (shown !== undefined) add(shown, 'shown', undefined);
   if (node.kind === 'pokemon' && Array.isArray(node.asks)) {
     (node.asks as StudioPokemonAsk[]).forEach((ask) => {
       if (ask.ask === 'lived' && typeof ask.moment === 'number') add(ask.moment, 'reads', node as unknown as StudioConditionLeaf);
@@ -134,7 +140,7 @@ export const buildQuestUsage = ({ events, conversations, characters, characterTy
   const memory = (source: MemoryUse['source'], name: string, part: UsagePart = {}) => ({
     scripts: index.scripts,
     add: ((key, kind, what) => {
-      const use = { source, name, kind, what, ...part };
+      const use: MemoryUse = { source, name, ...(kind === 'shown' ? { kind: 'reads', shown: true } : { kind, what }), ...part };
       if (typeof key === 'number') keep(index.byUid, key, use);
       else keep(index.byMemory, key, use);
     }) as AddMemory,

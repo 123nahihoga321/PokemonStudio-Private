@@ -199,6 +199,7 @@ Kernel.load(File.join(dir, '4_Systems_823_World_Routines.rb')) if File.exist?(Fi
 Kernel.load(File.join(dir, '4_Systems_824_World_Clock.rb'))
 Kernel.load(File.join(dir, '4_Systems_825_World_Ways.rb'))
 Kernel.load(File.join(dir, '4_Systems_826_World_Crowds.rb'))
+Kernel.load(File.join(dir, '4_Systems_831_World_Own_Pokemon.rb')) # P2; all of it: world_own_test.rb
 # Nobody can walk without PSDK's own map: who comes and goes in front of the player is tested in world_ways_test.rb (H3.3)
 World::Ways.singleton_class.class_eval { def look(*) = nil; def walks?(*) = false } unless defined?(REAL_ENGINE)
 World::Ways::Network.define_singleton_method(:ground) { |*| nil } unless defined?(REAL_ENGINE)

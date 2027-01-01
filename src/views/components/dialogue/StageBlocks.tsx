@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import type { StudioCameraBlock, StudioConversationBlock, StudioElsewhereBlock, StudioHopBlock, StudioLook, StudioPersonBlock, StudioPersonTarget, StudioPlaceTarget, StudioPoseBlock, StudioTurnBlock, StudioWalkBlock, StudioWalkTarget } from '@modelEntities/conversation';
+import React, { useMemo, useState } from 'react';
+import type { StudioCameraBlock, StudioConversationBlock, StudioElsewhereBlock, StudioGatherBlock, StudioHopBlock, StudioLook, StudioPersonBlock, StudioPersonTarget, StudioPlaceTarget, StudioPoseBlock, StudioTurnBlock, StudioWalkBlock, StudioWalkTarget } from '@modelEntities/conversation';
 import { EVERYONE, walkConversationBlocks } from '@modelEntities/conversation';
 import type { StudioDirection } from '@modelEntities/eventPlacements';
 import type { StudioDoorTarget } from '@modelEntities/job';
 import { NumberField } from '@components/worldLogic/fields';
+import { isOwn, OWN_CHOSEN, OWN_PARTY } from '@modelEntities/ownPokemon';
 import { mapOfScene } from '@utils/memory/sceneStarts';
 import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
 import { PoseParts } from '@components/world/mapView/PoseParts';
@@ -119,7 +120,7 @@ const Moment = ({ id, who }: { id: string; who: string }) => {
   const { moments, names } = useScene();
   const open = useOpenUsage();
   const { walk, hint } = moments.get(id) ?? {};
-  const character = who.startsWith('@') || who.startsWith('+') || who === 'player' ? '' : who === 'this' ? '' : who;
+  const character = who.startsWith('@') || who.startsWith('+') || isOwn(who) || who === 'player' ? '' : who === 'this' ? '' : who;
   return (
     <>
       {walk && (
@@ -222,7 +223,7 @@ const PersonField = ({ who, to, onChange, side = true }: { who: string; to: Stud
 export const TurnForm = ({ block, set }: Form<StudioTurnBlock>) => (
   <>
     <div className="form">
-      <WhoField label="Who looks" everyone value={block.who} onChange={(who) => set({ who })} />
+      <WhoField label="Who looks" everyone party value={block.who} onChange={(who) => set({ who })} />
       <LookField who={block.who} look={block.look} onChange={(look) => look && set({ look })} />
     </div>
     {'who' in block.look && (
@@ -255,8 +256,8 @@ const Target = ({ id, who, to, title, side, onChange }: { id: string; who: strin
 export const PersonForm = ({ block, set }: Form<StudioPersonBlock>) => (
   <>
     <div className="form">
-      <WhoField label="Who" value={block.who} onChange={(who) => set({ who })} />
-      <select aria-label="Comes or goes" value={block.do} onChange={(e) => set({ do: e.target.value as StudioPersonBlock['do'] })}>
+      <WhoField label="Who" party={block.do === 'disappear'} value={block.who} onChange={(who) => set({ who })} />
+      <select aria-label="Comes or goes" value={block.do} onChange={(e) => set({ do: e.target.value as StudioPersonBlock['do'], ...(block.who === OWN_PARTY && { who: OWN_CHOSEN }) })}>
         <option value="appear">appears</option>
         <option value="disappear">is gone</option>
       </select>
@@ -283,13 +284,47 @@ export const PersonForm = ({ block, set }: Form<StudioPersonBlock>) => (
       <span className="muted">fading for</span> <Seconds label="Fade" value={block.seconds} onChange={(seconds) => set({ seconds })} /> <span className="muted">(0: at once)</span>
     </div>
     {block.do === 'appear' && <div className="muted">Also puts somebody who is here already on another tile: in the dark, nobody sees it.</div>}
+    {isOwn(block.who) && <div className="muted">{block.do === 'appear' ? 'The real one, as it is now: its form, its colours. It stays in the party; the scene only shows it, and when the talk is over it leaves by itself.' : 'Only out of the picture: it stays in the party.'}</div>}
     <Moment id={block.id} who={block.who} />
   </>
 );
 
+/** The party comes out round a place (P2) */
+export const GatherForm = ({ block, set }: Form<StudioGatherBlock>) => {
+  const [{ projectData }] = useGlobalState();
+  const invisible = useMemo(() => Object.values(projectData.pokemon ?? {}).filter(({ forms }) => !(forms[0]?.resources as { character?: string } | undefined)?.character).map(({ dbSymbol }) => dbSymbol as string), [projectData.pokemon]);
+  return (
+    <>
+      <div className="form">
+        <strong>The party gathers</strong>
+        <select aria-label="Around what" value={block.around?.kind ?? 'place'} onChange={(e) => set({ around: e.target.value === 'person' ? { kind: 'person', who: 'this', side: 'any' } : null })}>
+          <option value="person">around</option>
+          <option value="place">at a place</option>
+        </select>
+        {block.around?.kind === 'person' ? (
+          <WhoField label="Around whom" value={block.around.who} onChange={(who) => set({ around: { kind: 'person', who, side: 'any' } })} />
+        ) : (
+          <PlaceField id={block.id} at={block.around?.at} title="Where does the party gather?" onChange={(at) => set({ around: { kind: 'place', at } })} />
+        )}
+      </div>
+      <label>
+        <input type="checkbox" checked={block.fallen} onChange={(e) => set({ fallen: e.target.checked })} /> also those that have fallen <span className="muted">(they stand still)</span>
+      </label>
+      <div className="muted">One after the other, each on a free tile at most three steps away, looking at the middle. Who is in the picture already stays where they are. Eggs are never shown. When the talk is over they leave by themselves.</div>
+      {invisible.length > 0 && (
+        <div className="muted" role="note">
+          Without a walking picture in the database, so not to be seen: {invisible.slice(0, 5).join(', ')}
+          {invisible.length > 5 ? ` and ${invisible.length - 5} more` : ''}.
+        </div>
+      )}
+      <Moment id={block.id} who="" />
+    </>
+  );
+};
+
 export const HopForm = ({ block, set }: Form<StudioHopBlock>) => (
   <div className="form">
-    <WhoField label="Who hops" value={block.who} onChange={(who) => set({ who })} />
+    <WhoField label="Who hops" party value={block.who} onChange={(who) => set({ who })} />
     <span className="muted">hops</span> <NumberField label="How often" value={block.times} min={1} max={5} onChange={(times) => set({ times: times ?? 1 })} /> <span className="muted">×</span>
     <Meanwhile block={block.id} value={block.wait} onChange={(wait) => set({ wait })} />
   </div>

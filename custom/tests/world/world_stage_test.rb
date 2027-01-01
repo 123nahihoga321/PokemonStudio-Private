@@ -327,6 +327,8 @@ check('no two files use the same event command number', numbers.size >= 5 && num
 load File.join(__dir__, 'stage_studio.rb')
 load File.join(__dir__, 'arrange_studio.rb')
 load File.join(__dir__, 'moments_checks.rb')
+load File.join(__dir__, 'own_studio.rb')
 load File.join(__dir__, 'paths_checks.rb')
+load File.join(__dir__, 'gather_studio.rb') # after it: it uses its ground
 puts $fails.zero? ? 'All stage tests passed' : "#{$fails} failure(s)"
 exit($fails.zero? ? 0 : 1)

@@ -2,7 +2,7 @@ import React from 'react';
 import { REST_PRESETS, type JobOf } from '@modelEntities/job';
 import { PERIODS } from '@modelEntities/worldLogic';
 import { Fold, Row } from '@components/database/quest/design/designFields';
-import { ScenePick, toSceneName } from '@components/dialogue/ScenePick';
+import { ScenePick, toSceneName, useCreateEvening } from '@components/dialogue/ScenePick';
 import { NumberField } from '@components/worldLogic/fields';
 import { PickSelect } from '@components/worldLogic/PickSelect';
 import { ProjectFileField } from '@components/worldLogic/ProjectFileField';
@@ -11,10 +11,11 @@ import type { JobOwner } from '@utils/map/mapJobs';
 import { JobWords } from './JobCards';
 import type { MapView } from './useMapView';
 
-type Props = { view: MapView; owner: JobOwner; index: number; job: JobOf<'rest'>; set: (change: Partial<JobOf<'rest'>>) => void };
+type Props = { view: MapView; owner: JobOwner; index: number; job: JobOf<'rest'>; set: (change: Partial<JobOf<'rest'>>) => void; /** a thing can be a campfire, whose picture moves (P2); a person cannot */ onCampfire?: () => void };
 
 /** "Rest or wait here" (Habitat H3.2a): a bed, a bench, a campfire, or somebody at whose place one can stay. "Only when" is beside it, as with every job */
-export const RestForm = ({ view, owner, index, job, set }: Props) => {
+export const RestForm = ({ view, owner, index, job, set, onCampfire }: Props) => {
+  const createEvening = useCreateEvening();
   const { clock } = useClock();
   const { data } = view;
   const { price } = job;
@@ -33,6 +34,20 @@ export const RestForm = ({ view, owner, index, job, set }: Props) => {
         <button type="button" aria-pressed={preset === 'wait'} className={preset === 'wait' ? 'primary' : undefined} title="Until later the same day, heals nobody" onClick={() => set(REST_PRESETS.wait)}>
           As a place to wait
         </button>
+        {onCampfire && (
+          <button
+            type="button"
+            aria-pressed={preset === 'campfire'}
+            className={preset === 'campfire' ? 'primary' : undefined}
+            title="Until the next morning, for one of an item; heals half, nobody who has fallen; its picture moves"
+            onClick={() => {
+              set({ ...REST_PRESETS.campfire, price: price && 'item' in price ? price : { item: '', count: 1 } });
+              onCampfire();
+            }}
+          >
+            As a campfire
+          </button>
+        )}
       </div>
       <Row label="Until">
         {PERIODS.map((period) => (
@@ -74,6 +89,14 @@ export const RestForm = ({ view, owner, index, job, set }: Props) => {
         <JobWords view={view} owner={owner} index={index} job={job} field="refused" label="When it is not possible (Only when, or time stands still)" example="You can't rest now." />
         {price && <JobWords view={view} owner={owner} index={index} job={job} field="poor" label="When the player cannot pay" example={'amount' in price ? "You don't have enough money." : "You don't have what it takes."} />}
       </Fold>
+      {onCampfire && preset === 'campfire' && !job.before && (
+        <div style={{ margin: '2px 0 6px' }}>
+          <button type="button" title="Makes an ordinary scene to begin with: the party gathers around the fire, and there is time for two things. All of it can be changed" onClick={() => set({ before: createEvening(data) })}>
+            ＋ An evening at the fire
+          </button>{' '}
+          <span className="muted">a scene to begin with</span>
+        </div>
+      )}
       <Fold title="Scenes" summary={[job.before && `before: ${job.before}`, job.after && `afterwards: ${job.after}`].filter(Boolean).join(', ') || 'none'} startOpen={!!(job.before || job.after)}>
         <Row label="Before">
           <ScenePick value={job.before} options={data.conversations} none="none" suggested={toSceneName(`${name}_before_rest`)} character={'character' in owner ? owner.character : ''} onChange={(before) => set({ before })} />

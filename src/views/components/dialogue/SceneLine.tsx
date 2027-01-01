@@ -10,7 +10,7 @@ type Props = {
   words: string;
   /** who says it, and whose colour the name has */
   speaker: string;
-  tone: 'character' | 'player' | 'narrator' | 'name';
+  tone: 'character' | 'player' | 'narrator' | 'name' | 'pokemon';
   /** the line right above is theirs too */
   same: boolean;
   /** emotion, condition, effects: small chips behind the words, separated by line breaks */

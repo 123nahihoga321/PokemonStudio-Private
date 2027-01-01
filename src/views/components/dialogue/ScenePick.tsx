@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { CONVERSATION_VALIDATOR } from '@modelEntities/conversation';
 import { PickSelect } from '@components/worldLogic/PickSelect';
+import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { useDialogueData } from '@hooks/useDialogueData';
+import { useMemoryEdits } from '@hooks/useMemoryEdits';
 import { useOpenUsage } from '@hooks/useProjectUsage';
 import { ConversationIds, createBlock } from '@utils/dialogue/blockTree';
+import { eveningBlocks, LEFT_TONIGHT } from '@utils/dialogue/eveningScene';
 
 /** Two or more lowercase letters, digits or _; the first is no digit */
 export const SCENE_NAME = /^[a-z_][a-z0-9_]+$/;
@@ -17,6 +20,23 @@ export const useCreateScene = () => {
     const ids = new ConversationIds(CONVERSATION_VALIDATOR.parse({ klass: 'Conversation', id, dbSymbol: name, csvFileId, character }));
     const first = createBlock('line', ids, character);
     save('conversations', { ...ids.conversation, blocks: [first] }, ids.texts, select);
+  };
+};
+
+/** “An evening at the fire” (P2), with its number in Memory: made once, then shared by every fire. Returns the name of the scene */
+export const useCreateEvening = () => {
+  const { allocate, save } = useDialogueData();
+  const { create } = useMemoryEdits();
+  return (data: WorldLogicData): string => {
+    let name = 'evening_at_the_fire';
+    for (let n = 2; data.conversations.includes(name); n++) name = `evening_at_the_fire_${n}`;
+    const known = data.rows.find(({ entry }) => entry.key === LEFT_TONIGHT.key && entry.type === 'number' && entry.scope === 'global')?.entry;
+    const left = known ?? create({ kind: 'number', name: LEFT_TONIGHT.name, folder: LEFT_TONIGHT.folder });
+    const { id, csvFileId } = allocate('conversations', name);
+    const ids = new ConversationIds(CONVERSATION_VALIDATOR.parse({ klass: 'Conversation', id, dbSymbol: name, csvFileId }));
+    const blocks = eveningBlocks(ids, left.uid);
+    save('conversations', { ...ids.conversation, blocks }, ids.texts);
+    return name;
   };
 };
 

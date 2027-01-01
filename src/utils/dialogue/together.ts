@@ -9,6 +9,9 @@ const FPS = 60;
 /** Frames, as in the game (World::Stage::Hop::FRAMES, World::Together::BUBBLE and READ) */
 export const HOP = 14;
 const BUBBLE = 34;
+/** “The party gathers” with six of them, whoever they are (World::Own::FRAMES, P2) */
+export const GATHER = { fade: 12, gap: 8 };
+const GATHERING = GATHER.gap * 5 + GATHER.fade;
 const READ = 120;
 const frames = (seconds: number) => Math.round(seconds * FPS);
 
@@ -56,6 +59,8 @@ const framesOf = (block: Block): number | undefined => {
       return block.times * HOP;
     case 'bubble':
       return BUBBLE;
+    case 'gather':
+      return GATHERING;
     case 'walk':
     case 'line':
       return undefined;

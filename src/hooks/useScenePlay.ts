@@ -7,7 +7,7 @@ import type { StudioConversationBlock } from '@modelEntities/conversation';
 import type { WorldLogicData } from '@components/worldLogic/worldLogicData';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { checkpointTitle, startOf } from '@utils/checkpoints/checkpointFacts';
-import { hasBattle, hasChoosing, hasParty, isAround, leftBefore, onlyMapOf, peopleOf, peopleOfScene, talkersOfScene, type ScenePerson } from '@utils/dialogue/scenePlay';
+import { hasBattle, hasChoosing, hasOwn, hasParty, isAround, leftBefore, onlyMapOf, peopleOf, peopleOfScene, talkersOfScene, type ScenePerson } from '@utils/dialogue/scenePlay';
 import type { Situation } from '@utils/lines/situation';
 import { placeOfStart, sceneStarts, startsAlone } from '@utils/memory/sceneStarts';
 import type { MemoryUse } from '@utils/quests/questUsage';
@@ -89,10 +89,11 @@ export const useScenePlay = (target: ScenePlayTarget, blocks: StudioConversation
   const battle = useMemo(() => hasBattle(blocks, projectData.conversations ?? {}), [blocks, projectData.conversations]);
   const absent = useMemo(() => !!nextTo && isAround(projectData, data, nextTo, chosen, changes) === false, [projectData, data, nextTo, chosen, changes]);
   const choosing = useMemo(() => hasChoosing(blocks, projectData.conversations ?? {}), [blocks, projectData.conversations]);
-  const noParty = (battle || choosing) && !hasParty(chosen, changes);
+  const own = useMemo(() => hasOwn(blocks, projectData.conversations ?? {}), [blocks, projectData.conversations]);
+  const noParty = (battle || choosing || own) && !hasParty(chosen, changes);
   const when = chosen ? checkpointTitle(chosen, data) : 'a new game';
   const warnings = [
-    ...(noParty ? [`${battle ? 'There is a battle in it' : 'The player chooses a Pokémon in it'}, and in ${chosen ? `“${when}”` : 'a new game'} the player has no Pokémon: ${battle ? 'the battle counts as lost' : 'it goes on with “nobody fits”'}.`] : []),
+    ...(noParty ? [`${battle ? 'There is a battle in it' : choosing ? 'The player chooses a Pokémon in it' : 'The player’s own Pokémon are in it'}, and in ${chosen ? `“${when}”` : 'a new game'} the player has no Pokémon: ${battle ? 'the battle counts as lost' : choosing ? 'it goes on with “nobody fits”' : 'nobody is seen'}.`] : []),
     ...(absent ? [`${person?.name ?? nextTo} is not there at that moment of the story: the scene is played without them.`] : []),
   ];
 

@@ -303,10 +303,15 @@ export class ConversationScriptParser {
 
   private parseLine(line: Line): StudioConversationBlock {
     const { text: body, modifiers } = peelModifiers(line.content);
-    const match = /^([^:]{1,40}?)\s*(?:\(([a-z0-9_]+)\))?\s*:\s+([\s\S]*)$/.exec(body) ?? /^([^:]{1,40}?)\s*(?:\(([a-z0-9_]+)\))?\s*:$/.exec(body);
+    const own = OWN_SPEAKER.exec(body);
+    const match = own ? null : /^([^:]{1,40}?)\s*(?:\(([a-z0-9_]+)\))?\s*:\s+([\s\S]*)$/.exec(body) ?? /^([^:]{1,40}?)\s*(?:\(([a-z0-9_]+)\))?\s*:$/.exec(body);
     let speaker: StudioConversationSpeaker = { type: 'narrator' };
     let emotion = '';
     let text = body;
+    if (own) {
+      speaker = { type: 'pokemon', pokemon: own[1] };
+      text = own[2];
+    }
     if (match && !/[.!?]$/.test(match[1])) {
       const name = match[1].trim();
       emotion = match[2] ?? '';
@@ -440,9 +445,11 @@ export type ScriptWriterContext = {
   stateName: (uid: number) => string | undefined;
 };
 
+/** One of the player's own Pokémon says something (P2): “{chosen}: Woof.” */
+const OWN_SPEAKER = /^\{(chosen|first|named:\d+)\}\s*:\s*([\s\S]*)$/;
 /** A narration that the parser would read as a speaker, a command or a comment */
 const looksLikeSyntax = (text: string) =>
-  /^[^:]{1,40}?\s*(\([a-z0-9_]+\))?\s*:(\s|$)/.test(text) || /^(if\s|else\b|end(\s|$)|>|#|->|\[effects|\/\/)/.test(text) || looksLikeCommand(text) || isBattleWord(text) || isChooseWord(text) || text === TOGETHER;
+  /^[^:]{1,40}?\s*(\([a-z0-9_]+\))?\s*:(\s|$)/.test(text) || OWN_SPEAKER.test(text) || /^(if\s|else\b|end(\s|$)|>|#|->|\[effects|\/\/)/.test(text) || looksLikeCommand(text) || isBattleWord(text) || isChooseWord(text) || text === TOGETHER;
 /** Line breaks inside a text are written \n in the script */
 const encodeText = (text: string) => text.replace(/\r?\n/g, '\\n');
 const decodeText = (text: string) => text.replace(/\\n/g, '\n');
@@ -530,7 +537,9 @@ export const conversationToScript = (blocks: StudioConversationBlock[], context:
                 ? 'Player'
                 : speaker.type === 'name'
                   ? context.text(speaker.nameText ?? 0)
-                  : '';
+                  : speaker.type === 'pokemon'
+                    ? `{${speaker.pokemon ?? 'chosen'}}`
+                    : '';
           const text = encodeText(context.text(block.text));
           // narration that would read back as something else is written with an explicit narrator
           const narration = looksLikeSyntax(text) ? `Narrator: ${text}` : text;

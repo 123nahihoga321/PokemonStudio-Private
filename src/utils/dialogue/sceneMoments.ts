@@ -1,6 +1,7 @@
-import type { StudioCameraBlock, StudioConversation, StudioConversationBlock, StudioWalkBlock, StudioWalkTarget } from '@modelEntities/conversation';
+import type { StudioCameraBlock, StudioConversation, StudioConversationBlock, StudioGatherBlock, StudioWalkBlock, StudioWalkTarget } from '@modelEntities/conversation';
 import { EVERYONE, innerLists, peopleIn, walkConversationBlocks } from '@modelEntities/conversation';
 import type { StudioDirection } from '@modelEntities/eventPlacements';
+import { isOwn, OWN_PARTY } from '@modelEntities/ownPokemon';
 import type { StudioDoorTarget } from '@modelEntities/job';
 import type { StudioMap } from '@modelEntities/map';
 import type { ProjectData } from '@src/GlobalStateProvider';
@@ -13,6 +14,7 @@ import { companionsIn, companionsOf, joining } from '@utils/memory/companions';
 import type { Tile } from '@utils/map/mapEdits';
 import { withSpot } from '@utils/map/mapEdits';
 import { BY, groundOf, straight, type Step } from '@utils/map/paths';
+import { gatherTiles } from './gather';
 import { inOrder } from './together';
 import { secondsOf, wayThrough } from './walks';
 
@@ -35,6 +37,7 @@ export type MomentNote = {
 const known = (at: Whereabouts): at is Standing => !!at && at !== 'gone';
 const same = (a: Tile, b: Tile) => a.x === b.x && a.y === b.y;
 const tileText = ({ x, y }: Tile) => `(${x}, ${y})`;
+const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
 /** What is to know about the steps of a scene, by block id */
 export const sceneMoments = (conversation: StudioConversation, data: Data, nameOf: (who: string) => string): Map<string, MomentNote> => {
@@ -75,7 +78,10 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
     const ground = groundOf(map);
     return !!ground && !ground.open(x, y, 0);
   };
+  /** One Pokémon has several names here (the chosen one may be the first), so only this is certain: nothing brought any of them in (P2) */
+  const noneIn = (state: State) => !state.unsure && ![...state.at].some(([who, at]) => isOwn(who) && at !== 'gone');
   const gone = (state: State, id: string, who: string) => {
+    if (isOwn(who)) return noneIn(state) ? note(id, { problem: who === OWN_PARTY ? 'Nobody of the party is in the picture yet: put “The party gathers” before this step.' : `${capital(nameOf(who))} is not in the picture yet: put “appears” or “The party gathers” before this step.` }) : undefined;
     if (who.startsWith('+') && !state.at.has(who) && !state.unsure) return note(id, { problem: `${nameOf(who)} is not there yet: add “${nameOf(who)} appears” before this step.` });
     if (where(state, who) === 'gone') note(id, { problem: `${nameOf(who)} is gone at this point: add “appears” before it, or leave this step out.` });
     return undefined;
@@ -126,6 +132,7 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
   const walk = (state: State, block: StudioWalkBlock) => {
     const who = keyOf(block.who);
     gone(state, block.id, who);
+    if (isOwn(who)) return; // where it is, only the stage knows
     const from = where(state, who);
     const { to } = block;
     if (!to) return;
@@ -173,6 +180,19 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
   /** Who comes along goes to the player by themselves; who stays behind is where they are */
   const change = (state: State, effects: StudioEffect[]) => joining(effects, conversation.character || 'this').forEach(({ who, joins }) => joins && state.at.set(who, undefined));
 
+  /** The party gathers (P2): somewhere it can be seen, with room for six */
+  const gather = (state: State, { id, around }: StudioGatherBlock) => {
+    const player = where(state, 'player');
+    const map = state.away === 'unsure' ? undefined : state.away ?? (known(player) ? player.map : state.map ?? startMap ?? home(conversation.character)?.map);
+    const at = around?.kind === 'place' ? arrival(around.at) : around ? where(state, keyOf(around.who)) : undefined;
+    state.at.set(OWN_PARTY, undefined);
+    if (!known(at)) return;
+    if (around?.kind === 'place' && map && at.map !== map && data.mapLinks && !besides(map, at.map)) return void note(id, { problem: 'This place is not on the map the scene is on: nobody comes out. Use “Go to” first.' });
+    const ground = groundOf(at.map);
+    const free = ground && gatherTiles(ground, at, { taken: [], own: [], doors: [] }).length;
+    if (free !== undefined && free < 6) note(id, { problem: free ? `There is room for only ${free} here: with a larger party the others stay out.` : 'Nobody can stand around this place: the party stays out.' });
+  };
+
   /** The game has one map at a time, and those linked to it: the camera cannot look at another (H5.1; "Elsewhere" is H5.3) */
   const camera = (state: State, { id, do: action, to }: StudioCameraBlock) => {
     const player = where(state, 'player');
@@ -217,10 +237,14 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
         case 'walk':
           walk(state, block);
           break;
+        case 'gather':
+          gather(state, block);
+          break;
         case 'turn': {
           if (block.who === EVERYONE) break;
           const who = keyOf(block.who);
           gone(state, block.id, who);
+          if (isOwn(who)) break;
           const at = where(state, who);
           if (known(at) && 'direction' in block.look) state.at.set(who, { ...at, direction: block.look.direction });
           break;
@@ -232,6 +256,7 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
           const who = keyOf(block.who);
           if (block.do === 'disappear') {
             gone(state, block.id, who);
+            if (who === OWN_PARTY) [...state.at.keys()].filter(isOwn).forEach((one) => state.at.set(one, 'gone'));
             state.at.set(who, 'gone');
             break;
           }
@@ -240,7 +265,7 @@ export const sceneMoments = (conversation: StudioConversation, data: Data, nameO
           if (!at) break;
           const standing = { ...at, direction: block.direction || at.direction };
           onTile(state, block.id, who, standing);
-          state.at.set(who, standing);
+          if (!isOwn(who)) state.at.set(who, standing);
           if (!state.away) state.map = at.map;
           break;
         }

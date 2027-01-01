@@ -6,6 +6,7 @@ import { EMOTION_VALIDATOR } from './emotion';
 import { POKEMON_ASK_VALIDATOR, type StudioPokemonAsk } from './pokemonAsk';
 import { DOOR_TARGET_VALIDATOR, type StudioDoorTarget } from './job';
 import type { StudioDirection } from './eventPlacements';
+import { isOwn, OWN_PARTY } from './ownPokemon';
 
 // Scenes ("conversations" until H4.4; files and names in the data kept that word): Data/Studio/conversations/<dbSymbol>.json. The JSON
 // holds the structure and text ids; every line lives in the scene's dialog file (csvFileId, from 600000 up), so it is translatable.
@@ -16,13 +17,15 @@ export const CONVERSATION_START_CSV_FILE_ID = 600000;
 export const OUTCOME_VALIDATOR = z.string().regex(/^[a-z0-9_]*$/, 'Use lowercase letters, digits and _');
 const LABEL_VALIDATOR = z.string().regex(/^[a-z0-9_]*$/, 'Use lowercase letters, digits and _');
 
-export const SPEAKER_TYPES = ['character', 'player', 'name', 'narrator'] as const;
+export const SPEAKER_TYPES = ['character', 'player', 'name', 'narrator', 'pokemon'] as const;
 export const CONVERSATION_SPEAKER_VALIDATOR = z.object({
   type: z.enum(SPEAKER_TYPES),
   /** character dbSymbol (type character) */
   character: z.string().optional(),
   /** text id of a free name (type name) */
   nameText: POSITIVE_OR_ZERO_INT.optional(),
+  /** type pokemon: one of the player's own (P2), "chosen", "first" or "named:12". Above the box stands what the player calls it */
+  pokemon: z.string().optional(),
 });
 export type StudioConversationSpeaker = z.infer<typeof CONVERSATION_SPEAKER_VALIDATOR>;
 
@@ -68,6 +71,8 @@ export type StudioSoundBlock = BlockBase & {
   seconds: number;
   /** cry: which Pokémon */
   creature: string;
+  /** cry: of one of the player's own instead (P2): "pokemon:chosen" */
+  who?: string;
 };
 export const SCREEN_ACTIONS = ['dark', 'normal', 'tone', 'flash', 'shake', 'bars', 'bars_away'] as const;
 export type StudioScreenBlock = BlockBase & {
@@ -86,7 +91,7 @@ export type StudioScreenBlock = BlockBase & {
 export const BUBBLES = ['exclamation', 'exclamation2', 'interrogation', 'music', 'love', 'joy', 'sad', 'happy', 'angry', 'sulk', 'nocomment', 'poison'] as const;
 export type StudioBubbleBlock = BlockBase & {
   kind: 'bubble';
-  /** "this" (whoever the scene is about), "player", a character, a background type ("@sailor": the nearest one), or EVERYONE */
+  /** "this" (whoever the scene is about), "player", a character, a background type ("@sailor": the nearest one), the player's own Pokémon (ownPokemon.ts), or EVERYONE */
   who: string;
   emotion: (typeof BUBBLES)[number];
   wait: boolean;
@@ -130,7 +135,8 @@ export type StudioChoosePokemonBlock = BlockBase & {
 export type StudioSceneBlock = BlockBase & { kind: 'scene'; /** a scene of World › Scenes; its "end" ends only that one */ scene: string };
 
 
-// People and the camera (H5.1). Game: World::Stage (4_Systems_818_World_Stage.rb). "who" as in bubbles, and "+guard": an extra of this scene
+// People and the camera (H5.1). Game: World::Stage (4_Systems_818_World_Stage.rb). "who" as in bubbles, and "+guard": an extra of this scene.
+// "pokemon:party" only where several can do it at once: look, hop, is gone, a bubble (partyCan)
 /** Which way someone looks: a side, someone, or away from them */
 export type StudioLook = { direction: StudioDirection } | { who: string; away: boolean };
 export type StudioPlaceTarget = { kind: 'place'; at: StudioDoorTarget };
@@ -192,6 +198,13 @@ export type StudioPoseBlock = BlockBase & {
   /** once: the scene goes on when it is done */
   wait: boolean;
 };
+/** The player's party comes out round a place, one after the other, each on a free tile (P2). Game: World::Own (4_Systems_831_World_Own_Pokemon.rb); tiles: utils/dialogue/gather.ts */
+export type StudioGatherBlock = BlockBase & {
+  kind: 'gather';
+  around: StudioPlaceTarget | StudioPersonTarget | null;
+  /** also those who have fallen: they stand still */
+  fallen: boolean;
+};
 export type StudioCameraBlock = BlockBase & {
   kind: 'camera';
   /** go: looks at a place, or where someone is now; follow: keeps someone in the middle; back: to the player */
@@ -219,7 +232,7 @@ export type StudioElsewhereBlock = BlockBase & {
 /** Several things at once, each with a `start` of its own (H5.4). Game: World::Together (821) */
 export type StudioTogetherBlock = BlockBase & { kind: 'together'; blocks: StudioConversationBlock[] };
 /** What can be a part: not a question, a battle, “go to”, a wait, another scene (World::Together::KINDS) */
-export const TOGETHER_KINDS = ['line', 'walk', 'turn', 'person', 'hop', 'pose', 'camera', 'sound', 'screen', 'bubble', 'picture', 'effects'] as const;
+export const TOGETHER_KINDS = ['line', 'walk', 'turn', 'person', 'hop', 'pose', 'camera', 'sound', 'screen', 'bubble', 'picture', 'effects', 'gather'] as const;
 export const canBePart = (block: { kind: string }) => (TOGETHER_KINDS as readonly string[]).includes(block.kind);
 /** Changes that open a box or a screen of their own: a gift with the game's jingle and message, a Pokémon that learns something (P1.3). They take their turn among the words (World::Together::Part#announces?) */
 const opensBox = (effect: StudioEffect) =>
@@ -229,7 +242,7 @@ export const announces = (block: StudioConversationBlock) => block.kind === 'eff
 export type StudioConversationBlock =
   | StudioLineBlock | StudioChoiceBlock | StudioBranchBlock | StudioEffectsBlock | StudioJumpBlock | StudioEndBlock | StudioWaitBlock | StudioSoundBlock
   | StudioScreenBlock | StudioBubbleBlock | StudioPictureBlock | StudioGoToBlock | StudioBattleBlock | StudioSceneBlock | StudioChoosePokemonBlock
-  | StudioWalkBlock | StudioTurnBlock | StudioPersonBlock | StudioHopBlock | StudioPoseBlock | StudioCameraBlock | StudioElsewhereBlock | StudioTogetherBlock;
+  | StudioWalkBlock | StudioTurnBlock | StudioPersonBlock | StudioHopBlock | StudioPoseBlock | StudioCameraBlock | StudioElsewhereBlock | StudioGatherBlock | StudioTogetherBlock;
 export type StudioConversationBlockKind = StudioConversationBlock['kind'];
 
 /**
@@ -240,7 +253,7 @@ export type StudioConversationBlockKind = StudioConversationBlock['kind'];
 export const BLOCK_ROLES: Record<StudioConversationBlockKind, 'say' | 'show' | 'place' | 'change' | 'flow'> = {
   line: 'say', choice: 'say', choose_pokemon: 'say',
   wait: 'show', bubble: 'show', sound: 'show', screen: 'show', picture: 'show', hop: 'show', camera: 'show', elsewhere: 'show',
-  walk: 'place', turn: 'place', person: 'place', pose: 'place',
+  walk: 'place', turn: 'place', person: 'place', pose: 'place', gather: 'place',
   effects: 'change', go_to: 'change', battle: 'change',
   branch: 'flow', scene: 'flow', jump: 'flow', end: 'flow', together: 'flow',
 };
@@ -306,6 +319,7 @@ export const CONVERSATION_BLOCK_VALIDATOR: z.ZodType<StudioConversationBlock, z.
       pitch: z.number().int().min(50).max(150).default(100),
       seconds: SECONDS.default(1),
       creature: z.string().default(''),
+      who: z.string().optional(),
     }),
     z.object({
       ...BASE,
@@ -380,6 +394,7 @@ export const CONVERSATION_BLOCK_VALIDATOR: z.ZodType<StudioConversationBlock, z.
       wait: z.boolean().default(true),
     }),
     z.object({ ...BASE, kind: z.literal('elsewhere'), do: z.enum(['show', 'back']).default('show'), to: DOOR_TARGET_VALIDATOR.nullable().default(null), seconds: SECONDS.default(0.5), name: z.boolean().default(false) }),
+    z.object({ ...BASE, kind: z.literal('gather'), around: SPOT_TARGET_VALIDATOR.nullable().default(null), fallen: z.boolean().default(true) }),
     z.object({ ...BASE, kind: z.literal('together'), blocks: z.array(CONVERSATION_BLOCK_VALIDATOR).default([]) }),
   ]),
 );
@@ -505,7 +520,14 @@ export const peopleIn = (block: StudioConversationBlock): string[] => {
       return [block.who, ...(block.do === 'appear' ? target(block.to) : [])];
     case 'camera':
       return block.do === 'back' ? [] : target(block.to);
+    case 'gather':
+      return target(block.around);
     default:
       return [];
   }
 };
+
+/** Can all of the party do this step at once (P2)? */
+export const partyCan = (block: StudioConversationBlock) => block.kind === 'turn' || block.kind === 'hop' || block.kind === 'bubble' || (block.kind === 'person' && block.do === 'disappear');
+/** Does a scene show or mean the player's own Pokémon, so that one needs a party to try it? */
+export const needsOwn = (block: StudioConversationBlock) => block.kind === 'gather' || ('who' in block && block.who !== OWN_PARTY && isOwn(block.who));

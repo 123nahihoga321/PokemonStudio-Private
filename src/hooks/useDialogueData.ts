@@ -115,6 +115,44 @@ export const useDialogueData = () => {
       };
     });
 
+  /**
+   * Several scenes at once (P2), with their words, and with the situations that were only made to start them (an area, entering a map)
+   * @param starts uids of those situations
+   */
+  const removeScenes = (names: string[], starts: number[] = []) =>
+    setState((current) => {
+      const conversations = { ...current.projectData.conversations };
+      const savingData = new SavingMap(current.savingData.map);
+      const savingText = new SavingTextMap(current.savingText.map);
+      const projectText = { ...current.projectText };
+      names.forEach((name) => {
+        const scene = conversations[name];
+        if (!scene) return;
+        delete conversations[name];
+        savingData.set({ key: 'conversations', id: name }, 'DELETE');
+        savingText.set(scene.csvFileId, 'DELETE');
+        delete projectText[scene.csvFileId];
+      });
+      const worldStates = { ...current.projectData.worldStates };
+      Object.values(starts.length ? worldStates : {}).forEach((group) => {
+        const entries = group.entries.filter(({ uid }) => !starts.includes(uid));
+        if (entries.length === group.entries.length) return;
+        worldStates[group.dbSymbol] = { ...group, entries };
+        savingData.set({ key: 'worldStates', id: group.dbSymbol }, 'UPDATE');
+      });
+      const kept = current.selectedDataIdentifier.conversation;
+      const next = kept && conversations[kept] ? kept : Object.values(conversations).sort((a, b) => a.id - b.id)[0]?.dbSymbol ?? '__undef__';
+      return {
+        ...current,
+        projectData: { ...current.projectData, conversations, worldStates },
+        savingData,
+        savingText,
+        projectText,
+        textVersion: current.textVersion + 1,
+        selectedDataIdentifier: { ...current.selectedDataIdentifier, conversation: next },
+      };
+    });
+
   const select = (key: DialogueKey, dbSymbol: string) =>
     setState((current) => ({
       ...current,
@@ -238,6 +276,7 @@ export const useDialogueData = () => {
     selectedConversation: state.selectedDataIdentifier.conversation,
     save,
     remove,
+    removeScenes,
     select,
     allocate,
   };

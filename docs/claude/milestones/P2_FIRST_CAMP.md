@@ -1,6 +1,6 @@
 # P2 — The first small camp: your own Pokémon in a scene
 
-Status: **spec written and answered by the owner 2027-01-01 (section 11). Nothing is built.** One part, one playtest.
+Status: **built and tested 2027-01-01, waiting for the owner's playtest (section 12: as built, what differs, playtest steps).** Spec answered the same day (section 11). One part, one playtest.
 Second step of "New order agreed 2026-12-31" (`claude/habitat-plan.md`). Form agreed 2026-12-30: campfires at fixed places, one or two things a night, the party and whoever comes along round the fire. Scope as proposed in the plan, confirmed by the owner 2027-01-01.
 
 ## Goal
@@ -177,3 +177,33 @@ The chosen Pokémon is meant, but nothing chooses one (as for {chosen}) · one o
 3. **The picture of the fire is Claude's, for now:** `campfire.png`, drawn and sent to him the same day (128 x 128, 4 x 4 parts of 32 x 32, the four rows alike), for `graphics/characters` of his project.
 
 Decided by Claude, say so if it should be otherwise: two things a night in the example; the night heals half; they fade out when the talk is over; at most three steps from the fire; Pokémon move on the spot; eggs stay hidden.
+
+## 12. As built (2027-01-01)
+**Game (fork).** `4_Systems_831_World_Own_Pokemon.rb`; smaller parts in 807, 810, 815, 816, 818, 821, 824. No PSDK core file changed, nothing new in a save (version 9). **Studio:** the files are in CUSTOM_CHANGES.md, "P2".
+
+**What differs from the spec, or was decided while building:**
+- **They sit in a ring, not in a row:** on both sides of the fire first, then above and below, never directly next to each other if there is room, and nobody right below the fire or right below a person (the taller one in front would hide them). Never on a door or in front of one.
+- **Who is in the picture already stays where they are** when the party gathers; only the others come.
+- **"A campfire without a scene" is not a problem but a button:** "＋ An evening at the fire" makes the example scene and its number "Left to do tonight" (Memory, folder camp). A second fire gets a scene of its own and shares the number. To use the same evening at every fire, pick it under Scenes › Before instead.
+- **The button "As a campfire" also ticks "moves on the spot"** (card of the place, "More"). For a bed the box is there too.
+- **In a scene that only places to rest play, "this person" reads "the place to rest".**
+- **A species without a walking picture** is named in the settings of "The party gathers"; no problem is made of it.
+- **The cry of one's own counts as one second** in "at the same time": how long the real one is depends on the party.
+- **Who speaks can be typed:** "Growlithe: Woof!" is the Pokémon with that name in the story, if nobody in the scene and no character is called so.
+- **Every Pokémon a scene brings in moves on the spot now,** also the species of H5.1 ("somebody only this scene has"), so that they do not stand like statues beside the player's own.
+- **Until one is chosen, Studio's stage shows the first one for "the chosen Pokémon"; the game leaves such a step out** and says so in the console. Studio has a problem for it.
+- **"N unused" and the number of chosen scenes** stay to be seen beside "… is made".
+- **The question before deleting** was a strip across the whole window, in every place that asks: a box now.
+
+**Tests.** `world_own_test.rb` (one body, gathering, cries, names, changes meanwhile, doors, "Meanwhile", followers, skipping, 150 random scenes with nobody left behind), `world_own_real_test.rb` (PSDK's real Pokémon: female, shiny, form, egg, evolved, fallen, in a box), `camp_checks.rb` (the evening exactly as Studio writes it, from the question "until when?" to the morning), `gather_studio.rb` (1,000 grounds), `own_studio.rb` (200 random scenes: after every step everybody stands where Studio's stage shows them), `render/own.tsx`, `scenes/own.mjs` (Chromium). Claude's machine: six in the picture 0.001 ms a frame, finding their tiles 0.4 ms.
+**Not tested, only the game can show it:** how large Pokémon look side by side, whether moving on the spot is too restless, how they come and go, PSDK's own followers, the picture of the fire.
+
+### Playtest steps
+Debug mode, console open. A save or checkpoint with three Pokémon or more, one of them hurt, and a few Oran Berries in the bag.
+1. **The fire.** Map view › a free tile outdoors › "campfire" › Place to rest. "As a campfire". Costs: pick Oran Berry. More › Look › Choose sprite › `campfire`. In the game it burns.
+2. **The evening.** "＋ An evening at the fire", then save. Go to the fire and press A: "(It costs 1 Oran Berry.)", until tomorrow morning. The party comes out one after the other. "Tend to one of them", choose the hurt one: it walks to you, a heart, it is well. Once more or "Sit and listen". After two things only "Sleep" is left. Morning; they are gone.
+3. **The morning.** On the card of the fire: Scenes › Afterwards › ＋ New. In that scene: "{chosen} is awake." Play the evening again and tend to one. Studio has no warning about {chosen}.
+4. **Who comes.** With one that has fallen (it stands still), with an egg (it does not come), with PSDK's follower on, if you use it (it is not there twice).
+5. **Elsewhere.** A scene at any person: `/gathers`, `/chosen walks player`, `/cry first`, and a line whose speaker is "the first in the party". Without "The party gathers" Studio says that nobody brought it in.
+6. **On the stage.** ▦ Stage in the evening's scene: six numbers, or your party if a checkpoint is chosen under "As if".
+7. **Deleting.** World › Scenes: right-click › Delete…; Ctrl and Shift and the Delete key for several; "N unused"; right-click a folder. One that is still played says where.

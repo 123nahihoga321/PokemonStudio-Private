@@ -20,16 +20,19 @@ import { useInlineScene, useNamedScene } from '@hooks/useSceneSource';
 import { stageKey, type StageRequest } from '@hooks/useStage';
 import { EVERYONE, peopleIn, walkConversationBlocks, type StudioConversation, type StudioConversationBlock, type StudioWalkBlock } from '@modelEntities/conversation';
 import type { StudioDirection } from '@modelEntities/eventPlacements';
+import { isOwn, OWN_CHOSEN, OWN_PARTY } from '@modelEntities/ownPokemon';
 import type { StudioSpeaker } from '@modelEntities/characterType';
 import type { StudioLine } from '@modelEntities/line';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { situationFor } from '@utils/checkpoints/checkpointFacts';
+import { knownParty } from '@utils/checkpoints/partyAnswers';
 import { findBlock, locate } from '@utils/dialogue/blockTree';
 import { pathsOf, stepsOf, wholeSteps } from '@utils/dialogue/sceneRows';
 import type { StartPoint } from '@utils/dialogue/everyStart';
+import { REST_PLACE } from '@utils/dialogue/scenePlay';
 import { bend, bendsOf, newStep, personTarget, placeBehind, placeTarget, withoutBend } from '@utils/dialogue/stageEdits';
 import { callOf, everyoneAt, lookedAt, personAt, PLAYER, secondsOfWay, sideTo, stageMoments, type StageMoment, type StagePlay, type StageSnap } from '@utils/dialogue/stageMoments';
-import { comesAlong, stageStart, type StageWhere, type StoryMoment } from '@utils/dialogue/stageStart';
+import { comesAlong, ownOnStage, stageStart, type StageWhere, type StoryMoment } from '@utils/dialogue/stageStart';
 import { useSoundLengths } from '@hooks/useSoundLengths';
 import { stageTimeline, type Film, type FilmFrame } from '@utils/dialogue/stageTimeline';
 import { BUBBLE_LABELS, chipOf, personName, type StepNames } from '@utils/dialogue/stepLabels';
@@ -102,9 +105,11 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
 
   // ---- the moment of the story, and where it starts ------------------------------------------------------------------------------------------
   const strip = projectConfig?.display_config?.tilemapSettings?.maplinkerOffset;
+  /** the player's own Pokémon at that moment (P2) */
+  const own = useMemo(() => ownOnStage(projectData, checkpoints.chosen && knownParty(checkpoints.chosen, data), (specie) => data.creatureOptions?.find(({ id }) => id === specie)?.label ?? specie), [projectData, checkpoints.chosen, data]);
   const moment = useMemo(
-    (): StoryMoment => ({ projectData, data, eventName, situation: (facts) => ({ ...situationFor(checkpoints.chosen, facts, () => [], data), ...asIf }), strip }),
-    [projectData, data, eventName, checkpoints.chosen, asIf, strip],
+    (): StoryMoment => ({ own, projectData, data, eventName, situation: (facts) => ({ ...situationFor(checkpoints.chosen, facts, () => [], data), ...asIf }), strip }),
+    [own, projectData, data, eventName, checkpoints.chosen, asIf, strip],
   );
   const { where, people } = play;
   const who = where && 'nextTo' in where ? where.nextTo : self || (people[0]?.who ?? '');
@@ -152,7 +157,8 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
   const position = whole === undefined ? -1 : steps.findIndex((ids) => ids.includes(whole));
 
   const place = usePlaceName(data, true);
-  const names = useMemo((): StepNames => ({ data, place, extras: cast }), [data, place, cast]);
+  const self_ = people.length && people.every(({ name }) => name === REST_PLACE) ? REST_PLACE : undefined;
+  const names = useMemo((): StepNames => ({ data, place, extras: cast, self: self_ }), [data, place, cast, self_]);
   const words = useCallback((block: StudioConversationBlock) => (block.kind === 'line' ? source.text(block.text) : block.kind === 'choice' ? block.options.map((option) => source.text(option.text)).join(' ') : ''), [source]);
 
   // ---- every tile it can begin on (H5.3c) --------------------------------------------------------------------------------------------------------------
@@ -260,7 +266,7 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
   }, [shownMap]);
   useEffect(() => {
     if (picked === PLAYER && snap?.elsewhere) setPicked(undefined);
-    if (picked && picked !== PLAYER && snap && !personAt(snap, picked) && !cast?.some(({ key }) => `+${key}` === picked) && !projectData.characters?.[picked]) setPicked(undefined);
+    if (picked && picked !== PLAYER && !isOwn(picked) && snap && !personAt(snap, picked) && !cast?.some(({ key }) => `+${key}` === picked) && !projectData.characters?.[picked]) setPicked(undefined);
   }, [picked, snap, cast, projectData.characters]);
 
   // ---- what the mouse does ------------------------------------------------------------------------------------------------------------------------------
@@ -273,7 +279,7 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
   /** Both are only told when they can be: a step names "the nearest sailor", not one of several */
   const named = (key: string, items: (who: string) => GraphMenuItem[]): GraphMenuItem[] => {
     const own = call(key);
-    return own === undefined ? [{ label: `Only the ${label(key)} nearest to the player can be directed`, disabled: true, run: () => {} }] : items(own);
+    return own === undefined ? [{ label: snap && personAt(snap, key)?.own ? 'Only the chosen one, the first in the party and those with a name in the story can be directed' : `Only the ${label(key)} nearest to the player can be directed`, disabled: true, run: () => {} }] : items(own);
   };
   const walks = (own: string, to: StudioWalkBlock['to'], what: string): GraphMenuItem[] => [
     { label: `Walks ${what}`, run: () => add('walk', { who: own, to, pace: ORDINARY }) },
@@ -394,11 +400,11 @@ const Stage = ({ view, stage, ready, version, onClose, source, play, title, self
   const absent = useMemo(() => {
     const all = new Set<string>([...(cast ?? []).map(({ key }) => `+${key}`), ...(who && !who.startsWith('@') ? [who] : [])]);
     walkConversationBlocks(blocks, (block) => {
-      peopleIn(block).forEach((one) => one !== 'this' && one !== EVERYONE && !one.startsWith('@') && one && all.add(one));
+      peopleIn(block).forEach((one) => one !== 'this' && one !== EVERYONE && one !== OWN_PARTY && !one.startsWith('@') && one && all.add(one));
       if (block.kind === 'line' && block.speaker.type === 'character' && block.speaker.character) all.add(block.speaker.character);
     });
     // the player is where they are while another place is shown
-    return snap ? [...all].filter((key) => !shown.people.some((one) => one.key === key) && !(snap.elsewhere && key === PLAYER)) : [];
+    return snap ? [...all].filter((key) => !shown.people.some((one) => one.key === key || (isOwn(key) && callOf(snap, one.key, who) === key)) && !(snap.elsewhere && key === PLAYER) && (key !== OWN_CHOSEN || snap.chosen !== undefined)) : []; // nobody is chosen yet
   }, [blocks, cast, who, snap, shown.people]);
   const forks = told?.forks ?? [];
   const problem = !frame && now?.problem;
@@ -576,7 +582,7 @@ const labels = (moment: StageMoment | undefined, snap: StageSnap, names: StepNam
         )),
       };
     case 'bubble':
-      return { bubble: { who: block.who === EVERYONE ? everyoneAt(snap).filter(({ kind }) => kind === 'person').map(({ key }) => key) : moment.who ? [moment.who] : [], sign: BUBBLE_LABELS[block.emotion].split(' ')[0] } };
+      return { bubble: { who: block.who === EVERYONE ? everyoneAt(snap).filter(({ kind }) => kind === 'person').map(({ key }) => key) : block.who === OWN_PARTY ? everyoneAt(snap).flatMap(({ key, own }) => (own?.party ? [key] : [])) : moment.who ? [moment.who] : [], sign: BUBBLE_LABELS[block.emotion].split(' ')[0] } };
     case 'walk':
     case 'person':
     case 'turn':

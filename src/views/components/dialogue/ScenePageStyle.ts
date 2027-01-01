@@ -71,7 +71,8 @@ export const ScenePageStyle = styled.div<{ $side: number }>`
   && .player .speaker {
     color: #7fc7f5;
   }
-  && .name .speaker {
+  && .name .speaker,
+  && .pokemon .speaker {
     color: #d9b98a;
   }
   && .narrator .speaker {

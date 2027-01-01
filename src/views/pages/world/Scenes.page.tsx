@@ -18,6 +18,8 @@ import type { ConversationProblem } from '@utils/dialogue/conversationProblems';
 import { SCENE_NAME, toSceneName, useCreateScene } from '@components/dialogue/ScenePick';
 import { usePlaceNames } from '@components/memory/UsedBy';
 import { USAGE_SOURCES, useOpenRequest, useOpenUsage, useProjectUsage } from '@hooks/useProjectUsage';
+import { useGlobalState } from '@src/GlobalStateProvider';
+import { ownStarts } from '@utils/memory/sceneStarts';
 import type { MemoryUse } from '@utils/quests/questUsage';
 
 type Row = { folder: string; count: number } | { scene: StudioConversation };
@@ -31,11 +33,43 @@ const rowsOf = (list: StudioConversation[], closed: Set<string>): Row[] => {
   });
 };
 
+/** Most scenes, and most places that play one, a question names */
+const NAMED = 4;
+/** Asks once, says who still plays them, and deletes them with their words (P2) */
+const useDeleteScenes = () => {
+  const [{ projectData }] = useGlobalState();
+  const { removeScenes } = useDialogueData();
+  const { byScene, byUid } = useProjectUsage();
+  const placeName = usePlaceNames(useWorldLogicData());
+  return async (names: string[]) => {
+    if (!names.length) return false;
+    const starts = ownStarts(projectData.worldStates, names, (uid) => !!byUid.get(uid)?.length);
+    // those that go along do not count
+    const playedBy = (name: string) => (byScene.get(name) ?? []).filter(({ source, name: by, uid }) => !(source === 'conversation' && names.includes(by)) && !(source === 'memory' && uid !== undefined && starts.includes(uid)));
+    const played = names.filter((name) => playedBy(name).length);
+    const list = (all: string[]) => `${all.slice(0, NAMED).join(', ')}${all.length > NAMED ? ` and ${all.length - NAMED} more` : ''}`;
+    const message = [
+      names.length === 1 ? `Delete ${names[0]} and its words?` : `Delete these ${names.length} scenes and their words? ${list(names)}.`,
+      ...(played.length ? [`${names.length === 1 ? 'It is' : `${played.length} of them ${played.length === 1 ? 'is' : 'are'}`} still played; nothing happens there then:`, ...played.slice(0, NAMED).map((name) => `• ${names.length === 1 ? '' : `${name}: `}${list([...new Set(playedBy(name).map(placeName))])}`), ...(played.length > NAMED ? [`• and ${played.length - NAMED} more`] : [])] : []),
+      ...(starts.length ? [`${starts.length === 1 ? 'What starts it by itself goes' : `${starts.length} starts of their own go`} along.`] : []),
+      'This cannot be undone here, but nothing is gone from the disk until the project is saved.',
+    ].join('\n');
+    if (!(await askConfirm(message))) return false;
+    removeScenes(names, starts);
+    return true;
+  };
+};
+
 const Scenes = () => {
   const dialogue = useDialogueData();
   const createScene = useCreateScene();
   const { byScene } = useProjectUsage();
-  const { conversations, characters, selectedConversation, remove, select } = dialogue;
+  const { conversations, characters, selectedConversation, select } = dialogue;
+  const deleteScenes = useDeleteScenes();
+  const { openMenu, menu } = useGraphMenu();
+  /** chosen with Ctrl and Shift, to be deleted together */
+  const [several, setSeveral] = useState<{ names: ReadonlySet<string>; from: string }>({ names: new Set(), from: '' });
+  const [unusedOnly, setUnusedOnly] = useState(false);
   const [query, setQuery] = useState('');
   const [newName, setNewName] = useState('');
   const [status, setStatus] = useState('');
@@ -43,11 +77,45 @@ const Scenes = () => {
   const [request, setRequest] = useState<{ step: string; scene: string } | undefined>();
   useOpenRequest((part) => part.block && part.name && setRequest({ step: part.block, scene: part.name }));
   const list = useMemo(() => Object.values(conversations).sort((a, b) => `${a.path}/${a.dbSymbol}`.localeCompare(`${b.path}/${b.dbSymbol}`)), [conversations]);
+  const unused = useMemo(() => list.filter(({ dbSymbol }) => !byScene.has(dbSymbol)).length, [list, byScene]);
+  const onlyUnused = unusedOnly && unused > 0;
   const rows = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    return words.length ? rowsOf(list.filter((c) => words.every((w) => `${c.dbSymbol} ${c.path} ${c.tags.join(' ')} ${c.character}`.toLowerCase().includes(w))), new Set()) : rowsOf(list, closed);
-  }, [list, query, closed]);
+    const shown = onlyUnused ? list.filter(({ dbSymbol }) => !byScene.has(dbSymbol)) : list;
+    return words.length ? rowsOf(shown.filter((c) => words.every((w) => `${c.dbSymbol} ${c.path} ${c.tags.join(' ')} ${c.character}`.toLowerCase().includes(w))), new Set()) : rowsOf(shown, onlyUnused ? new Set() : closed);
+  }, [list, query, closed, onlyUnused, byScene]);
   const conversation = conversations[selectedConversation] ?? list[0];
+
+  const visible = useMemo(() => rows.flatMap((row) => ('scene' in row ? [row.scene.dbSymbol as string] : [])), [rows]);
+  /** those of them that are still there, in the order of the list */
+  const chosen = useMemo(() => list.flatMap(({ dbSymbol }) => (several.names.has(dbSymbol) ? [dbSymbol as string] : [])), [list, several]);
+  const destroy = (names: string[]) => void deleteScenes(names).then((done) => done && setSeveral({ names: new Set(), from: '' }));
+  const pick = (event: React.MouseEvent, name: string) => {
+    const from = several.from || (conversation?.dbSymbol ?? name);
+    if (event.shiftKey) {
+      const [a, b] = [visible.indexOf(from), visible.indexOf(name)];
+      return setSeveral({ names: new Set(a < 0 ? [name] : visible.slice(Math.min(a, b), Math.max(a, b) + 1)), from });
+    }
+    if (event.ctrlKey || event.metaKey) {
+      // the one that is open is the first of them
+      const names = new Set(several.names.size ? several.names : conversation ? [conversation.dbSymbol as string] : []);
+      if (!names.delete(name)) names.add(name);
+      return setSeveral({ names, from: name });
+    }
+    setSeveral({ names: new Set(), from: name });
+    return select('conversations', name);
+  };
+  const menuOf = (event: React.MouseEvent, name: string) => {
+    const all = chosen.length > 1 && several.names.has(name) ? chosen : [name];
+    openMenu(event, [
+      { label: 'Open', disabled: all.length > 1, run: () => pick({} as React.MouseEvent, name) },
+      { label: all.length > 1 ? `Delete ${all.length} scenes…` : 'Delete…', keys: 'Del', danger: true, run: () => destroy(all) },
+    ]);
+  };
+  const folderMenu = (event: React.MouseEvent, folder: string) => {
+    const names = list.filter(({ path }) => path === folder).map(({ dbSymbol }) => dbSymbol as string);
+    openMenu(event, [{ label: `Delete the ${names.length === 1 ? 'scene' : `${names.length} scenes`} of this folder…`, danger: true, run: () => destroy(names) }]);
+  };
 
   const create = () => {
     const name = toSceneName(newName);
@@ -79,8 +147,30 @@ const Scenes = () => {
             ＋ New
           </button>
         </div>
-        <div className="muted">{status || `${list.length} scene${list.length === 1 ? '' : 's'}`}</div>
-        <div style={{ flex: 1, minHeight: 0 }}>
+        <div className="muted">
+          {chosen.length > 1 ? `${chosen.length} chosen` : status || `${list.length} scene${list.length === 1 ? '' : 's'}`}
+          {unused > 0 && (
+            <>
+              {' '}
+              <button type="button" aria-pressed={onlyUnused} className={onlyUnused ? 'primary' : undefined} title={onlyUnused ? 'Show all scenes again' : 'Show only those no line, scene, situation or event plays'} onClick={() => setUnusedOnly(!unusedOnly)}>
+                {unused} unused
+              </button>
+            </>
+          )}
+        </div>
+        <div
+          role="group"
+          aria-label="Scenes"
+          tabIndex={-1}
+          style={{ flex: 1, minHeight: 0, outline: 'none' }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Delete' || e.ctrlKey || e.altKey) return;
+            e.preventDefault();
+            e.stopPropagation();
+            destroy(chosen.length ? chosen : conversation ? [conversation.dbSymbol] : []);
+          }}
+        >
+          {menu}
           <VirtualList
             items={rows}
             rowHeight={26}
@@ -94,6 +184,7 @@ const Scenes = () => {
                   aria-expanded={!closed.has(row.folder)}
                   className="muted"
                   style={{ ...ROW, fontWeight: 600 }}
+                  onContextMenu={(e) => folderMenu(e, row.folder)}
                   onClick={() => setClosed((current) => new Set(current.has(row.folder) ? [...current].filter((folder) => folder !== row.folder) : [...current, row.folder]))}
                 >
                   {closed.has(row.folder) && !query ? '▸' : '▾'} {row.folder} <span style={{ fontWeight: 400 }}>({row.count})</span>
@@ -101,8 +192,15 @@ const Scenes = () => {
               ) : (
                 <div
                   role="button"
-                  onClick={() => select('conversations', row.scene.dbSymbol)}
-                  style={{ ...ROW, paddingLeft: row.scene.path ? 20 : 6, background: row.scene.dbSymbol === conversation?.dbSymbol ? 'var(--primary-soft)' : undefined }}
+                  aria-pressed={several.names.has(row.scene.dbSymbol)}
+                  title="Ctrl or Shift and a click choose several; right-click: delete"
+                  onMouseDown={(e) => {
+                    if (e.shiftKey) e.preventDefault(); // no words of the page are marked
+                    e.currentTarget.closest<HTMLElement>('[role="group"]')?.focus({ preventScroll: true }); // for the Delete key
+                  }}
+                  onContextMenu={(e) => menuOf(e, row.scene.dbSymbol)}
+                  onClick={(e) => pick(e, row.scene.dbSymbol)}
+                  style={{ ...ROW, paddingLeft: row.scene.path ? 20 : 6, background: row.scene.dbSymbol === conversation?.dbSymbol || several.names.has(row.scene.dbSymbol) ? 'var(--primary-soft)' : undefined, ...(several.names.has(row.scene.dbSymbol) && { outline: '1px solid var(--primary)', outlineOffset: -1 }) }}
                 >
                   {row.scene.dbSymbol}
                   {!byScene.has(row.scene.dbSymbol) && (
@@ -126,10 +224,7 @@ const Scenes = () => {
             dialogue={dialogue}
             request={request?.scene === conversation.dbSymbol ? request : undefined}
             uses={byScene.get(conversation.dbSymbol) ?? NO_USES}
-            onDelete={() => {
-              const count = byScene.get(conversation.dbSymbol)?.length ?? 0;
-              void askConfirm(`Delete ${conversation.dbSymbol} and its words?${count ? ` It is played in ${count} place${count === 1 ? '' : 's'}: nothing happens there then.` : ''}`).then((ok) => ok && remove('conversations', conversation.dbSymbol));
-            }}
+            onDelete={() => destroy([conversation.dbSymbol])}
           />
         ) : (
           <div className="muted" style={{ padding: 12, maxWidth: 520 }}>

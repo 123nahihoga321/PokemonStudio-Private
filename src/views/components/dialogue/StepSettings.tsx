@@ -15,7 +15,7 @@ import { chipOf, STEP_LABELS } from '@utils/dialogue/stepLabels';
 import { TextMarkers } from './MarkerTextArea';
 import { BattleForm, BubbleForm, ChoosePokemonForm, GoToForm, PictureForm, SceneForm, ScreenForm, Seconds, SoundForm } from './SceneBlocks';
 import { useScene } from './sceneContext';
-import { CameraForm, ElsewhereForm, HopForm, PersonForm, PoseForm, TurnForm, WalkForm } from './StageBlocks';
+import { CameraForm, ElsewhereForm, GatherForm, HopForm, PersonForm, PoseForm, TurnForm, WalkForm } from './StageBlocks';
 import { PartStart, TogetherForm } from './TogetherLine';
 
 /** The settings of the chosen step: at the side, or below its row where there is no side */
@@ -170,6 +170,8 @@ const Form = ({ block, through, ids }: { block: StudioConversationBlock; through
       return <CameraForm block={block} set={set} />;
     case 'together':
       return <TogetherForm block={block} />;
+    case 'gather':
+      return <GatherForm block={block} set={set} />;
     case 'elsewhere':
       return <ElsewhereForm block={block} set={set} />;
     case 'effects':

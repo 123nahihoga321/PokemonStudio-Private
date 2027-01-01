@@ -6,6 +6,7 @@ import { findBlock, joinSteps, listAt, locate, type CopiedPart, type ListRef, ty
 import { useSoundLengths } from '@hooks/useSoundLengths';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { sceneMoments, type MomentNote } from '@utils/dialogue/sceneMoments';
+import { REST_PLACE } from '@utils/dialogue/scenePlay';
 import { wholeSteps } from '@utils/dialogue/sceneRows';
 import { personName } from '@utils/dialogue/stepLabels';
 import { SceneProvider, useScene, type DropMark, type SceneView } from './sceneContext';
@@ -61,7 +62,9 @@ export const ScenePage = ({ source, inline, request, actions, play, onChosen, wa
       ),
     [projectData.eventPlacements, source.data],
   );
-  const names = useMemo(() => ({ data: source.data, place, extras: cast, spots }), [source.data, place, cast, spots]);
+  // played by a bed or a fire, “this person” is that (P2)
+  const self = play?.people.length && play.people.every(({ name }) => name === REST_PLACE) ? REST_PLACE : undefined;
+  const names = useMemo(() => ({ data: source.data, place, extras: cast, spots, self }), [source.data, place, cast, spots, self]);
   const sounds = useSoundLengths(source.conversation.blocks, projectData.pokemon);
   const always = useMemo(() => sceneMoments(source.conversation, projectData, (who) => personName(who, names)), [source.conversation, projectData, names]);
   const moments = useMemo(() => {

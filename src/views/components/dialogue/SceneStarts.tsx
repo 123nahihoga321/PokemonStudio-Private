@@ -13,13 +13,11 @@ import { useOpenUsage, useProjectUsage } from '@hooks/useProjectUsage';
 import { useGlobalState } from '@src/GlobalStateProvider';
 import { memoryReferenceProblems } from '@utils/lines/lineProblems';
 import { situationProblem } from '@utils/memory/situations';
-import { sceneStarts, startWhen, type SceneStart, type StartWhere } from '@utils/memory/sceneStarts';
+import { sceneStarts, STARTS_FOLDER, startWhen, type SceneStart, type StartWhere } from '@utils/memory/sceneStarts';
 import { ScenePick } from './ScenePick';
 
 // "A scene starts here" on the card of a spot or area, and "What starts it" on the page of a scene (H5.3). Both write situations of Memory.
 
-/** Folder of Memory for situations made here */
-const FOLDER = 'scene_starts';
 const useStarts = (data: WorldLogicData) => {
   const [state] = useGlobalState();
   // the project itself: what is read here is written back, and must not be a proxy (see useScenePlay)
@@ -27,7 +25,7 @@ const useStarts = (data: WorldLogicData) => {
   const edits = useMemoryEdits();
   const starts = useMemo(() => sceneStarts(projectData.worldStates), [projectData.worldStates]);
   const nameOf = (where: StartWhere) => (where.kind === 'map' ? data.mapName(where.map) : data.places.find(({ id }) => id === where.place)?.label ?? 'a place');
-  const create = (scene: string, where: StartWhere) => edits.create({ kind: 'situation', name: `${nameOf(where)}: ${scene}`.replace(/\//g, ' '), folder: FOLDER, when: startWhen(where, null), scene });
+  const create = (scene: string, where: StartWhere) => edits.create({ kind: 'situation', name: `${nameOf(where)}: ${scene}`.replace(/\//g, ' '), folder: STARTS_FOLDER, when: startWhen(where, null), scene });
   return { starts, edits, create };
 };
 

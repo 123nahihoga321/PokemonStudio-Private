@@ -19,7 +19,7 @@ import { arrivalOf, changeJob } from '@utils/map/mapJobs';
 import { waysHere, wayWords } from '@utils/map/ways';
 import { zoneUsage } from '@utils/map/mapProblems';
 import { isThing, isWall, KIND_LABELS, type AreaThing, type CharacterThing, type DoorThing, type EventThing, type ItemThing, type MapThing, type OldThing, type PersonThing, type RestThing, type SignThing, type SpotThing } from '@utils/map/mapThings';
-import { Facing, LinesOf, Part, Problems, TryTalk } from './cardParts';
+import { Facing, LinesOf, Part, Problems, STILL, TryTalk } from './cardParts';
 import { CrowdPart } from './CrowdPart';
 import { DoorPart, ItemPart, JobsPart, useOpenPage } from './JobCards';
 import type { AreaTool } from './MapCanvas';
@@ -269,10 +269,11 @@ const RestCard = ({ view, thing }: Props<RestThing>) => {
   const set = placementEdit(view, placement);
   const owner = { map: view.map.dbSymbol, uid: placement.uid };
   const change = (next: Partial<typeof job>) => view.change((draft) => changeJob(draft, owner, 0, next));
+  const moves = (stepAnime: boolean) => set({ movement: { ...(placement.movement ?? STILL), stepAnime } });
   return (
     <>
       <Part title="Rest or wait here">
-        <RestForm view={view} owner={owner} index={0} job={job} set={change} />
+        <RestForm view={view} owner={owner} index={0} job={job} set={change} onCampfire={() => moves(true)} />
         <OptionalCondition label="Only when" none="At any time." value={job.when} onChange={(when) => change({ when })} data={view.data} />
         <div className="muted" style={{ marginTop: 4 }}>The player uses it from the tile next to it.</div>
       </Part>
@@ -281,6 +282,9 @@ const RestCard = ({ view, thing }: Props<RestThing>) => {
       </Part>
       <Part title="More">
         <PlacedSprite view={view} placement={placement} none="none: it is part of the map picture" set={set} />
+        <label style={{ display: 'block', margin: '4px 0' }} title="Its picture shows its four parts one after the other, as a fire that burns. Without a picture there is nothing to move">
+          <input type="checkbox" checked={!!placement.movement?.stepAnime} onChange={(e) => moves(e.target.checked)} /> moves on the spot
+        </label>
         <Alias placement={placement} set={set} />
       </Part>
     </>

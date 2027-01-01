@@ -50,7 +50,7 @@ const ConfirmBox = ({ message, ok, onClose }: { message: string; ok: string; onC
       onMouseDown={(e) => e.target === e.currentTarget && onClose(false)}
       onKeyDown={(e) => e.key === 'Escape' && onClose(false)}
     >
-      <WorldShell role="alertdialog" aria-label={message} style={{ width: 380, borderRadius: 10, padding: 16, background: 'var(--card)' }}>
+      <WorldShell role="alertdialog" aria-label={message} style={{ display: 'block', flex: '0 1 420px', maxHeight: '80vh', overflow: 'auto', borderRadius: 10, padding: 16, background: 'var(--card)' }}>
         <div style={{ marginBottom: 14, whiteSpace: 'pre-wrap' }}>{message}</div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
           <button type="button" onClick={() => onClose(false)}>
