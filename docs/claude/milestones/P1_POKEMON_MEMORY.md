@@ -358,6 +358,8 @@ Debug mode, console open. Any character on a map will do; "Hemlock" stands for t
 Found on the way: a long step inside an answer pushed the side of the scene page out of the window (`contain: inline-size` in `ScenePageStyle.ts`).
 **Not tested, only the game can show it:** how the darker ones look on the party screen, PSDK's screens for a move and a nickname in the middle of a scene, the box's messages.
 
+**Fix 1 (2027-01-01, Studio only), found by the owner's playtest:** in the list of types every name stood on the type before it ("Fire" saved Normal, "Water" saved Fire), since P1.2. The name of a type is at its `textId`, not at its id (`databaseNames` in `worldLogicData.ts`). The game was right. What was picked before keeps the type that was saved, so each type has to be picked again once.
+
 ### Playtest steps
 Debug mode, console open. Best with a save that has three Pokémon or more, one of which knows a move the others do not know (here: Strength).
 1. **Choosing.** World › Scenes, a new scene. A line, then `/choose` › Enter. At the side: "＋ and it…" › a move › Strength. "The others say": *{chosen} is not strong enough.* Below "Has chosen": *{chosen} it is.* Below "Changed their mind" and "Nobody fits" one line each. ▶ Play with a checkpoint or moment that has your party. Try one that does not know it (darker, says your sentence), then the right one, then B.

@@ -185,8 +185,10 @@ export const buildMemoryNames = (source: NameSource, projectText: ProjectText | 
     return options;
   };
   const placed = () => Object.values(source.eventPlacements ?? {}).flatMap((file) => file.placements.filter((p) => p.lines.length).map((p) => asPlacedPerson(file, p)));
-  const databaseNames = (all: Record<string, { id: number }> | undefined, file: number) => {
-    const name = (symbol: string) => (all?.[symbol] && text(file, all[symbol].id).trim()) || symbol;
+  /** a name is the text with the number of the entity, but for types: those have a `textId` of their own (fire: id 2, text 1) */
+  const databaseNames = (all: Record<string, { id: number; textId?: number }> | undefined, file: number) => {
+    const row = ({ id, textId }: { id: number; textId?: number }) => (file === TYPE_NAME_TEXT_ID ? textId ?? id : id);
+    const name = (symbol: string) => (all?.[symbol] && text(file, row(all[symbol])).trim()) || symbol;
     const options = symbols(all).map((id) => ({ id, label: name(id) })).sort((a, b) => a.label.localeCompare(b.label));
     // two trainers called Joey are told apart by their symbol
     const twice = new Set(options.filter(({ label }, i) => options[i - 1]?.label === label || options[i + 1]?.label === label).map(({ label }) => label));

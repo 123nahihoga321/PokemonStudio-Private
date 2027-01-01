@@ -45,17 +45,19 @@ const species = (id: number, dbSymbol: string, type1: string, evolutions: string
   klass: 'Specie', id, dbSymbol, forms: [{ form: 0, type1, type2: '__undef__', baseLoyalty: 70, evolutions: evolutions.map((one) => ({ dbSymbol: one, form: 0, conditions: [] })), moveSet: moves.map((move) => ({ klass: 'LevelLearnableMove', move, level: 1 })) }],
 });
 const named = (names: string[]) => Object.fromEntries(names.map((name, id) => [name, { id, dbSymbol: name }]));
+// as in a real project: the name of a type is not at its id (fire: id 2, text 1)
+const TYPES = Object.fromEntries(['normal', 'fire', 'water'].map((name, i) => [name, { klass: 'Type', id: i + 1, dbSymbol: name, textId: i }]));
 const words = (...rows: string[]) => [['en'], ...rows.map((row) => [row])];
 const own = (uid: number, key: string, type: string, start: unknown, more = {}) => ({ uid, key, type, scope: 'pokemon', default: start, description: '', tags: [], label: key, ...more });
 const TEXTS = ['Hemlock', '', '', '', '', '', '', '', '', '', 'That {chosen} of yours. I heard you carried it home half dead.', 'Hello.'];
 setTestState({
   projectPath: '/project',
   projectConfig: { language_config: { defaultLanguage: 'en' } }, projectStudio: { languagesTranslation: [{ code: 'en' }] },
-  projectText: { 700001: words(...TEXTS), 700002: words('Vex'), 700003: words('Maren'), 700004: words('Doran'), 760000: words('Trusts people', 'Wary of people'), 100000: words('?', 'Magikarp', 'Gyarados', 'Machop', 'Machoke', 'Machamp', 'Growlithe'), 100010: words('Oars-Rest', 'The camp') },
+  projectText: { 700001: words(...TEXTS), 700002: words('Vex'), 700003: words('Maren'), 700004: words('Doran'), 760000: words('Trusts people', 'Wary of people'), 100000: words('?', 'Magikarp', 'Gyarados', 'Machop', 'Machoke', 'Machamp', 'Growlithe'), 100003: words('Normal', 'Fire', 'Water'), 100010: words('Oars-Rest', 'The camp') },
   textVersion: 0, savingText: new SavingTextMap(),
   projectData: {
     characters: { hemlock: speaker(1, 'hemlock'), vex: speaker(2, 'vex'), maren: speaker(3, 'maren'), doran: speaker(4, 'doran') }, characterTypes: {}, conversations: {}, quests: {}, events: {}, eventPlacements: {}, shops: {}, items: named(['oran_berry', 'poke_ball']), maps: {}, trainers: {},
-    moves: named(['tackle', 'splash', 'strength']), types: named(['normal', 'fire', 'water']), zones: named(['zone_0', 'zone_1']),
+    moves: named(['tackle', 'splash', 'strength']), types: TYPES, zones: named(['zone_0', 'zone_1']),
     pokemon: {
       magikarp: species(1, 'magikarp', 'water', ['gyarados'], ['tackle', 'splash']), gyarados: species(2, 'gyarados', 'water', [], ['tackle']), machop: species(3, 'machop', 'normal', ['machoke'], ['tackle']),
       machoke: species(4, 'machoke', 'normal', ['machamp'], ['tackle']), machamp: species(5, 'machamp', 'normal', [], ['tackle']), growlithe: species(6, 'growlithe', 'fire', [], ['tackle']),
@@ -305,6 +307,8 @@ const PEOPLE = ['vex', 'maren', 'doran'];
       });
       return { party: members, questions };
     });
+    expect('every type has its own name in the list and in words', data.typeOptions.map(({ id, label }: any) => `${id}=${label}`).sort().join() === 'fire=Fire,normal=Normal,water=Water'
+      && describeCondition({ kind: 'pokemon', who: 'one', asks: [{ ask: 'type', type: 'fire' }] }, data).includes('of the type Fire'));
     const yes = cases.flatMap(({ questions }) => questions).filter(([, answer]) => answer).length;
     expect(`400 questions are answered here (${yes} yes)`, cases.flatMap(({ questions }) => questions).length === 400 && yes > 40);
     if (process.env.VERDIA_EXPORT) {

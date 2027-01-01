@@ -552,7 +552,7 @@ How it was built and what differs from the spec: `milestones/P1_POKEMON_MEMORY.m
 | Tests | `world/world_named_test.rb`, `render/named.tsx`, `scenes/choose.mjs` (new); `world_crowds_test.rb` repaired; `whole_game.rb`: pictures have a size |
 
 ## Known limitations
-- P1.3 waits for the owner's playtest. A save made with it can still be loaded by a fork without file 830, but names and who is away are ignored there.
+- P1.3 waits for the owner's playtest (fix 1, 2027-01-01: names in the list of types; types picked before it have to be picked again). A save made with it can still be loaded by a fork without file 830, but names and who is away are ignored there.
 - P1.2 playtest passed 2026-12-31. "Play this scene" from a step in the middle does not know whom an "if" before it had found.
 - P1.1 playtest passed 2026-12-31. A save made with it cannot be loaded by a fork without file 827 (the records are objects of that file).
 - Online trades (PSDK's GTS) take the record along with its days; they are the other game's days.
