@@ -135,6 +135,20 @@ capture { World::Places.reset!; $game_map.events.clear; World::Places.install($g
 one = sailor(1)
 check('a loaded game: they are where they were, and go on from the nearest stop', spot(one) == [6, 3] && until_true(200) { spot(one) == [3, 3] || spot(one) == [9, 3] }.positive?)
 
+# going on from where they were, and no stop can be got to from there (P2 fix 1: the game crashed when they had never stayed anywhere yet)
+enter(7, 13, 2, 17)
+shut_in = sailor(2)
+shut_in.moveto(13, 1)
+World.trace = true
+told = capture do
+  shut_in.world_routine.begin_here(World::Routines.shown(shut_in), :here)
+  frames(2400)
+end
+World.trace = false
+check('somebody who gets to none of their stops stays where they are, and the console says who', spot(shut_in) == [13, 1] && told.scan(/gets to none of the stops/).size == 1)
+shut_in.moveto(6, 8)
+check('... and goes on once there is a way', until_true(3000) { [[3, 10], [9, 10]].include?(spot(shut_in)) } >= 0)
+
 # ---- a stroll --------------------------------------------------------------------------------------------------------------------------------
 enter(1, 6, 2, 14)
 strolls = []
