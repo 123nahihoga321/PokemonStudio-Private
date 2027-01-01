@@ -311,7 +311,7 @@ Milestones 1 to 4 are finished and playtested. **Habitat**, the living-world sys
 Old events keep working throughout: nothing is removed before its replacement and a conversion work.
 Then: UI editor, trainer and NPC AI.
 
-**Order changed 2026-12-31** (agreed with the owner; replaces the ones below): P1 Pokémon memory (`milestones/P1_POKEMON_MEMORY.md`) → P2 first small camp → P3 temperaments → P4 trauma → parts of the map that change → Notices → the wild → screen editor → the rest.
+**Order changed 2026-12-31** (agreed with the owner; replaces the ones below): P1 Pokémon memory (`milestones/P1_POKEMON_MEMORY.md`) → P2 first small camp (`milestones/P2_FIRST_CAMP.md`) → P3 temperaments → P4 trauma → parts of the map that change → Notices → the wild → screen editor → the rest.
 
 **Order of 2026-12-28** (agreed with the owner): H5 (`milestones/H5_CUTSCENES.md`) → H3 → small missing pieces → screen editor → a few battle mechanics → world kit, H6/H7.
 What follows is the older order; its rules still hold.

@@ -1,6 +1,6 @@
 # P1 — Pokémon memory: every Pokémon has a life of its own
 
-Status: **spec answered by the owner 2026-12-31 (section 13). P1.1 built and playtested OK the same day (section 14). P1.2 built and playtested OK the same day (section 15). P1.3 built and tested the same day, waiting for his playtest (section 16: how it was built, what differs, playtest steps). With it P1 is complete; next: P2, the first small camp.**
+Status: **spec answered by the owner 2026-12-31 (section 13). P1.1 built and playtested OK the same day (section 14). P1.2 built and playtested OK the same day (section 15). P1.3 built the same day and playtested OK 2027-01-01, with fix 1 (section 16). P1 is done; next: P2, the first small camp (`P2_FIRST_CAMP.md`).**
 Three parts, each with a playtest: P1.1 the record and the life story page; P1.2 asking about a Pokémon; P1.3 choosing and changing a Pokémon in a scene.
 First step of "New order agreed 2026-12-31" (`claude/habitat-plan.md`). P2 camp, P3 temperaments and P4 trauma stand on it. Follows H4 (Memory, facts, scenes) and H3.2 (the clock).
 
